@@ -44,6 +44,8 @@ export class DesignStore {
   private revision = 0;
   private saving = false;
   private fileSaves = 0;
+  /** Resource saves and renames run one after another (each uses the hash the previous one left). */
+  private queue: Promise<unknown> = Promise.resolve();
   private deferred?: CanvasRendererData;
   private stopped = false;
   private listeners = new Set<() => void>();
@@ -273,7 +275,41 @@ export class DesignStore {
     this.implementations.clear();
     this.reload(); // Reload the whole canvas, including partially saved multi-file operations.
   }
-  private async save() {
+  private exclusive<T>(work: () => Promise<T>): Promise<T> {
+    const next = this.queue.then(work, work);
+    this.queue = next.catch(() => undefined);
+    return next;
+  }
+  /**
+   * Change a resource's title (a board's name). Runs after the save in progress, with the hash it
+   * left; the new hash is ours, so the refresh showing it is no external change.
+   */
+  renameResource(name: string, title: string) {
+    const rename = this.context.renameResource;
+    if (!this.editable || !rename) return Promise.resolve(undefined);
+    this.fileSaves++;
+    return this.exclusive(async () => {
+      try {
+        const baseHash = this.known.get(name);
+        if (!baseHash) return undefined;
+        const result = await rename(name, title, { baseHash });
+        if (this.stopped) return result;
+        if (result.ok && result.hash) {
+          const old = this.known.get(name);
+          if (old) this.replaced.set(name, new Set([...this.replaced.get(name) ?? [], old]));
+          this.known.set(name, result.hash);
+        } else if (!result.ok && result.reason === "conflict") this.externalChange();
+        else if (!result.ok) { this.error = result.message; this.status = "saveFailed"; this.emit(); }
+        return result;
+      } finally {
+        this.fileSaves--;
+        const deferred = this.deferred;
+        if (!this.saving && !this.fileSaves && deferred) { this.deferred = undefined; this.observe(deferred); }
+      }
+    });
+  }
+  private save() { return this.exclusive(() => this.saveNow()); }
+  private async saveNow() {
     if (!this.editable || !this.dirty.size) return;
     this.saving = true;
     this.status = "saving";

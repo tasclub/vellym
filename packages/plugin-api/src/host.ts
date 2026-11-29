@@ -348,6 +348,11 @@ export interface PluginRenderContext extends PluginViewContext {
    * static output.
    */
   uploadAsset?(file: Blob): Promise<PluginUploadResult>;
+  /**
+   * Change a registered resource's title (`metadata.title`) using the hash obtained when it was
+   * loaded; returns the new hash. Absent in static output and while the open resource is a draft.
+   */
+  renameResource?(name: string, title: string, options: { baseHash: string }): Promise<PluginSaveResult>;
   /** Delete a registered resource using the hash obtained when it was loaded. */
   deleteResource?(name: string, options: { baseHash: string }): Promise<PluginSaveResult>;
   /** Save a registered JSON file using its loaded hash, or null to create it. */

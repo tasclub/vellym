@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { PluginViewProps } from "@vellym/plugin-api/react";
 import { BoardView, canvasResolution, type CanvasRendererData } from "../render/board-view.js";
 import { fontFaceCss } from "../render/fonts.js";
@@ -123,6 +123,31 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
       });
     });
   const componentNames = { has: (name: string) => data.components.some(row => row.name === (splitVariantRow(name)?.component ?? name)) };
+  // A board's name is its resource's title: changed through the host (not a component's rows).
+  const [renaming, setRenamingState] = useState<string>();
+  // Ended once: Escape moves the focus, and the blur that follows must not save.
+  const renamingNow = useRef<string | undefined>(undefined);
+  const setRenaming = (name: string | undefined) => { renamingNow.current = name; setRenamingState(name); };
+  const [titles, setTitles] = useState<Record<string, string>>({});
+  const renamable = (name: string) => store.editable && !!context.renameResource && data.boards.some(row => row.name === name);
+  useEffect(() => {
+    // The refreshed data shows the new name: the stand-in goes.
+    setTitles(current => {
+      const left = Object.entries(current).filter(([name, title]) => data.boards.find(row => row.name === name)?.title !== title);
+      return left.length === Object.keys(current).length ? current : Object.fromEntries(left);
+    });
+  }, [data.boards]);
+  const finishRename = (name: string, value: string | undefined) => {
+    if (renamingNow.current !== name) return;
+    setRenaming(undefined);
+    navigation.viewport.current?.focus({ preventScroll: true });
+    const title = value?.trim(), before = titles[name] ?? data.boards.find(row => row.name === name)?.title;
+    if (!title || title === before) return;
+    setTitles(current => ({ ...current, [name]: title }));
+    void store.renameResource(name, title).then(result => {
+      if (!result?.ok) setTitles(current => { const { [name]: _gone, ...rest } = current; return rest; });
+    });
+  };
   const saved = [...data.boards, ...placedComponents].filter(board => board.spec?.root && onPageContent(board.spec));
   // While dragging, the touched boards draw the previewed root (no hash, so they re-render).
   const boards = preview || previewPositions ? saved.map(board => {
@@ -424,6 +449,10 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
           }}
           onDoubleClick={event => {
             if (drawing || hand || space.current || editableTarget(event)) return;
+            // A board's label (the press was captured by the viewport, so look under the pointer).
+            const label = document.elementsFromPoint(event.clientX, event.clientY)
+              .find(element => element instanceof HTMLElement && element.dataset.boardLabel !== undefined) as HTMLElement | undefined;
+            if (label) { if (renamable(label.dataset.boardLabel!)) setRenaming(label.dataset.boardLabel); return; }
             const hit = m.hitAt(event.clientX, event.clientY);
             if (hit && store.editable && pen.startEditing(hit.board, hit.chain[0]!)) return;
             if (hit && drawn.startEditing(hit.board, hit.chain[0]!)) return;
@@ -461,6 +490,11 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
               if ((event.key === "Enter" || event.key === "Escape") && pen.stopEditing()) { event.preventDefault(); return; }
             }
             if (editableTarget(event) || event.ctrlKey || event.metaKey || event.altKey) return;
+            if (event.key === "F2" && selected.length === 1 && selected[0]!.id === boardRoot(selected[0]!.board) && renamable(selected[0]!.board)) {
+              event.preventDefault();
+              setRenaming(selected[0]!.board);
+              return;
+            }
             if ((event.key === "Delete" || event.key === "Backspace") && store.editable && onlyNodes) {
               event.preventDefault();
               clip.deleteNodes();
@@ -515,7 +549,16 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
               editing={drawn.textEditing && drawn.editingText?.board === board.name ? drawn.textEditing : undefined} />)}
             {boards.map(board => {
               const root = { board: board.name, id: board.spec.root.id };
-              return <button key={board.name} type="button" data-testid={`design-board-label-${board.name}`}
+              if (renaming === board.name) return <input key={board.name} data-testid="design-board-rename" aria-label={t("boardRename")} autoFocus
+                defaultValue={titles[board.name] ?? board.title ?? board.name} style={{
+                  position: "absolute", left: board.spec.x, top: board.spec.y - 28, height: 24, minWidth: 160, padding: "0 4px", fontSize: 12
+                }} onFocus={event => event.currentTarget.select()} onPointerDown={event => event.stopPropagation()}
+                onKeyDown={event => {
+                  event.stopPropagation();
+                  if (event.key === "Enter") { event.preventDefault(); finishRename(board.name, event.currentTarget.value); }
+                  if (event.key === "Escape") { event.preventDefault(); finishRename(board.name, undefined); }
+                }} onBlur={event => finishRename(board.name, event.currentTarget.value)} />;
+              return <button key={board.name} type="button" data-testid={`design-board-label-${board.name}`} data-board-label={board.name}
                 className={componentNames.has(board.name) ? "design-component-label" : undefined}
                 aria-pressed={m.isSelected(root)} style={{
                   position: "absolute", left: board.spec.x, top: board.spec.y - 28, height: 24, minHeight: 24,
@@ -532,7 +575,7 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
                 }} onClick={() => {
                   if (selectable(geometry.find(item => item.name === board.name)!.index, board.spec.root.id)) setSelected([root]);
                   navigation.viewport.current?.focus({ preventScroll: true });
-                }}>{componentNames.has(board.name) && <span aria-hidden="true">◆ </span>}{board.title ?? board.name}
+                }}>{componentNames.has(board.name) && <span aria-hidden="true">◆ </span>}{titles[board.name] ?? board.title ?? board.name}
                   {fontless(board.spec.root) && <span className="design-font-missing" data-testid={`design-board-font-missing-${board.name}`}> {t("fontMissing")}</span>}</button>;
             })}
             <Notes notes={notes} />

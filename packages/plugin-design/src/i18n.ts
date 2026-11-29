@@ -181,6 +181,7 @@ export const designText = {
   fontsTitle: { ja: "フォント", en: "Fonts" },
   fontsSaved: { ja: "このキャンバスのフォント", en: "Fonts in this canvas" },
   noFontsYet: { ja: "フォントはまだありません", en: "No fonts yet." },
+  boardRename: { ja: "ボードの名前", en: "Board name" },
   fontMissing: { ja: "⚠ フォントが見つかりません", en: "⚠ Font not found" },
   fontMissingNamed: { ja: "フォント「{name}」のファイルが見つからないため、代わりのフォントで表示しています", en: "The file of the font \u201c{name}\u201d is missing; a fallback font is shown." },
   fontsGoogle: { ja: "Google Fontsから追加", en: "Add from Google Fonts" },

@@ -295,3 +295,29 @@ describe("autosave and external changes", () => {
     other.store.dispose();
   });
 });
+
+describe("renaming a board", () => {
+  it("runs after the save in progress with the hash it left, and keeps that hash as its own", async () => {
+    vi.useFakeTimers();
+    let release!: (value: PluginSaveResult) => void;
+    const save = vi.fn<PluginRenderContext["save"]>(() => new Promise(resolve => { release = resolve; }));
+    const renameResource = vi.fn<NonNullable<PluginRenderContext["renameResource"]>>(async () => ({ ok: true, hash: "h2" }));
+    const { store, reload } = setup({ save, renameResource });
+    expect(store.apply(op(0, 1))).toBe(true);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(save).toHaveBeenCalledTimes(1);
+    const renamed = store.renameResource("board", "ホーム");
+    await vi.advanceTimersByTimeAsync(0);
+    expect(renameResource).not.toHaveBeenCalled();
+    release({ ok: true, hash: "h1" });
+    expect(await renamed).toEqual({ ok: true, hash: "h2" });
+    expect(renameResource).toHaveBeenCalledWith("board", "ホーム", { baseHash: "h1" });
+    // The refresh with the new hash is ours.
+    store.observe(data("h2", 1));
+    expect(reload).not.toHaveBeenCalled();
+  });
+  it("is not offered without the host's renaming", async () => {
+    const { store } = setup();
+    expect(await store.renameResource("board", "ホーム")).toBeUndefined();
+  });
+});

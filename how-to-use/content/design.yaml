@@ -25,7 +25,7 @@ spec:
           - "@vellym/design"
         ```
 
-        `vellym dev`を起動し、文書ツリーの追加メニューから「デザインキャンバスを作成」を選びます。キャンバスを開いたらボードを追加し、ページ・レイヤー・部品を使ってデザインを作成します。編集内容は自動保存されます。
+        `vellym dev`を起動し、文書ツリーの追加メニューから「デザインキャンバスを作成」を選びます。キャンバスを開いたらボードを追加し、ページ・レイヤー・部品を使ってデザインを作成します。ボードの名前は、ボードの上の札をダブルクリックするか、ボードを選んでF2を押して変えます（`metadata.title`に保存します）。編集内容は自動保存されます。
 
         ## ファイルとデータ
 
@@ -122,7 +122,7 @@ spec:
               - "@vellym/design"
             ```
 
-            Start `vellym dev` and choose **New design canvas** from the document tree's add menu. Open the canvas, add boards, and use pages, layers, and components to build the design. Changes are saved automatically.
+            Start `vellym dev` and choose **New design canvas** from the document tree's add menu. Open the canvas, add boards, and use pages, layers, and components to build the design. To rename a board, double-click the label above it, or select the board and press F2 (the name is saved as `metadata.title`). Changes are saved automatically.
 
             ## Files and data
 

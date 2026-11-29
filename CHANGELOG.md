@@ -16,6 +16,7 @@ beta版のあいだは、文書形式・CLI・Plugin APIに破壊的変更が入
 - 詳細のビューも`paperWidth`で紙面の幅（`wide`・`full`）を選べる。
 - プラグインのimport mapの`react`が既定のexportも渡し、`import React from "react"`で読める。
 - プラグインの検証の文脈（`PluginDefinitionContext`）が`assetExists(path)`を渡し、assetsにファイルがあるかを調べられる（`vellym validate`と開発サーバー）。
+- プラグインの画面からリソースの名前（`metadata.title`）を変えられる（`PluginRenderContext.renameResource`。静的版・下書きには無い）。デザインキャンバスでは、ボードの札のダブルクリックかF2でボードの名前を変える。
 - デザインキャンバスのプラグイン`@vellym/design`を公式プラグインとして公開する。`vellym init --plugins design`と初期設定の画面で選べる。
 - 公式プラグインのパッケージに、同梱する第三者のコードのライセンス表示（`THIRD-PARTY-NOTICES.md`）を入れる（`@vellym/design`のpaper.js・react-colorful・jsPDF・svg2pdf.jsなど。buildのesbuildのmetafileから作る）。
 

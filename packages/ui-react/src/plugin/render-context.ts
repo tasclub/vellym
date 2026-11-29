@@ -117,6 +117,17 @@ export function createRenderContext(options: {
     },
     // An unsaved draft cannot own children yet: resources created now would point at
     // a record that does not exist if the draft is discarded.
+    ...(options.saveDraft || isStaticApp() ? {} : {
+      async renameResource(name: string, title: string, { baseHash }: { baseHash: string }): Promise<PluginSaveResult> {
+        try {
+          const result = await patchPage(name, { baseHash, title });
+          await options.onSaved();
+          return { ok: true, hash: result.data.hash };
+        } catch (error) {
+          return { ok: false, reason: error instanceof ApiError && error.status === 409 ? "conflict" : "error", message: options.describeError(error) };
+        }
+      }
+    }),
     ...(options.saveDraft ? {} : {
       async createResourceNow(draft) {
         if (isStaticApp()) {

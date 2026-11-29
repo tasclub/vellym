@@ -64,13 +64,35 @@ test.describe("DESIGN-A01 board name", () => {
   test.use({ files: { "design/canvas.yaml": resource("DesignCanvas", "accept-a", { formatVersion: 1 }),
     "design/+boards/board.yaml": resource("DesignBoard", "board", { canvas: "accept-a", x: 40, y: 40,
       root: { id: "root", type: "frame", width: 300, height: 200, children: [] } }) } });
-  // The board's name cannot be changed from the canvas yet (ticket-01m86dboardtitle00000000):
-  // this fails until it can, and then tells us so.
-  test("the new board is renamed to ホーム @DESIGN-A01", async ({ page, server }) => {
-    test.fail(true, "Renaming a board is not available yet (ticket-01m86dboardtitle00000000).");
+  test("the new board is renamed to ホーム @DESIGN-A01", async ({ page, server, project }) => {
     await openCanvas(page, server, /accept-a/);
+    const file = path.join(project.content, "design/+boards/board.yaml");
+    // Double-click the label, type, Enter: the title changes, saved as metadata.title.
     await page.getByTestId("design-board-label-board").dblclick();
-    await expect(page.getByTestId("design-board-rename")).toBeVisible({ timeout: 2000 });
+    const input = page.getByTestId("design-board-rename");
+    await expect(input).toBeFocused();
+    await input.fill("ホーム");
+    await input.press("Enter");
+    await expect(page.getByTestId("design-board-label-board")).toHaveText("ホーム");
+    await expect.poll(async () => (await readYaml(file)).metadata.title).toBe("ホーム");
+    await expect(page.getByTestId("design-reloaded")).toHaveCount(0);
+    // The layers show it; Escape keeps the name; F2 on the selected board renames it again.
+    await page.getByTestId("design-left-tab-layers").click();
+    await expect(page.getByTestId("design-layers")).toContainText("ホーム");
+    await page.getByTestId("design-board-label-board").dblclick();
+    await page.getByTestId("design-board-rename").fill("別の名前");
+    await page.getByTestId("design-board-rename").press("Escape");
+    await expect(page.getByTestId("design-board-label-board")).toHaveText("ホーム");
+    await page.getByTestId("design-board-label-board").click();
+    await page.keyboard.press("F2");
+    await page.getByTestId("design-board-rename").fill("ホーム 2");
+    await page.getByTestId("design-board-rename").press("Enter");
+    await expect.poll(async () => (await readYaml(file)).metadata.title).toBe("ホーム 2");
+    // A move right after still saves (the rename left the board's hash for it).
+    await page.getByTestId("design-viewport").focus();
+    await page.keyboard.press("ArrowRight");
+    await expect.poll(async () => (await readYaml(file)).spec.x).toBe(41);
+    await expect(page.getByTestId("design-reloaded")).toHaveCount(0);
   });
 });
 
