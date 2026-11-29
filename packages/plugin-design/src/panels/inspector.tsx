@@ -10,6 +10,7 @@ import "./instance.js";
 import "./component-properties.js";
 import "./styles.js";
 import "./structure.js";
+import "./prototype.js";
 import "./layout-grids.js";
 import "./text.js";
 import "./paint.js";
@@ -19,8 +20,10 @@ import "./effects.js";
 const TABS: readonly [InspectorTab, keyof typeof designText][] = [["design", "tabDesign"], ["prototype", "tabPrototype"], ["code", "tabCode"]];
 
 /** The right panel: tabs, then every registered section that applies to the selection. */
-export function Inspector({ context }: { context: InspectorContext }) {
-  const [tab, setTab] = useState<InspectorTab>("design");
+export function Inspector({ context, onTab }: { context: InspectorContext; onTab?: (tab: InspectorTab) => void }) {
+  const [tab, setShown] = useState<InspectorTab>("design");
+  // The canvas shows prototype connections only while the Prototype tab is open.
+  const setTab = (next: InspectorTab) => { setShown(next); onTab?.(next); };
   const t = (key: keyof typeof designText) => designText[key][context.locale];
   const sections = inspectorSections.filter(section => section.tab === tab && section.when(context));
   const keys = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {

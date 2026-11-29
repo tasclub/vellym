@@ -34,6 +34,8 @@ import { useComponents } from "./use-components.js";
 import { useStyles } from "./use-styles.js";
 import { useStructure } from "./use-structure.js";
 import { usePen } from "../tools/pen-tool.js";
+import { usePrototype } from "./use-prototype.js";
+import type { InspectorTab } from "../panels/sections.js";
 import { ExportDialog } from "../export/export-dialog.js";
 import { exportSvg } from "../export/svg.js";
 import { resolveNode } from "../render/resolve.js";
@@ -173,6 +175,8 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
   const shared = useStyles(m);
   const structure = useStructure(m);
   const pen = usePen(m, () => setTool("select"));
+  const [inspectorTab, setInspectorTab] = useState<InspectorTab>("design");
+  const proto = usePrototype(m, name => !componentNames.has(name));
   const stylesButton = useRef<HTMLButtonElement>(null), tokensButton = useRef<HTMLButtonElement>(null), exportButton = useRef<HTMLButtonElement>(null);
   const [exporting, setExporting] = useState<"open" | "busy">();
   const gradientItem = activeGradient && selected.length === 1 ? selected[0] : undefined;
@@ -183,6 +187,8 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
     structure: { group: () => { structure.group(); }, frame: () => { structure.frame(); }, ungroup: () => { structure.ungroup(); },
       mask: () => { structure.mask(); }, boolean: operation => { structure.boolean(operation); },
       setOperation: structure.setOperation, clearMask: structure.clearMask },
+    prototype: { boards: boards.filter(board => !componentNames.has(board.name)).map(board => ({ name: board.name, title: board.title ?? board.name })),
+      start: proto.start, setStart: proto.setStart },
     styles: { names: shared.names, creatable: shared.editable, create: shared.create, update: shared.update, open: () => shared.setOpen(true) },
     components: { isComponent: parts.isComponent, goTo: parts.goTo, detach: parts.detachInstance, change: parts.change,
       duplicate: parts.duplicate, title: name => data.components.find(row => row.name === name)?.title } });
@@ -314,6 +320,11 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
             event.currentTarget.setPointerCapture(event.pointerId);
             const start = m.worldPoint(event.clientX, event.clientY);
             drawn.keys.current = { shift: event.shiftKey, alt: event.altKey };
+            // The prototype's connection dot: drag it to a board.
+            if ((event.target as Element).closest?.("[data-proto-handle]") && store.editable && selected.length === 1) {
+              proto.begin(event.pointerId, selected[0]!, start);
+              return;
+            }
             // The pen: its edit handles first, then drawing with the pen tool.
             if (pen.editing && pen.pressEdit(event.target as Element, event.pointerId, start, event.altKey)) return;
             if (tool === "pen" && store.editable) { pen.press(start, { x: event.clientX, y: event.clientY }); return; }
@@ -338,6 +349,7 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
           }}
           onPointerMove={event => {
             drawn.keys.current = { shift: event.shiftKey, alt: event.altKey };
+            if (proto.move(event.pointerId, m.worldPoint(event.clientX, event.clientY))) return;
             if (pen.editing && pen.moveEdit(event.pointerId, m.worldPoint(event.clientX, event.clientY))) return;
             if (tool === "pen") { pen.moveDrawing(m.worldPoint(event.clientX, event.clientY), event.buttons); return; }
             if (drawn.draw.current) { drawn.moveDraw(event); return; }
@@ -353,6 +365,7 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
             } else setHover(undefined);
           }}
           onPointerUp={event => {
+            if (proto.end(event.pointerId, { x: event.clientX, y: event.clientY })) return;
             if (pen.editing && pen.releaseEdit(event.pointerId)) return;
             if (tool === "pen") { pen.release(); return; }
             if (drawn.draw.current?.pointer === event.pointerId) { drawn.finishDraw(m.worldPoint(event.clientX, event.clientY)); return; }
@@ -499,11 +512,13 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
               gradient={gradientItem && isGradient(gradientPaint) ? { item: gradientItem, paint: gradientPaint } : undefined}
               guides={previews.marks?.guides} gaps={previews.marks?.gaps} measures={measures}
               spacing={spacing} insertion={previews.marks?.insertion} ghosts={previews.marks?.ghosts}
-              gridFrame={gridFrame} cellTarget={previews.marks?.cellTarget} pen={pen.shown} />
+              gridFrame={gridFrame} cellTarget={previews.marks?.cellTarget} pen={pen.shown}
+              proto={inspectorTab === "prototype" ? { arrows: proto.arrows, drag: proto.drag,
+                handle: store.editable && selected.length === 1 && !selected[0]!.id.includes("/") ? selected[0] : undefined } : undefined} />
           </div>
         </div>
       </div>
-      <Inspector context={inspector} />
+      <Inspector context={inspector} onTab={setInspectorTab} />
     </div>
     {shared.open && <StylesDialog locale={locale} styles={shared.styles} usage={shared.usage} editable={store.editable}
       onRename={shared.rename} onDelete={shared.remove} onClose={() => { shared.setOpen(false); stylesButton.current?.focus(); }} />}

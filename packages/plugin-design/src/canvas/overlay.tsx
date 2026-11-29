@@ -161,7 +161,7 @@ export function spacingHandles(world: HTMLElement, board: BoardGeometry, frame: 
 }
 
 export function Overlay({ world, boards, selection, hover, marquee, revision, onBounds, handles = [], rotatable = false, gradient,
-  guides = [], gaps = [], measures = [], spacing, insertion, ghosts = [], gridFrame, cellTarget, pen }: {
+  guides = [], gaps = [], measures = [], spacing, insertion, ghosts = [], gridFrame, cellTarget, pen, proto }: {
   world: RefObject<HTMLDivElement | null>; boards: BoardGeometry[]; selection: Selection[];
   hover?: Selection; marquee?: Bounds; revision: unknown; onBounds: (bounds?: Bounds) => void;
   /** Resize handles to offer around the selection (none while editing is unavailable). */
@@ -178,10 +178,17 @@ export function Overlay({ world, boards, selection, hover, marquee, revision, on
   gridFrame?: { board: string; id: string };
   /** While moving a grid child: the cells it would take. */
   cellTarget?: Bounds;
+  /**
+   * Prototype (while its tab is open): arrows from nodes to the boards they lead to, the dot on the
+   * one selected node's edge that is dragged to a board, and the line while dragging it.
+   */
+  proto?: { arrows: readonly { from: Selection; to: string }[]; handle?: Selection; drag?: { from: Selection; to: Point } };
   /** The pen's path being drawn, or a path's points being edited (world units). */
   pen?: { points: readonly PenPoint[]; closed: boolean; editing: boolean; selected?: number; preview?: Point };
 }) {
   const [cells, setCells] = useState<Bounds[]>([]);
+  const [links, setLinks] = useState<{ key: string; x1: number; y1: number; x2: number; y2: number }[]>([]);
+  const [dot, setDot] = useState<Point>();
   const [pills, setPills] = useState<SpacingHandle[]>([]);
   const [boxes, setBoxes] = useState<{ item: Selection; box: NodeBox; hover: boolean }[]>([]);
   const [grids, setGrids] = useState<{ key: string; rect: Bounds; color?: string; pattern: LayoutGrid["pattern"] }[]>([]);
@@ -228,10 +235,30 @@ export function Overlay({ world, boards, selection, hover, marquee, revision, on
         ({ x: column.start, y: row.start, width: column.size, height: row.size }))) : []);
     };
     measureCells();
+    const measureLinks = () => {
+      const element = world.current;
+      if (!element || !proto) { setLinks([]); setDot(undefined); return; }
+      const edge = (item: Selection) => {
+        const board = boards.find(row => row.name === item.board), box = board && measureNode(element, board, item.id);
+        return box && enclosing(box);
+      };
+      const rootOf = (name: string) => {
+        const board = boards.find(row => row.name === name), root = board && [...board.index.values()].find(entry => entry.depth === 0);
+        const box = board && root && measureNode(element, board, root.node.id);
+        return box && enclosing(box);
+      };
+      setLinks(proto.arrows.flatMap((arrow, i) => {
+        const a = edge(arrow.from), b = rootOf(arrow.to);
+        return a && b ? [{ key: `${i}`, x1: a.x + a.width, y1: a.y + a.height / 2, x2: b.x, y2: b.y + b.height / 2 }] : [];
+      }));
+      const own = proto.handle && edge(proto.handle);
+      setDot(own ? { x: own.x + own.width, y: own.y + own.height / 2 } : undefined);
+    };
+    measureLinks();
     // Board portals mount in their own layout effect; measure once after that commit too.
-    const frame = requestAnimationFrame(() => { measure(); measureSpacing(); measureCells(); });
+    const frame = requestAnimationFrame(() => { measure(); measureSpacing(); measureCells(); measureLinks(); });
     return () => cancelAnimationFrame(frame);
-  }, [world, boards, selection, hover, revision, onBounds, spacing, gridFrame?.board, gridFrame?.id]);
+  }, [world, boards, selection, hover, revision, onBounds, spacing, gridFrame?.board, gridFrame?.id, JSON.stringify(proto?.arrows), proto?.handle?.board, proto?.handle?.id, !!proto]);
   const frame = selectionFrame(boxes.filter(entry => !entry.hover).map(entry => entry.box));
   const target = gradient && boxes.find(entry => !entry.hover && entry.item.board === gradient.item.board && entry.item.id === gradient.item.id)?.box;
   const at = (t: number) => {
@@ -289,6 +316,15 @@ export function Overlay({ world, boards, selection, hover, marquee, revision, on
     {insertion && <div className="design-insertion" data-testid="design-insertion"
       style={{ left: insertion.x, top: insertion.y, width: insertion.width, height: insertion.height }} />}
     {pen && <PenLayer pen={pen} />}
+    {proto && (links.length > 0 || proto.drag) && <svg className="design-proto" data-testid="design-proto-links"
+      style={{ position: "absolute", left: 0, top: 0, width: 1, height: 1, overflow: "visible" }}>
+      <defs><marker id="design-proto-arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse">
+        <path d="M0 0L10 5L0 10Z" fill="#7c3aed" /></marker></defs>
+      {links.map(link => <path key={link.key} className="design-proto-link" data-testid="design-proto-link" markerEnd="url(#design-proto-arrow)"
+        d={`M${link.x1} ${link.y1}C${(link.x1 + link.x2) / 2} ${link.y1} ${(link.x1 + link.x2) / 2} ${link.y2} ${link.x2} ${link.y2}`} />)}
+      {proto.drag && dot && <line className="design-proto-link" data-testid="design-proto-drag" x1={dot.x} y1={dot.y} x2={proto.drag.to.x} y2={proto.drag.to.y} />}
+    </svg>}
+    {proto && dot && <div className="design-proto-handle" data-proto-handle="true" data-testid="design-proto-handle" style={{ left: dot.x, top: dot.y }} />}
     {marquee && <div className="design-marquee" data-testid="design-marquee"
       style={{ left: marquee.x, top: marquee.y, width: marquee.width, height: marquee.height }} />}
   </div>;

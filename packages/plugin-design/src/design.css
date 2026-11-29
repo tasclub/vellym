@@ -285,6 +285,9 @@
 .design-pen-point { fill: #fff; stroke: #1d4ed8; stroke-width: calc(1px / var(--design-scale, 1)); pointer-events: auto; cursor: move;
   transform: translate(calc(-4px / var(--design-scale, 1)), calc(-4px / var(--design-scale, 1))); transform-box: fill-box; }
 .design-pen-point-selected { fill: #1d4ed8; }
+.design-proto-link { fill: none; stroke: #7c3aed; stroke-width: calc(1.5px / var(--design-scale, 1)); }
+.design-proto-handle { position: absolute; translate: -50% -50%; width: calc(12px / var(--design-scale, 1)); height: calc(12px / var(--design-scale, 1));
+  border-radius: 50%; background: #7c3aed; box-shadow: 0 0 0 calc(2px / var(--design-scale, 1)) #fff; pointer-events: auto; cursor: crosshair; touch-action: none; }
 .design-checks { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0; }
 .design-checks label { display: inline-flex; align-items: center; gap: 4px; }
 .design-align-grid { display: grid; grid-template-columns: repeat(3, 24px); gap: 2px; margin-top: 4px; }

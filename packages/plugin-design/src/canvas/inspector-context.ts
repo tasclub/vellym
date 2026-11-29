@@ -23,6 +23,7 @@ export function inspectorContext(m: CanvasModel, extra: {
   autoLayout?: InspectorContext["autoLayout"];
   styles?: InspectorContext["styles"];
   structure?: InspectorContext["structure"];
+  prototype?: InspectorContext["prototype"];
   components?: { isComponent(name: string): boolean; goTo(name: string): void; title(name: string): string | undefined;
     detach(board: string, instance: string): void; change: NonNullable<InspectorContext["component"]>["change"];
     duplicate(board: string): void };
@@ -56,6 +57,7 @@ export function inspectorContext(m: CanvasModel, extra: {
     } } : {}),
     ...(extra.styles ? { styles: extra.styles } : {}),
     ...(extra.structure && extra.editable ? { structure: extra.structure } : {}),
+    ...(extra.prototype ? { prototype: extra.prototype } : {}),
     activeGradient: extra.activeGradient, setActiveGradient: extra.setActiveGradient,
     textRange: extra.textRange, clearTextRange: extra.clearTextRange,
     ...(extra.arrange ? { arrange: extra.arrange } : {}),

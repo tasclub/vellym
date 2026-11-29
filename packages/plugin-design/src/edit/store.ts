@@ -34,6 +34,7 @@ export class DesignStore {
   private styleSets = new Map<string, Record<string, SharedStyle>>();
   private stylesRefs = new Map<string, string | undefined>();
   private tokensRefs = new Map<string, CanvasTokens | undefined>();
+  private starts = new Map<string, boolean | undefined>();
   private known: Snapshot;
   /** Hashes our own saves replaced: data still showing one of them is stale, not an external edit. */
   private replaced = new Map<string, Set<string>>();
@@ -68,6 +69,8 @@ export class DesignStore {
   /** The canvas's `DesignStyles` name as edited: `null` when unknown. */
   stylesRef(name: string): string | undefined | null { return this.stylesRefs.has(name) ? this.stylesRefs.get(name) : null; }
   tokensRef(name: string): CanvasTokens | undefined | null { return this.tokensRefs.has(name) ? this.tokensRefs.get(name) : null; }
+  /** A board's starting point as edited: `null` when unknown. */
+  start(name: string): boolean | undefined | null { return this.starts.has(name) ? this.starts.get(name) : null; }
   position(name: string) { return this.positions.get(name); }
   pages(name: string) { return this.pageLists.get(name); }
   /** A board's page as the model has it: `undefined` when it has no explicit page; `null` when unknown. */
@@ -113,7 +116,8 @@ export class DesignStore {
       : field === "component" ? this.shapes.get(change.targetName)
       : field === "styles" ? this.styleSets.get(change.targetName)
       : field === "stylesRef" ? this.stylesRefs.get(change.targetName)
-      : field === "tokensRef" ? this.tokensRefs.get(change.targetName) : this.roots.get(change.targetName);
+      : field === "tokensRef" ? this.tokensRefs.get(change.targetName)
+      : field === "start" ? this.starts.get(change.targetName) : this.roots.get(change.targetName);
   }
   private adoptRoots(data: CanvasRendererData) {
     for (const row of [...data.boards, ...data.components]) {
@@ -136,6 +140,7 @@ export class DesignStore {
       this.tokensRefs.set(data.canvas.name, data.canvas.spec.tokens as CanvasTokens | undefined);
     }
     for (const row of data.styles) if (!this.dirty.has(row.name)) this.styleSets.set(row.name, row.spec.styles ?? {});
+    for (const row of data.boards) if (!this.dirty.has(row.name)) this.starts.set(row.name, row.spec.startingPoint === true ? true : undefined);
   }
   observe(data: CanvasRendererData) {
     if (!this.editable) return;
@@ -216,6 +221,7 @@ export class DesignStore {
       else if (change.field === "styles") this.styleSets.set(change.targetName, value as Record<string, SharedStyle>);
       else if (change.field === "stylesRef") this.stylesRefs.set(change.targetName, value as string | undefined);
       else if (change.field === "tokensRef") this.tokensRefs.set(change.targetName, value as CanvasTokens | undefined);
+      else if (change.field === "start") this.starts.set(change.targetName, value as boolean | undefined);
       else if (change.field === "component") {
         // The shape and the plain root stay one truth for root-only components.
         const shape = value as ComponentShape;
@@ -250,6 +256,7 @@ export class DesignStore {
     this.styleSets.clear();
     this.stylesRefs.clear();
     this.tokensRefs.clear();
+    this.starts.clear();
     this.reload(); // Reload the whole canvas, including partially saved multi-file operations.
   }
   private async save() {
@@ -273,6 +280,7 @@ export class DesignStore {
         ...(fields.has("styles") ? [{ path: ["styles"], value: structuredClone(this.styleSets.get(name) ?? {}) }] : []),
         ...(fields.has("stylesRef") ? [{ path: ["styles"], value: this.stylesRefs.get(name) ?? null }] : []),
         ...(fields.has("tokensRef") ? [{ path: ["tokens"], value: structuredClone(this.tokensRefs.get(name)) ?? null }] : []),
+        ...(fields.has("start") ? [{ path: ["startingPoint"], value: this.starts.get(name) ? true : null }] : []),
         // A board back on "the first page" loses its key (null deletes it).
         ...(fields.has("page") ? [{ path: ["page"], value: this.boardPages.get(name) ?? null }] : [])
       ];

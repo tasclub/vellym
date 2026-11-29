@@ -73,6 +73,12 @@ export interface InspectorContext {
     setOperation(board: string, id: string, operation: import("../edit/structure-ops.js").BooleanOperation): void;
     clearMask(board: string, id: string): void;
   };
+  /** Prototype: the page's boards (destinations), and a board's starting point. */
+  prototype?: {
+    boards: readonly { name: string; title: string }[];
+    start(board: string): boolean;
+    setStart(board: string, value: boolean): void;
+  };
   /** Change every target; one call is one operation. `mergeKey` joins quick repeats. */
   update(patch: (target: InspectorTarget) => Partial<DesignNode> | undefined, mergeKey?: string): void;
   selectBoard(name: string): void;

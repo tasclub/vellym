@@ -63,9 +63,16 @@ export interface TokensRefChange {
   before: CanvasTokens | undefined;
   after: CanvasTokens | undefined;
 }
+/** Whether a board is a prototype's starting point (`DesignBoard.spec.startingPoint`). */
+export interface StartChange {
+  targetName: string;
+  field: "start";
+  before: boolean | undefined;
+  after: boolean | undefined;
+}
 export interface CanvasTokens { files: string[]; resolver?: string; [key: string]: unknown }
 export type DesignChange = RootChange | PositionChange | PagesChange | PageChange | ComponentChange | StylesChange | StylesRefChange
-  | TokensRefChange;
+  | TokensRefChange | StartChange;
 /** A variant drawn on the canvas is a row of its own: `<component>#<variant id>`. */
 export const variantRowName = (component: string, variant: string) => `${component}#${variant}`;
 export function splitVariantRow(name: string): { component: string; variant: string } | undefined {
