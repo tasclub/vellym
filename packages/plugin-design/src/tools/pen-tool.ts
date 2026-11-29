@@ -8,6 +8,7 @@ import {
 import { insertChild, newNodeId, parentFrame } from "./shape-tools.js";
 import { measureNode } from "../canvas/overlay.js";
 import type { CanvasModel } from "../canvas/model.js";
+import { scaleOf } from "../canvas/viewport.js";
 
 /** Pressing within this many screen pixels of the first point closes the path. */
 const CLOSE = 8;
@@ -28,7 +29,7 @@ export function usePen(m: CanvasModel, onDone: () => void) {
   const draw = useRef<Drawing | undefined>(undefined), edit = useRef<Editing | undefined>(undefined);
   const setDrawing = (next: Drawing | undefined) => { draw.current = next; setDrawingState(next); };
   const setEditing = (next: Editing | undefined) => { edit.current = next; setEditingState(next); };
-  const scale = () => Number(m.world.current?.style.getPropertyValue("--design-scale")) || 1;
+  const scale = () => scaleOf(m.world.current);
 
   /** The frame under a point and its top-left in world units. */
   const parentAt = (client: Point) => {

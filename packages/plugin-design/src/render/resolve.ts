@@ -49,6 +49,8 @@ function merge<T extends object>(base: T, extra: object): T {
 }
 
 export function resolveStyles(node: DesignNode, ctx: ResolveContext = {}): DesignNode {
+  // Most nodes have no styles: the same object back (renderers can keep their work for it).
+  if (!node.styles?.length) return node;
   let appearance: object = {};
   for (const name of node.styles ?? []) {
     const style = ctx.styles?.[name];
@@ -103,14 +105,15 @@ export function resolveNode(node: DesignNode, ctx: ResolveContext = {}, options:
     path = "",
     prefix = "",
   ): DesignNode {
-    let bound = { ...input } as DesignNode;
+    // Nothing changes a node without binds, overrides, styles or instances: it stays the same object.
+    let bound = input;
     if (input.bind?.text && bound.type === "text" && typeof properties[input.bind.text] === "string") {
       bound = { ...bound, text: properties[input.bind.text] as string } as DesignNode;
       delete (bound as { spans?: unknown }).spans;
     }
-    if (input.bind?.visible && typeof properties[input.bind.visible] === "boolean") bound.visible = properties[input.bind.visible] as boolean;
+    if (input.bind?.visible && typeof properties[input.bind.visible] === "boolean") bound = { ...bound, visible: properties[input.bind.visible] as boolean } as DesignNode;
     if (input.bind?.component && bound.type === "instance" && typeof properties[input.bind.component] === "string") {
-      bound.component = properties[input.bind.component] as string;
+      bound = { ...bound, component: properties[input.bind.component] as string } as DesignNode;
     }
     let current = resolveStyles(applyOverride(bound, overrides[path]), ctx);
     if (prefix && path) current = { ...current, id: `${prefix}${path}` } as DesignNode;
@@ -149,8 +152,9 @@ export function resolveNode(node: DesignNode, ctx: ResolveContext = {}, options:
       return expanded;
     }
     if ("children" in current && Array.isArray(current.children)) {
-      current = { ...current, children: current.children.map(child =>
-        visit(child, stack, properties, overrides, path ? `${path}/${child.id}` : child.id, prefix)) } as DesignNode;
+      const list = current.children as DesignNode[];
+      const children = list.map(child => visit(child, stack, properties, overrides, path ? `${path}/${child.id}` : child.id, prefix));
+      if (current !== input || children.some((child, i) => child !== list[i])) current = { ...current, children } as DesignNode;
     }
     return current;
   }

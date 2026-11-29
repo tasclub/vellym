@@ -125,7 +125,7 @@ test("nested, deep, multiple, locked and hidden selection @DESIGN-A01", async ({
   await assertAligned();
   const thickness = await page.getByTestId("design-selection").evaluate(element =>
     Number(getComputedStyle(element).boxShadow.match(/([\d.]+)px(?: inset)?$/)![1]) *
-    Number((element.closest('[data-testid="design-board-stage"]') as HTMLElement).style.getPropertyValue("--design-scale")));
+    Number((element.closest('[data-testid="design-board-stage"]') as HTMLElement).dataset.designScale));
   expect(thickness).toBeCloseTo(2, 3);
   await page.getByTestId("design-zoom-selection").click();
   await assertAligned();

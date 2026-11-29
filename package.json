@@ -17,6 +17,7 @@
     "test:integration": "npm run build && vitest run --project integration",
     "test:e2e": "npm run build && playwright test",
     "test:e2e:smoke": "npm run build && playwright test --grep @smoke",
+    "test:e2e:perf": "npm run build && VELLYM_E2E_PERF=1 playwright test --project perf --workers 1",
     "coverage": "npm run build && vitest run --coverage",
     "validate": "npm run build && node packages/vellym/dist/cli.mjs validate --config how-to-use/vellym.config.yaml",
     "pack:check": "npm run build && npm pack --workspace vellym --dry-run --json",

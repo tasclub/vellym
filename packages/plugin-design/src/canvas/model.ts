@@ -6,7 +6,7 @@ import type { DesignStore } from "../edit/store.js";
 import { pickAt, selectable, type Selection } from "../edit/selection.js";
 import { designText } from "../i18n.js";
 import { boardElement, type BoardGeometry } from "./overlay.js";
-import type { Bounds } from "./viewport.js";
+import { scaleOf, type Bounds } from "./viewport.js";
 
 export type BoardRow = DesignRow<DesignBoardSpec>;
 export interface Hit { board: string; chain: string[] }
@@ -66,7 +66,7 @@ export function createModel(parts: Omit<CanvasModel, "isSelected" | "worldPoint"
     worldPoint(x, y) {
       const element = world.current!;
       const rect = element.getBoundingClientRect();
-      const scale = Number(element.style.getPropertyValue("--design-scale")) || 1;
+      const scale = scaleOf(element);
       return { x: (x - rect.x) / scale, y: (y - rect.y) / scale };
     },
     hitAt(x, y) {

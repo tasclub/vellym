@@ -1,6 +1,6 @@
 import { useLayoutEffect, useState, type CSSProperties, type RefObject } from "react";
 import type { BoardIndex, Selection } from "../edit/selection.js";
-import type { Bounds } from "./viewport.js";
+import { scaleOf, type Bounds } from "./viewport.js";
 import { rotate, type Handle } from "../edit/transform.js";
 import { stopOffset, type Gradient } from "../panels/gradient-axis.js";
 import { gridRects, type Distance, type Gap, type Guide } from "../edit/snap.js";
@@ -135,7 +135,7 @@ export function spacingHandles(world: HTMLElement, board: BoardGeometry, frame: 
   const [top, right, bottom, left] = [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].map(v => parseFloat(v) || 0) as [number, number, number, number];
   const midX = box.x + left + (box.width - left - right) / 2, midY = box.y + top + (box.height - top - bottom) / 2;
   // A thin padding still keeps its pill clear of the frame's resize handle on the edge.
-  const clear = 10 / (Number(world.style.getPropertyValue("--design-scale")) || 1);
+  const clear = 10 / scaleOf(world);
   const inset = (value: number) => Math.max(value / 2, clear);
   const handles: SpacingHandle[] = [
     { kind: "top", x: midX, y: box.y + inset(top), axis: "y", index: 0 },
@@ -269,7 +269,8 @@ export function Overlay({ world, boards, selection, hover, marquee, revision, on
     return { x: target.x + target.width / 2 + turned.x, y: target.y + target.height / 2 + turned.y };
   };
   const ends = [at(0), at(1)];
-  return <div className="design-overlay" aria-hidden="true">
+  // The zoom for the overlay's sizes (the viewport updates it without re-rendering; this keeps it on re-render).
+  return <div className="design-overlay" aria-hidden="true" style={{ ["--design-scale" as string]: String(scaleOf(world.current)) }}>
     {boxes.map(({ item, box, hover }) => <div key={`${hover}/${item.board}/${item.id}`}
       className={hover ? "design-hover" : "design-selection"}
       data-testid={hover ? "design-hover" : "design-selection"} data-node={`${item.board}/${item.id}`}

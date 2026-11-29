@@ -168,7 +168,31 @@ function maskTransform(node: DesignNode): string {
   return `translate(${node.x ?? 0} ${node.y ?? 0})${node.rotation ? ` rotate(${node.rotation} ${cx} ${cy})` : ""}`;
 }
 
-function NodeView({ node, parent, ctx, path }: { node: DesignNode; parent?: ParentLayout; ctx: ResolveContext; path: string }) {
+/**
+ * Whether a subtree reads the resolution (shared styles, tokens, assets, components). One that
+ * does not draws the same whatever the resolution is, so a style or token change skips it.
+ * Nodes are immutable, so the answer is kept per node object.
+ */
+const readsContext = new WeakMap<object, boolean>();
+const TOKEN = /\{[^{}]+\}/;
+function usesContext(node: DesignNode): boolean {
+  const known = readsContext.get(node);
+  if (known !== undefined) return known;
+  const own = (value: unknown): boolean => typeof value === "string" ? TOKEN.test(value)
+    : Array.isArray(value) ? value.some(own) : !!value && typeof value === "object" && Object.values(value).some(own);
+  const result = !!node.styles?.length || node.type === "instance" || node.type === "image"
+    || [...node.fills ?? [], ...node.strokes ?? []].some(paint => paint.type === "image")
+    || Object.entries(node).some(([key, value]) => key !== "children" && own(value))
+    || ("children" in node && Array.isArray(node.children) && (node.children as DesignNode[]).some(usesContext));
+  readsContext.set(node, result);
+  return result;
+}
+const sameParent = (a?: ParentLayout, b?: ParentLayout) => a === b || (!!a && !!b && JSON.stringify(a) === JSON.stringify(b));
+/** A node redraws only when it (or its parent's layout) changed, or the resolution it reads did. */
+const NodeView = memo(NodeViewDraw, (a, b) => a.node === b.node && a.path === b.path && sameParent(a.parent, b.parent)
+  && (a.ctx === b.ctx || !usesContext(b.node)));
+
+function NodeViewDraw({ node, parent, ctx, path }: { node: DesignNode; parent?: ParentLayout; ctx: ResolveContext; path: string }) {
   const locale = useContext(LocaleContext);
   const editing = useTextEditing();
   const vector = ["ellipse", "line", "polygon", "star", "path", "boolean"].includes(node.type);

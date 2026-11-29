@@ -12,7 +12,7 @@ import { cellAt, cellBox, isGrid, placement, spanOf, type GridTracks } from "../
 import { inFlow, insertionIndex, insertionLine, isAutoLayout, packPadding, paddingSides, reorderInto, SIDES, type Side } from "../edit/autolayout.js";
 import { gridLines, handleEdges, snapBox, type Gap, type Guide, type SnapTargets } from "../edit/snap.js";
 import { resizeBox } from "../edit/transform.js";
-import type { Bounds } from "./viewport.js";
+import { scaleOf, type Bounds } from "./viewport.js";
 import { byBoard, type CanvasModel } from "./model.js";
 
 /** A drag of the selection: the model changes only on release (one undo step). */
@@ -226,7 +226,7 @@ export function useTransform(m: CanvasModel, previews: Previews) {
     }
     return { targets: { boxes, lines }, box, world };
   };
-  const snapThreshold = () => 4 / (Number(m.world.current?.style.getPropertyValue("--design-scale")) || 1);
+  const snapThreshold = () => 4 / scaleOf(m.world.current);
 
   /** A gradient stop handle on the canvas (one selected node). */
   const beginStop = (pointer: number, start: { x: number; y: number }, active: { list: PaintList; paint: number }, index: number) => {

@@ -21,6 +21,11 @@ export function fitBounds(boxes: Bounds[], width: number, height: number): Viewp
 }
 
 /** Navigation never sets React state or revisits a board's node tree. */
+/** The canvas's zoom as last applied (1 before the first). */
+export function scaleOf(world: HTMLElement | null | undefined): number {
+  return Number(world?.dataset.designScale) || 1;
+}
+
 export function useViewport({ hand, onHand, bounds, selected, pageKey }: {
   hand: boolean; onHand: (hand: boolean) => void; bounds: Bounds[]; selected?: Bounds; pageKey: string;
 }) {
@@ -33,7 +38,12 @@ export function useViewport({ hand, onHand, bounds, selected, pageKey }: {
   const apply = () => {
     const v = view.current;
     if (world.current) world.current.style.transform = `translate(${v.x}px, ${v.y}px) scale(${v.scale})`;
-    world.current?.style.setProperty("--design-scale", String(v.scale));
+    // The zoom is read from `data-design-scale`; the CSS variable is set only on the overlay that
+    // uses it: on the world, every node of every board would inherit it and restyle on each zoom.
+    if (world.current) {
+      world.current.dataset.designScale = String(v.scale);
+      world.current.querySelector<HTMLElement>(":scope > .design-overlay")?.style.setProperty("--design-scale", String(v.scale));
+    }
     if (zoomLabel.current) zoomLabel.current.value = `${Math.round(v.scale * 100)}%`;
     // Rulers follow the view without re-rendering the canvas.
     world.current?.dispatchEvent(new CustomEvent("design-view", { detail: { ...v } }));
