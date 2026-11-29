@@ -31,6 +31,8 @@ import { distances, type Distance } from "../edit/snap.js";
 import { enclosing, measureNode } from "./overlay.js";
 import { useAutoLayout } from "./use-autolayout.js";
 import { useComponents } from "./use-components.js";
+import { useStyles } from "./use-styles.js";
+import { StylesDialog } from "../dialogs/styles-dialog.js";
 import { ComponentsPanel, COMPONENT_DRAG_TYPE } from "../panels/components-panel.js";
 import { indexWithInstances } from "../edit/components.js";
 import { splitVariantRow, variantRowName } from "../edit/operations.js";
@@ -146,11 +148,14 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
   const pageOps = usePages(m, onPage);
   const auto = useAutoLayout(m);
   const parts = useComponents(m, onPage, () => navigation.fit(true));
+  const shared = useStyles(m);
+  const stylesButton = useRef<HTMLButtonElement>(null);
   const gradientItem = activeGradient && selected.length === 1 ? selected[0] : undefined;
   const gradientPaint = gradientItem && geometry.find(row => row.name === gradientItem.board)?.index.get(gradientItem.id)?.node[activeGradient!.list]?.[activeGradient!.paint];
   const inspector = inspectorContext(m, { tokens: resolution.context.tokens ?? {}, editable: store.editable && !transform.transform.current,
     activeGradient, setActiveGradient, textRange: drawn.textRange, clearTextRange: () => drawn.setTextRange(undefined),
     arrange: clip.arrange, beforeChange: drawn.finishEditing, autoLayout: { add: auto.add, remove: auto.remove, addGrid: auto.addGrid },
+    styles: { names: shared.names, creatable: shared.editable, create: shared.create, update: shared.update, open: () => shared.setOpen(true) },
     components: { isComponent: parts.isComponent, goTo: parts.goTo, detach: parts.detachInstance, change: parts.change,
       duplicate: parts.duplicate, title: name => data.components.find(row => row.name === name)?.title } });
   // The one selected auto layout frame shows its padding and gap handles.
@@ -196,6 +201,7 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
       <button type="button" data-testid="design-zoom-fit" onClick={() => navigation.fit()}>{t("fitAll")}</button>
       <button type="button" data-testid="design-zoom-selection" disabled={!selected.length} onClick={() => navigation.fit(true)}>{t("fitSelection")}</button>
       <output ref={navigation.zoomLabel} aria-label={t("zoom")} data-testid="design-zoom">100%</output>
+      <button ref={stylesButton} type="button" data-testid="design-styles-open" onClick={() => shared.setOpen(true)}>{t("stylesList")}</button>
       <button type="button" data-testid="design-rulers-toggle" aria-pressed={rulers} onClick={() => setRulers(value => !value)}>{t("rulers")}</button>
       <button ref={presentButton} type="button" data-testid="design-present" onClick={() => {
         const playable = boards.filter(board => !componentNames.has(board.name));
@@ -447,6 +453,8 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
       </div>
       <Inspector context={inspector} />
     </div>
+    {shared.open && <StylesDialog locale={locale} styles={shared.styles} usage={shared.usage} editable={store.editable}
+      onRename={shared.rename} onDelete={shared.remove} onClose={() => { shared.setOpen(false); stylesButton.current?.focus(); }} />}
     {presenting && <Presentation data={data} start={presenting} context={resolution.context} fontsCss={fonts}
       locale={context.locale} onClose={() => { setPresenting(undefined); presentButton.current?.focus(); }} />}
   </section>;

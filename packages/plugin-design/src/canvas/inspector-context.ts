@@ -21,6 +21,7 @@ export function inspectorContext(m: CanvasModel, extra: {
   /** Called before a change so a text being edited is committed first. */
   beforeChange(): void;
   autoLayout?: InspectorContext["autoLayout"];
+  styles?: InspectorContext["styles"];
   components?: { isComponent(name: string): boolean; goTo(name: string): void; title(name: string): string | undefined;
     detach(board: string, instance: string): void; change: NonNullable<InspectorContext["component"]>["change"];
     duplicate(board: string): void };
@@ -52,6 +53,7 @@ export function inspectorContext(m: CanvasModel, extra: {
       remove(board, id) { extra.beforeChange(); extra.autoLayout!.remove(board, id); },
       addGrid(board, id) { extra.beforeChange(); extra.autoLayout!.addGrid(board, id); }
     } } : {}),
+    ...(extra.styles ? { styles: extra.styles } : {}),
     activeGradient: extra.activeGradient, setActiveGradient: extra.setActiveGradient,
     textRange: extra.textRange, clearTextRange: extra.clearTextRange,
     ...(extra.arrange ? { arrange: extra.arrange } : {}),

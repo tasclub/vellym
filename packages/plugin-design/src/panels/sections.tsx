@@ -58,6 +58,14 @@ export interface InspectorContext {
     /** Duplicate the variant a row draws, and select the copy. */
     duplicate(board: string): void;
   };
+  /** The canvas's shared styles: their names, making one from a node, updating one from a node, the list. */
+  styles?: {
+    names: readonly string[];
+    creatable: boolean;
+    create(board: string, id: string, name: string): Promise<void>;
+    update(board: string, id: string, name: string): void;
+    open(): void;
+  };
   /** Change every target; one call is one operation. `mergeKey` joins quick repeats. */
   update(patch: (target: InspectorTarget) => Partial<DesignNode> | undefined, mergeKey?: string): void;
   selectBoard(name: string): void;

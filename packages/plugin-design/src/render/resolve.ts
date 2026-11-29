@@ -35,9 +35,13 @@ export function resolveValue(value: string | number, ctx: ResolveContext = {}, s
   return resolveValue(result, ctx, new Set([...seen, path]));
 }
 
-/** Merge only the nested layout object; paint arrays and other values replace. */
+/**
+ * Merge only the nested layout object; paint arrays and other values replace. A key set to
+ * `undefined` (an edit clears it in memory before it is saved) does not hide the base's value.
+ */
 function merge<T extends object>(base: T, extra: object): T {
-  const result = { ...base, ...extra } as T & { layout?: object };
+  const result = { ...base } as T & { layout?: object };
+  for (const [key, value] of Object.entries(extra)) if (value !== undefined) (result as Record<string, unknown>)[key] = value;
   const a = (base as { layout?: object }).layout;
   const b = (extra as { layout?: object }).layout;
   if (a || b) result.layout = { ...a, ...b };

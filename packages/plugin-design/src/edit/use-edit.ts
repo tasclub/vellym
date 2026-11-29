@@ -54,9 +54,16 @@ export function useDesignEdit(data: CanvasRendererData, context: PluginRenderCon
     return { ...row, spec } as T;
   };
   const pages = data.canvas && store.editable ? store.pages(data.canvas.name) : undefined;
+  const stylesRef = data.canvas && store.editable ? store.stylesRef(data.canvas.name) : null;
+  const canvas = data.canvas && (pages || stylesRef !== null) ? { ...data.canvas, spec: { ...data.canvas.spec,
+    ...(pages ? { pages: pages.length ? pages : undefined } : {}), ...(stylesRef !== null ? { styles: stylesRef } : {}) } } : data.canvas;
   return {
     store, reloaded,
-    data: { ...data, canvas: data.canvas && pages ? { ...data.canvas, spec: { ...data.canvas.spec, pages: pages.length ? pages : undefined } } : data.canvas,
+    data: { ...data, canvas,
+      styles: data.styles.map(row => {
+        const styles = store.editable ? store.styles(row.name) : undefined;
+        return styles ? { ...row, spec: { ...row.spec, styles } } : row;
+      }),
       boards: data.boards.map(withRoots), components: data.components.map(row => {
         // The edited shape (root or variants, properties) replaces the loaded one.
         const placed = withRoots(row), shape = store.editable ? store.shape(row.name) : undefined;

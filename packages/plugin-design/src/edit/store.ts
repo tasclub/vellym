@@ -5,6 +5,7 @@ import { Autosave } from "./autosave.js";
 import { DesignHistory } from "./history.js";
 import { fieldOf, sameValue, splitVariantRow, type BoardPosition, type ComponentShape, type DesignChange, type DesignOperation,
   type DesignPage } from "./operations.js";
+import type { SharedStyle } from "../model/types.js";
 
 type Snapshot = Map<string, string | undefined>;
 function hashes(data: CanvasRendererData): Snapshot {
@@ -29,6 +30,9 @@ export class DesignStore {
   private boardPages = new Map<string, string | undefined>();
   /** Components' shapes (root or variants, properties): what variant rows and property edits change. */
   private shapes = new Map<string, ComponentShape>();
+  /** Shared styles by `DesignStyles` name, and which one each canvas uses. */
+  private styleSets = new Map<string, Record<string, SharedStyle>>();
+  private stylesRefs = new Map<string, string | undefined>();
   private known: Snapshot;
   /** Hashes our own saves replaced: data still showing one of them is stale, not an external edit. */
   private replaced = new Map<string, Set<string>>();
@@ -58,6 +62,9 @@ export class DesignStore {
     return row ? this.shapes.get(row.component)?.variants?.find(variant => variant.id === row.variant)?.root : this.roots.get(name);
   }
   shape(name: string) { return this.shapes.get(name); }
+  styles(name: string) { return this.styleSets.get(name); }
+  /** The canvas's `DesignStyles` name as edited: `null` when unknown. */
+  stylesRef(name: string): string | undefined | null { return this.stylesRefs.has(name) ? this.stylesRefs.get(name) : null; }
   position(name: string) { return this.positions.get(name); }
   pages(name: string) { return this.pageLists.get(name); }
   /** A board's page as the model has it: `undefined` when it has no explicit page; `null` when unknown. */
@@ -69,6 +76,7 @@ export class DesignStore {
   forget(name: string) {
     this.known.delete(name);
     this.roots.delete(name); this.positions.delete(name); this.boardPages.delete(name); this.shapes.delete(name);
+    this.styleSets.delete(name);
     this.dirty.delete(name); this.dirtyFields.delete(name); this.replaced.delete(name);
     this.history.forget(name);
     this.emit();
@@ -78,7 +86,9 @@ export class DesignStore {
     return field === "position" ? this.positions.get(change.targetName)
       : field === "pages" ? this.pageLists.get(change.targetName) ?? []
       : field === "page" ? this.boardPages.get(change.targetName)
-      : field === "component" ? this.shapes.get(change.targetName) : this.roots.get(change.targetName);
+      : field === "component" ? this.shapes.get(change.targetName)
+      : field === "styles" ? this.styleSets.get(change.targetName)
+      : field === "stylesRef" ? this.stylesRefs.get(change.targetName) : this.roots.get(change.targetName);
   }
   private adoptRoots(data: CanvasRendererData) {
     for (const row of [...data.boards, ...data.components]) {
@@ -95,8 +105,11 @@ export class DesignStore {
       if (typeof row.spec.x === "number" && typeof row.spec.y === "number") this.positions.set(row.name, { x: row.spec.x, y: row.spec.y });
       this.boardPages.set(row.name, typeof row.spec.page === "string" ? row.spec.page : undefined);
     }
-    if (data.canvas && !this.dirty.has(data.canvas.name))
+    if (data.canvas && !this.dirty.has(data.canvas.name)) {
       this.pageLists.set(data.canvas.name, (data.canvas.spec.pages ?? []) as DesignPage[]);
+      this.stylesRefs.set(data.canvas.name, data.canvas.spec.styles);
+    }
+    for (const row of data.styles) if (!this.dirty.has(row.name)) this.styleSets.set(row.name, row.spec.styles ?? {});
   }
   observe(data: CanvasRendererData) {
     if (!this.editable) return;
@@ -174,6 +187,8 @@ export class DesignStore {
       if (change.field === "position") this.positions.set(change.targetName, value as BoardPosition);
       else if (change.field === "pages") this.pageLists.set(change.targetName, value as DesignPage[]);
       else if (change.field === "page") this.boardPages.set(change.targetName, value as string | undefined);
+      else if (change.field === "styles") this.styleSets.set(change.targetName, value as Record<string, SharedStyle>);
+      else if (change.field === "stylesRef") this.stylesRefs.set(change.targetName, value as string | undefined);
       else if (change.field === "component") {
         // The shape and the plain root stay one truth for root-only components.
         const shape = value as ComponentShape;
@@ -205,6 +220,8 @@ export class DesignStore {
     this.pageLists.clear();
     this.boardPages.clear();
     this.shapes.clear();
+    this.styleSets.clear();
+    this.stylesRefs.clear();
     this.reload(); // Reload the whole canvas, including partially saved multi-file operations.
   }
   private async save() {
@@ -225,6 +242,8 @@ export class DesignStore {
         ...(fields.has("root") && !fields.has("component") ? [{ path: ["root"], value: structuredClone(this.roots.get(name)!) }] : []),
         ...(fields.has("position") && position ? [{ path: ["x"], value: position.x }, { path: ["y"], value: position.y }] : []),
         ...(fields.has("pages") ? [{ path: ["pages"], value: structuredClone(this.pageLists.get(name) ?? []) }] : []),
+        ...(fields.has("styles") ? [{ path: ["styles"], value: structuredClone(this.styleSets.get(name) ?? {}) }] : []),
+        ...(fields.has("stylesRef") ? [{ path: ["styles"], value: this.stylesRefs.get(name) ?? null }] : []),
         // A board back on "the first page" loses its key (null deletes it).
         ...(fields.has("page") ? [{ path: ["page"], value: this.boardPages.get(name) ?? null }] : [])
       ];
