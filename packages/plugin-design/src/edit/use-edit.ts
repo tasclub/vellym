@@ -70,10 +70,17 @@ export function useDesignEdit(data: CanvasRendererData, context: PluginRenderCon
       }),
       boards: data.boards.map(row => {
         // The edited starting point (true or absent).
-        const placed = withRoots(row), start = store.editable ? store.start(row.name) : null;
-        if (start === null || start === (row.spec.startingPoint === true ? true : undefined)) return placed;
-        const { startingPoint: _start, ...spec } = placed.spec;
-        return { ...placed, spec: { ...spec, ...(start ? { startingPoint: true } : {}) } };
+        let placed = withRoots(row);
+        const start = store.editable ? store.start(row.name) : null, files = store.editable ? store.implementedBy(row.name) : undefined;
+        if (start !== null && start !== (row.spec.startingPoint === true ? true : undefined)) {
+          const { startingPoint: _start, ...spec } = placed.spec;
+          placed = { ...placed, spec: { ...spec, ...(start ? { startingPoint: true } : {}) } };
+        }
+        if (files && JSON.stringify(files) !== JSON.stringify(row.spec.implementedBy ?? [])) {
+          const { implementedBy: _files, ...spec } = placed.spec;
+          placed = { ...placed, spec: { ...spec, ...(files.length ? { implementedBy: files } : {}) } };
+        }
+        return placed;
       }), components: data.components.map(row => {
         // The edited shape (root or variants, properties) replaces the loaded one.
         const placed = withRoots(row), shape = store.editable ? store.shape(row.name) : undefined;

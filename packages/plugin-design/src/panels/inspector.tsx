@@ -11,6 +11,8 @@ import "./component-properties.js";
 import "./styles.js";
 import "./structure.js";
 import "./prototype.js";
+import "./code.js";
+import "./implemented-by.js";
 import "./layout-grids.js";
 import "./text.js";
 import "./paint.js";

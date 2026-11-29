@@ -81,6 +81,10 @@ export interface InspectorContext {
   };
   /** The canvas's saved font families, and those whose files are missing. */
   fonts?: { families: readonly string[]; missing: ReadonlySet<string> };
+  /** Code: the resolution the canvas draws with, and the canvas's CSS (tokens and style classes). */
+  code?: { ctx: import("../render/resolve.js").ResolveContext; canvas: string };
+  /** Each board's implementation files. */
+  implementedBy?: { files(board: string): string[]; set(board: string, files: string[]): void };
   /** Change every target; one call is one operation. `mergeKey` joins quick repeats. */
   update(patch: (target: InspectorTarget) => Partial<DesignNode> | undefined, mergeKey?: string): void;
   selectBoard(name: string): void;

@@ -288,3 +288,12 @@ function makeOverlay(node: DesignNode, paints: Paint[], width: string, ctx: CssC
   }
   return overlay;
 }
+
+/** A declaration's CSS name: camelCase → kebab-case, vendor prefixes keep their leading dash. */
+export function cssName(key: string): string {
+  return key.replace(/^(Webkit|Moz|ms)(?=[A-Z])/, match => `-${match.toLowerCase()}`).replace(/[A-Z]/g, match => `-${match.toLowerCase()}`);
+}
+/** Declarations as CSS text (one per line), for showing and copying code. */
+export function cssText(declarations: CssDeclarations, indent = "  "): string {
+  return Object.entries(declarations).map(([key, value]) => `${indent}${cssName(key)}: ${value};`).join("\n");
+}

@@ -36,6 +36,7 @@ export class DesignStore {
   private tokensRefs = new Map<string, CanvasTokens | undefined>();
   private starts = new Map<string, boolean | undefined>();
   private fontLists = new Map<string, DesignFont[]>();
+  private implementations = new Map<string, string[]>();
   private known: Snapshot;
   /** Hashes our own saves replaced: data still showing one of them is stale, not an external edit. */
   private replaced = new Map<string, Set<string>>();
@@ -71,6 +72,7 @@ export class DesignStore {
   stylesRef(name: string): string | undefined | null { return this.stylesRefs.has(name) ? this.stylesRefs.get(name) : null; }
   tokensRef(name: string): CanvasTokens | undefined | null { return this.tokensRefs.has(name) ? this.tokensRefs.get(name) : null; }
   fonts(name: string) { return this.fontLists.get(name); }
+  implementedBy(name: string) { return this.implementations.get(name); }
   /** A board's starting point as edited: `null` when unknown. */
   start(name: string): boolean | undefined | null { return this.starts.has(name) ? this.starts.get(name) : null; }
   position(name: string) { return this.positions.get(name); }
@@ -120,7 +122,8 @@ export class DesignStore {
       : field === "stylesRef" ? this.stylesRefs.get(change.targetName)
       : field === "tokensRef" ? this.tokensRefs.get(change.targetName)
       : field === "start" ? this.starts.get(change.targetName)
-      : field === "fonts" ? this.fontLists.get(change.targetName) ?? [] : this.roots.get(change.targetName);
+      : field === "fonts" ? this.fontLists.get(change.targetName) ?? []
+      : field === "implementedBy" ? this.implementations.get(change.targetName) ?? [] : this.roots.get(change.targetName);
   }
   private adoptRoots(data: CanvasRendererData) {
     for (const row of [...data.boards, ...data.components]) {
@@ -144,7 +147,10 @@ export class DesignStore {
       this.fontLists.set(data.canvas.name, data.canvas.spec.fonts ?? []);
     }
     for (const row of data.styles) if (!this.dirty.has(row.name)) this.styleSets.set(row.name, row.spec.styles ?? {});
-    for (const row of data.boards) if (!this.dirty.has(row.name)) this.starts.set(row.name, row.spec.startingPoint === true ? true : undefined);
+    for (const row of data.boards) if (!this.dirty.has(row.name)) {
+      this.starts.set(row.name, row.spec.startingPoint === true ? true : undefined);
+      this.implementations.set(row.name, Array.isArray(row.spec.implementedBy) ? row.spec.implementedBy : []);
+    }
   }
   observe(data: CanvasRendererData) {
     if (!this.editable) return;
@@ -227,6 +233,7 @@ export class DesignStore {
       else if (change.field === "tokensRef") this.tokensRefs.set(change.targetName, value as CanvasTokens | undefined);
       else if (change.field === "start") this.starts.set(change.targetName, value as boolean | undefined);
       else if (change.field === "fonts") this.fontLists.set(change.targetName, value as DesignFont[]);
+      else if (change.field === "implementedBy") this.implementations.set(change.targetName, value as string[]);
       else if (change.field === "component") {
         // The shape and the plain root stay one truth for root-only components.
         const shape = value as ComponentShape;
@@ -263,6 +270,7 @@ export class DesignStore {
     this.tokensRefs.clear();
     this.starts.clear();
     this.fontLists.clear();
+    this.implementations.clear();
     this.reload(); // Reload the whole canvas, including partially saved multi-file operations.
   }
   private async save() {
@@ -287,6 +295,7 @@ export class DesignStore {
         ...(fields.has("stylesRef") ? [{ path: ["styles"], value: this.stylesRefs.get(name) ?? null }] : []),
         ...(fields.has("tokensRef") ? [{ path: ["tokens"], value: structuredClone(this.tokensRefs.get(name)) ?? null }] : []),
         ...(fields.has("start") ? [{ path: ["startingPoint"], value: this.starts.get(name) ? true : null }] : []),
+        ...(fields.has("implementedBy") ? [{ path: ["implementedBy"], value: this.implementations.get(name)?.length ? [...this.implementations.get(name)!] : null }] : []),
         ...(fields.has("fonts") ? [{ path: ["fonts"], value: this.fontLists.get(name)?.length ? structuredClone(this.fontLists.get(name)) : null }] : []),
         // A board back on "the first page" loses its key (null deletes it).
         ...(fields.has("page") ? [{ path: ["page"], value: this.boardPages.get(name) ?? null }] : [])

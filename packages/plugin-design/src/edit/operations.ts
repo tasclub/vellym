@@ -77,9 +77,16 @@ export interface FontsChange {
   before: DesignFont[];
   after: DesignFont[];
 }
+/** A board's implementation files (`DesignBoard.spec.implementedBy`, paths from the Git root). */
+export interface ImplementedByChange {
+  targetName: string;
+  field: "implementedBy";
+  before: string[];
+  after: string[];
+}
 export interface CanvasTokens { files: string[]; resolver?: string; [key: string]: unknown }
 export type DesignChange = RootChange | PositionChange | PagesChange | PageChange | ComponentChange | StylesChange | StylesRefChange
-  | TokensRefChange | StartChange | FontsChange;
+  | TokensRefChange | StartChange | FontsChange | ImplementedByChange;
 /** A variant drawn on the canvas is a row of its own: `<component>#<variant id>`. */
 export const variantRowName = (component: string, variant: string) => `${component}#${variant}`;
 export function splitVariantRow(name: string): { component: string; variant: string } | undefined {

@@ -290,6 +290,8 @@
   border-radius: 50%; background: #7c3aed; box-shadow: 0 0 0 calc(2px / var(--design-scale, 1)) #fff; pointer-events: auto; cursor: crosshair; touch-action: none; }
 .design-font-missing { color: #b45309; font-weight: 700; }
 .design-font-list { max-height: 240px; overflow: auto; }
+.design-code pre { margin: 0; padding: var(--space-3); overflow: auto; max-height: 320px; background: var(--surface-sunken);
+  border: var(--border-width) solid var(--border-strong); border-radius: var(--radius-sm); font-size: 12px; white-space: pre; }
 .design-checks { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0; }
 .design-checks label { display: inline-flex; align-items: center; gap: 4px; }
 .design-align-grid { display: grid; grid-template-columns: repeat(3, 24px); gap: 2px; margin-top: 4px; }

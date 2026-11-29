@@ -37,6 +37,7 @@ import { usePen } from "../tools/pen-tool.js";
 import { usePrototype } from "./use-prototype.js";
 import { useFonts } from "./use-fonts.js";
 import { FontsDialog } from "../dialogs/fonts-dialog.js";
+import { canvasCode } from "../render/code.js";
 import type { DesignNode } from "../model/types.js";
 import type { InspectorTab } from "../panels/sections.js";
 import { ExportDialog } from "../export/export-dialog.js";
@@ -203,6 +204,14 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
       mask: () => { structure.mask(); }, boolean: operation => { structure.boolean(operation); },
       setOperation: structure.setOperation, clearMask: structure.clearMask },
     fonts: { families: typefaces.families, missing: typefaces.missingFamilies },
+    code: { ctx: resolution.context, canvas: canvasCode(resolution.context.tokens ?? {}, resolution.context.styles ?? {}, resolution.context) },
+    implementedBy: {
+      files: name => store.implementedBy(name) ?? boards.find(board => board.name === name)?.spec.implementedBy ?? [],
+      set: (name, files) => {
+        const before = store.implementedBy(name) ?? [];
+        store.apply({ changes: [{ targetName: name, field: "implementedBy", before, after: files }] });
+      }
+    },
     prototype: { boards: boards.filter(board => !componentNames.has(board.name)).map(board => ({ name: board.name, title: board.title ?? board.name })),
       start: proto.start, setStart: proto.setStart },
     styles: { names: shared.names, creatable: shared.editable, create: shared.create, update: shared.update, open: () => shared.setOpen(true) },
