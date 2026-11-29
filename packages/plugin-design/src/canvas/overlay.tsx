@@ -4,7 +4,8 @@ import type { Bounds } from "./viewport.js";
 import { rotate, type Handle } from "../edit/transform.js";
 import { stopOffset, type Gradient } from "../panels/gradient-axis.js";
 import { gridRects, type Distance, type Gap, type Guide } from "../edit/snap.js";
-import type { LayoutGrid } from "../model/types.js";
+import type { FrameNode, LayoutGrid } from "../model/types.js";
+import { inFlow, type LayoutBox, type Side } from "../edit/autolayout.js";
 
 export interface BoardGeometry { name: string; x: number; y: number; index: BoardIndex }
 export interface NodeBox extends Bounds { rotation: number }
@@ -13,10 +14,32 @@ export function boardElement(world: HTMLElement, name: string): HTMLElement | un
   return [...world.children].find(element => element.getAttribute("data-testid") === `design-board-${name}`) as HTMLElement | undefined;
 }
 
+export function nodeElement(world: HTMLElement, board: string, id: string): HTMLElement | undefined {
+  return [...(boardElement(world, board)?.shadowRoot?.querySelectorAll<HTMLElement>("[data-node-id]") ?? [])]
+    .find(element => element.dataset.nodeId === id);
+}
+
+/** Where the browser laid a node out in its parent (unrotated, in the parent's units). */
+export function measureLayout(world: HTMLElement, board: string, id: string): LayoutBox | undefined {
+  const node = nodeElement(world, board, id);
+  if (!node || !node.getClientRects().length) return;
+  const parent = node.offsetParent as HTMLElement | null;
+  let turned = false;
+  for (let current: HTMLElement | null = node; current && !turned; current = current.parentElement)
+    turned = !!current.style.rotate && current.style.rotate !== "0deg";
+  if (turned || !parent) return { x: node.offsetLeft, y: node.offsetTop, width: node.offsetWidth, height: node.offsetHeight };
+  // Unrotated: the bounding boxes keep the fractions that offsetLeft/offsetWidth round away.
+  const rect = node.getBoundingClientRect(), outer = parent.getBoundingClientRect();
+  // The computed width is the unscaled layout width with its fractions (box-sizing: border-box).
+  const scale = outer.width / (parseFloat(getComputedStyle(parent).width) || parent.offsetWidth || 1) || 1;
+  const r = (value: number) => Math.round(value * 100) / 100;
+  return { x: r((rect.x - outer.x) / scale - parent.clientLeft), y: r((rect.y - outer.y) / scale - parent.clientTop),
+    width: r(rect.width / scale), height: r(rect.height / scale) };
+}
+
 export function measureNode(world: HTMLElement, board: BoardGeometry, id: string): NodeBox | undefined {
   const host = boardElement(world, board.name);
-  const node = [...(host?.shadowRoot?.querySelectorAll<HTMLElement>("[data-node-id]") ?? [])]
-    .find(element => element.dataset.nodeId === id);
+  const node = nodeElement(world, board.name, id);
   if (!host || !node || !node.getClientRects().length) return;
   const rect = node.getBoundingClientRect(), boardRect = host.getBoundingClientRect();
   const scale = boardRect.width / host.offsetWidth;
@@ -53,8 +76,47 @@ const place: Record<Handle, [number, number]> = {
   nw: [0, 0], n: [50, 0], ne: [100, 0], e: [100, 50], se: [100, 100], s: [50, 100], sw: [0, 100], w: [0, 50]
 };
 
+/** One spacing handle of an auto layout frame: a padding side or the gap between two children. */
+export interface SpacingHandle { kind: Side | "gap"; x: number; y: number; axis: "x" | "y"; index: number }
+
+/**
+ * The padding and gap handles of one unrotated auto layout frame, placed from the browser's
+ * layout: each padding pill in the middle of its band, each gap pill between two neighbours.
+ */
+export function spacingHandles(world: HTMLElement, board: BoardGeometry, frame: FrameNode): SpacingHandle[] {
+  const box = measureNode(world, board, frame.id), element = nodeElement(world, board.name, frame.id);
+  if (!box || !element || Math.abs(box.rotation) > 0.01) return [];
+  const style = getComputedStyle(element);
+  const [top, right, bottom, left] = [style.paddingTop, style.paddingRight, style.paddingBottom, style.paddingLeft].map(v => parseFloat(v) || 0) as [number, number, number, number];
+  const midX = box.x + left + (box.width - left - right) / 2, midY = box.y + top + (box.height - top - bottom) / 2;
+  // A thin padding still keeps its pill clear of the frame's resize handle on the edge.
+  const clear = 10 / (Number(world.style.getPropertyValue("--design-scale")) || 1);
+  const inset = (value: number) => Math.max(value / 2, clear);
+  const handles: SpacingHandle[] = [
+    { kind: "top", x: midX, y: box.y + inset(top), axis: "y", index: 0 },
+    { kind: "right", x: box.x + box.width - inset(right), y: midY, axis: "x", index: 0 },
+    { kind: "bottom", x: midX, y: box.y + box.height - inset(bottom), axis: "y", index: 0 },
+    { kind: "left", x: box.x + inset(left), y: midY, axis: "x", index: 0 }
+  ];
+  if (frame.layout?.justifyContent === "space-between") return handles;
+  const row = frame.layout?.flexDirection !== "column";
+  const boxes = frame.children.filter(child => child.visible !== false && inFlow(frame, child))
+    .flatMap(child => { const b = measureNode(world, board, child.id); return b ? [b] : []; });
+  for (let i = 1; i < boxes.length; i++) {
+    const a = boxes[i - 1]!, b = boxes[i]!;
+    const end = row ? a.x + a.width : a.y + a.height, next = row ? b.x : b.y;
+    // Only neighbours on one line (a wrapped row starts again at the left).
+    if (next < end - 0.5) continue;
+    const crossStart = row ? Math.min(a.y, b.y) : Math.min(a.x, b.x);
+    const crossEnd = row ? Math.max(a.y + a.height, b.y + b.height) : Math.max(a.x + a.width, b.x + b.width);
+    const at = (end + next) / 2, across = (crossStart + crossEnd) / 2;
+    handles.push(row ? { kind: "gap", x: at, y: across, axis: "x", index: i - 1 } : { kind: "gap", x: across, y: at, axis: "y", index: i - 1 });
+  }
+  return handles;
+}
+
 export function Overlay({ world, boards, selection, hover, marquee, revision, onBounds, handles = [], rotatable = false, gradient,
-  guides = [], gaps = [], measures = [] }: {
+  guides = [], gaps = [], measures = [], spacing, insertion, ghosts = [] }: {
   world: RefObject<HTMLDivElement | null>; boards: BoardGeometry[]; selection: Selection[];
   hover?: Selection; marquee?: Bounds; revision: unknown; onBounds: (bounds?: Bounds) => void;
   /** Resize handles to offer around the selection (none while editing is unavailable). */
@@ -63,7 +125,12 @@ export function Overlay({ world, boards, selection, hover, marquee, revision, on
   gradient?: { item: Selection; paint: Gradient };
   /** Snapping guides and equal gaps while dragging; Alt+hover distances. */
   guides?: readonly Guide[]; gaps?: readonly Gap[]; measures?: readonly Distance[];
+  /** The auto layout frame whose padding and gap can be dragged on the canvas. */
+  spacing?: { board: string; frame: FrameNode };
+  /** While reordering in an auto layout: where the drop lands, and the dragged boxes. */
+  insertion?: Bounds; ghosts?: readonly Bounds[];
 }) {
+  const [pills, setPills] = useState<SpacingHandle[]>([]);
   const [boxes, setBoxes] = useState<{ item: Selection; box: NodeBox; hover: boolean }[]>([]);
   const [grids, setGrids] = useState<{ key: string; rect: Bounds; color?: string; pattern: LayoutGrid["pattern"] }[]>([]);
   useLayoutEffect(() => {
@@ -97,10 +164,15 @@ export function Overlay({ world, boards, selection, hover, marquee, revision, on
       })));
     };
     measureGrids();
+    const measureSpacing = () => {
+      const board = spacing && boards.find(row => row.name === spacing.board);
+      setPills(world.current && board && spacing ? spacingHandles(world.current, board, spacing.frame) : []);
+    };
+    measureSpacing();
     // Board portals mount in their own layout effect; measure once after that commit too.
-    const frame = requestAnimationFrame(measure);
+    const frame = requestAnimationFrame(() => { measure(); measureSpacing(); });
     return () => cancelAnimationFrame(frame);
-  }, [world, boards, selection, hover, revision, onBounds]);
+  }, [world, boards, selection, hover, revision, onBounds, spacing]);
   const frame = selectionFrame(boxes.filter(entry => !entry.hover).map(entry => entry.box));
   const target = gradient && boxes.find(entry => !entry.hover && entry.item.board === gradient.item.board && entry.item.id === gradient.item.id)?.box;
   const at = (t: number) => {
@@ -145,6 +217,14 @@ export function Overlay({ world, boards, selection, hover, marquee, revision, on
         style={item.axis === "x" ? { left: item.from, top: item.at, width: item.to - item.from } : { top: item.from, left: item.at, height: item.to - item.from }}>
         <span>{item.size}</span>
       </div>)}
+    {pills.map(pill => <div key={`${pill.kind}${pill.index}`} className={`design-spacing design-spacing-${pill.axis}`}
+      data-layout-handle={pill.kind === "gap" ? "gap" : `padding-${pill.kind}`}
+      data-testid={pill.kind === "gap" ? `design-spacing-gap-${pill.index}` : `design-spacing-${pill.kind}`}
+      style={{ left: pill.x, top: pill.y }} />)}
+    {ghosts.map((ghost, i) => <div key={`ghost${i}`} className="design-ghost" data-testid="design-drag-ghost"
+      style={{ left: ghost.x, top: ghost.y, width: ghost.width, height: ghost.height }} />)}
+    {insertion && <div className="design-insertion" data-testid="design-insertion"
+      style={{ left: insertion.x, top: insertion.y, width: insertion.width, height: insertion.height }} />}
     {marquee && <div className="design-marquee" data-testid="design-marquee"
       style={{ left: marquee.x, top: marquee.y, width: marquee.width, height: marquee.height }} />}
   </div>;

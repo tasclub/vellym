@@ -2,6 +2,7 @@ import { indexBoard } from "../edit/selection.js";
 import { updateNodes } from "../edit/transform.js";
 import type { InspectorContext, PaintList } from "../panels/sections.js";
 import { byBoard, type CanvasModel } from "./model.js";
+import { measureLayout } from "./overlay.js";
 
 const lengthLike = (value: unknown) => typeof value === "number" || /^-?\d*\.?\d+(?:px|rem|em)?$/.test(String(value));
 const colorLike = (value: unknown) => typeof value === "string" && /^(?:#|rgba?\(|hsla?\(|color\(|oklch\(|oklab\(|lab\(|lch\()/i.test(value);
@@ -17,6 +18,7 @@ export function inspectorContext(m: CanvasModel, extra: {
   arrange?: InspectorContext["arrange"];
   /** Called before a change so a text being edited is committed first. */
   beforeChange(): void;
+  autoLayout?: InspectorContext["autoLayout"];
 }): InspectorContext {
   const { store, selected, geometry, context, t } = m;
   const pick = (test: (value: unknown) => boolean) => Object.entries(extra.tokens).filter(([, value]) => test(value))
@@ -38,6 +40,11 @@ export function inspectorContext(m: CanvasModel, extra: {
       const result = await context.uploadAsset!(file);
       if (!result.ok) { m.setStatus(`${t("uploadFailed")}: ${result.message}`); return undefined; }
       return result.path;
+    } } : {}),
+    measure: (board, id) => m.world.current ? measureLayout(m.world.current, board, id) : undefined,
+    ...(extra.autoLayout && extra.editable ? { autoLayout: {
+      add(board, id) { extra.beforeChange(); extra.autoLayout!.add(board, id); },
+      remove(board, id) { extra.beforeChange(); extra.autoLayout!.remove(board, id); }
     } } : {}),
     activeGradient: extra.activeGradient, setActiveGradient: extra.setActiveGradient,
     textRange: extra.textRange, clearTextRange: extra.clearTextRange,

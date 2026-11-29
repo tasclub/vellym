@@ -7,7 +7,8 @@ import { angleOf, HANDLES, moveNodes, movable, resizable, resizeNodes, rotate, r
   type Handle, type WorldBox } from "../edit/transform.js";
 import { isGradient, positionAt, type Gradient } from "../panels/gradient-axis.js";
 import type { PaintList } from "../panels/sections.js";
-import { enclosing, measureNode } from "./overlay.js";
+import { enclosing, measureNode, nodeElement } from "./overlay.js";
+import { inFlow, insertionIndex, insertionLine, isAutoLayout, packPadding, paddingSides, reorderInto, SIDES, type Side } from "../edit/autolayout.js";
 import { gridLines, handleEdges, snapBox, type Gap, type Guide, type SnapTargets } from "../edit/snap.js";
 import { resizeBox } from "../edit/transform.js";
 import type { Bounds } from "./viewport.js";
@@ -15,7 +16,11 @@ import { byBoard, type CanvasModel } from "./model.js";
 
 /** A drag of the selection: the model changes only on release (one undo step). */
 export interface TransformGesture {
-  pointer: number; kind: "move" | "resize" | "rotate" | "gradient"; handle?: Handle;
+  pointer: number; kind: "move" | "resize" | "rotate" | "gradient" | "reorder" | "spacing"; handle?: Handle;
+  /** Dragging flow children of auto layouts: their boxes at the start, and where they would land. */
+  reorder?: { board: string; ids: string[]; boxes: Bounds[]; target?: { parentId: string; at: number } };
+  /** Dragging an auto layout frame's padding side or gap: the value at the start (px). */
+  spacing?: { board: string; id: string; side: Side | "gap"; start: number; axis: "x" | "y"; sign: 1 | -1 };
   /** For a gradient stop drag: which paint and stop, and the node's measured box. */
   stop?: { board: string; id: string; list: PaintList; paint: number; index: number; box: WorldBox };
   start: { x: number; y: number }; roots: Map<string, DesignNode>; ids: Map<string, string[]>;
@@ -33,7 +38,7 @@ export interface TransformGesture {
 export function usePreviews() {
   const [preview, setPreview] = useState<ReadonlyMap<string, DesignNode>>();
   const [previewPositions, setPreviewPositions] = useState<ReadonlyMap<string, BoardPosition>>();
-  const [marks, setMarks] = useState<{ guides: Guide[]; gaps: Gap[] }>();
+  const [marks, setMarks] = useState<{ guides: Guide[]; gaps: Gap[]; insertion?: Bounds; ghosts?: Bounds[] }>();
   return { preview, setPreview, previewPositions, setPreviewPositions, marks, setMarks };
 }
 export type Previews = ReturnType<typeof usePreviews>;
@@ -57,6 +62,7 @@ export function useTransform(m: CanvasModel, previews: Previews) {
     start: { x: number; y: number }, handle?: Handle) => {
     const world = m.world.current;
     if (!world || !store.editable) return;
+    if (kind === "move" && beginReorder(pointer, items, start)) return;
     const ids = byBoard(items), roots = new Map<string, DesignNode>();
     const boxes = new Map<string, Map<string, WorldBox>>(), rotations = new Map<string, Map<string, number>>();
     const all: WorldBox[] = [];
@@ -95,6 +101,71 @@ export function useTransform(m: CanvasModel, previews: Previews) {
         ? snapTargets(ids, positions, frame ? { x: left, y: top, width: right - left, height: bottom - top } : enclosing({
           x: all[0]!.cx - all[0]!.width / 2, y: all[0]!.cy - all[0]!.height / 2, width: all[0]!.width, height: all[0]!.height, rotation: all[0]!.rotation }), centre)
         : undefined };
+    m.setHover(undefined);
+  };
+
+  /**
+   * Flow children of auto layouts (all on one board) are not moved by x/y: dragging them picks a
+   * new place among the children of the auto layout under the pointer.
+   */
+  const beginReorder = (pointer: number, items: readonly Selection[], start: { x: number; y: number }) => {
+    const name = items[0]?.board, board = geometry.find(row => row.name === name), root = name === undefined ? undefined : m.savedRoot(name);
+    if (!board || !root || !items.every(item => item.board === name)) return false;
+    const flowing = items.every(item => {
+      const entry = board.index.get(item.id);
+      return entry?.parentId !== undefined && inFlow(board.index.get(entry.parentId)?.node, entry.node);
+    });
+    if (!flowing) return false;
+    const boxes = items.flatMap(item => { const box = measureNode(m.world.current!, board, item.id); return box ? [enclosing(box)] : []; });
+    transform.current = { pointer, kind: "reorder", start, roots: new Map([[name!, root]]), ids: new Map([[name!, items.map(item => item.id)]]),
+      boxes: new Map(), rotations: new Map(), positions: new Map(), angle: 0,
+      reorder: { board: name!, ids: items.map(item => item.id), boxes } };
+    m.setHover(undefined);
+    return true;
+  };
+  /** The auto layout under the pointer (not one being dragged) and the place among its children. */
+  const dropAt = (clientX: number, clientY: number, point: { x: number; y: number }, drag: NonNullable<TransformGesture["reorder"]>) => {
+    const hit = m.hitAt(clientX, clientY), board = geometry.find(row => row.name === drag.board), world = m.world.current;
+    if (!hit || hit.board !== drag.board || !board || !world) return;
+    const moving = new Set(drag.ids);
+    const dragged = (id: string) => {
+      for (let current: string | undefined = id; current !== undefined; current = board.index.get(current)?.parentId)
+        if (moving.has(current)) return true;
+      return false;
+    };
+    const parentId = hit.chain.find(id => !dragged(id) && isAutoLayout(board.index.get(id)?.node));
+    const frame = parentId === undefined ? undefined : board.index.get(parentId)?.node;
+    const frameBox = parentId === undefined ? undefined : measureNode(world, board, parentId);
+    if (!isAutoLayout(frame) || !frameBox) return;
+    const rest = frame.children.filter(child => !moving.has(child.id));
+    const shown = rest.flatMap(child => {
+      const box = child.visible !== false && inFlow(frame, child) ? measureNode(world, board, child.id) : undefined;
+      return box ? [{ child, box: enclosing(box) }] : [];
+    });
+    const direction = frame.layout?.flexDirection === "column" ? "column" : "row";
+    const found = insertionIndex(shown.map(item => item.box), point, direction);
+    // The place is counted among all remaining children (hidden and absolute ones included).
+    const at = found < shown.length ? rest.indexOf(shown[found]!.child)
+      : shown.length ? rest.indexOf(shown[shown.length - 1]!.child) + 1 : rest.length;
+    return { target: { parentId: parentId!, at }, line: insertionLine(shown.map(item => item.box), found, direction, enclosing(frameBox)) };
+  };
+
+  /** A padding side or the gap of the one selected auto layout frame, dragged on the canvas. */
+  const beginSpacing = (pointer: number, start: { x: number; y: number }, handle: string) => {
+    const item = selected[0], board = item && geometry.find(row => row.name === item.board), root = item && m.savedRoot(item.board);
+    const node = board?.index.get(item!.id)?.node, element = item && m.world.current ? nodeElement(m.world.current, item.board, item.id) : undefined;
+    if (!item || !root || !isAutoLayout(node) || !element) return;
+    const style = getComputedStyle(element), column = node.layout?.flexDirection === "column";
+    const side = handle === "gap" ? "gap" : handle.replace("padding-", "") as Side;
+    if (side !== "gap" && !SIDES.includes(side)) return;
+    // Computed values: a token's value is where the drag starts (the drag then saves a number).
+    const value = side === "gap" ? parseFloat(column ? style.rowGap : style.columnGap)
+      : parseFloat(style.getPropertyValue(`padding-${side}`));
+    transform.current = { pointer, kind: "spacing", start, roots: new Map([[item.board, root]]), ids: new Map([[item.board, [item.id]]]),
+      boxes: new Map(), rotations: new Map(), positions: new Map(), angle: 0,
+      spacing: { board: item.board, id: item.id, side, start: Number.isFinite(value) ? value : 0,
+        axis: side === "gap" ? column ? "y" : "x" : side === "top" || side === "bottom" ? "y" : "x",
+        sign: side === "right" || side === "bottom" ? -1 : 1 } };
     m.setHover(undefined);
   };
 
@@ -151,7 +222,8 @@ export function useTransform(m: CanvasModel, previews: Previews) {
   /** Alt+drag: swap the moving nodes for copies made where the originals are. */
   const copyOnDrag = (restore: Selection[]) => {
     const started = transform.current;
-    if (!started) return;
+    // A reorder moves the originals (Figma's Alt+drag copy applies to free nodes only).
+    if (!started || started.kind === "reorder") return;
     const copies: Selection[] = [];
     started.origins = new Map(started.roots);
     for (const [name, root] of started.roots) {
@@ -170,6 +242,25 @@ export function useTransform(m: CanvasModel, previews: Previews) {
     if (!drag) return;
     const point = m.worldPoint(event.clientX, event.clientY);
     let dx = point.x - drag.start.x, dy = point.y - drag.start.y;
+    if (drag.kind === "reorder" && drag.reorder) {
+      const drop = dropAt(event.clientX, event.clientY, point, drag.reorder);
+      drag.reorder.target = drop?.target;
+      previews.setMarks({ guides: [], gaps: [], insertion: drop?.line,
+        ghosts: drag.reorder.boxes.map(box => ({ ...box, x: box.x + dx, y: box.y + dy })) });
+      return;
+    }
+    if (drag.kind === "spacing" && drag.spacing) {
+      const { board, id, side, start, axis, sign } = drag.spacing, root = drag.roots.get(board)!;
+      const node = indexBoard(root).get(id)?.node;
+      if (node?.type !== "frame") return;
+      const value = Math.max(0, Math.round(start + sign * (axis === "x" ? dx : dy)));
+      const patch: Partial<DesignNode> = side === "gap" ? { layout: { ...node.layout, gap: value } }
+        : { padding: packPadding(paddingSides(node.padding).map((item, i) => SIDES[i] === side ? value : item) as [number, number, number, number]) };
+      const next = new Map([[board, updateNodes(root, new Map([[id, patch]]))]]);
+      drag.next = next;
+      previews.setPreview(next);
+      return;
+    }
     // Snap unless Ctrl/Cmd is held: the moved box (or the dragged edges of a resized one).
     const snapping = drag.snap && !event.ctrlKey && !event.metaKey;
     if (drag.snap && snapping && drag.kind === "move") {
@@ -223,6 +314,13 @@ export function useTransform(m: CanvasModel, previews: Previews) {
     const drag = transform.current;
     transform.current = undefined;
     if (!drag) return false;
+    if (drag.kind === "reorder" && drag.reorder) {
+      const { board, ids, target } = drag.reorder, before = drag.roots.get(board)!;
+      const after = commit && target ? reorderInto(before, ids, target.parentId, target.at) : undefined;
+      if (after) store.apply({ changes: [{ targetName: board, before, after }] });
+      previews.setMarks(undefined);
+      return true;
+    }
     const changes: DesignChange[] = [
       ...[...drag.next ?? []].map(([targetName, after]) => ({ targetName, before: drag.origins?.get(targetName) ?? drag.roots.get(targetName)!, after })),
       ...[...drag.nextPositions ?? []].filter(([name, after]) => after.x !== drag.positions.get(name)!.x || after.y !== drag.positions.get(name)!.y)
@@ -251,5 +349,5 @@ export function useTransform(m: CanvasModel, previews: Previews) {
     if (changes.length) store.apply({ changes, mergeKey: `nudge:${selected.map(item => `${item.board}/${item.id}`).sort().join(",")}` });
   };
 
-  return { transform, handles, rotatable, begin, beginStop, copyOnDrag, update, end, nudge };
+  return { transform, handles, rotatable, begin, beginStop, beginSpacing, copyOnDrag, update, end, nudge };
 }

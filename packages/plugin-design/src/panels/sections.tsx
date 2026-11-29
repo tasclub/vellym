@@ -3,6 +3,7 @@ import type { DesignNode } from "../model/types.js";
 import type { Radius } from "../model/values.js";
 import type { BoardIndex } from "../edit/selection.js";
 import type { AlignMode } from "../edit/align.js";
+import type { LayoutBox } from "../edit/autolayout.js";
 import { movable, resizable } from "../edit/transform.js";
 import { designText } from "../i18n.js";
 import { MIXED, NumberField, type FieldValue } from "./fields/number-field.js";
@@ -33,6 +34,10 @@ export interface InspectorContext {
   clearTextRange(): void;
   /** Align or distribute the selection (measured on the canvas). Absent when nothing can move. */
   arrange?: { align(mode: AlignMode): void; distribute(axis: "x" | "y"): void; canDistribute: boolean };
+  /** Where the browser laid a node out in its parent (absent without a drawn canvas). */
+  measure?(board: string, id: string): LayoutBox | undefined;
+  /** Add or remove a frame's auto layout (its children move too, so it is not a plain `update`). */
+  autoLayout?: { add(board: string, id: string): void; remove(board: string, id: string): void };
   /** Change every target; one call is one operation. `mergeKey` joins quick repeats. */
   update(patch: (target: InspectorTarget) => Partial<DesignNode> | undefined, mergeKey?: string): void;
   selectBoard(name: string): void;
@@ -75,8 +80,14 @@ registerSection({
       check(target.index, [target.node.id]).length > 0);
     const canMove = all(movable), canResize = all(resizable);
     const set = (key: "x" | "y" | "width" | "height" | "rotation") => (value: number | string, step: boolean) =>
-      context.update(() => ({ [key]: key === "width" || key === "height" ? Math.max(1, Number(value)) : Number(value) }),
-        step ? `inspect:${key}:${ids(context)}` : undefined);
+      context.update(target => {
+        if (key !== "width" && key !== "height") return { [key]: Number(value) };
+        // Typing a size makes that side fixed (Hug and Fill would ignore it).
+        const sizing = { ...target.node.sizing };
+        const fixed = sizing[key] === "hug" || sizing[key] === "fill";
+        delete sizing[key];
+        return { [key]: Math.max(1, Number(value)), ...(fixed ? { sizing: Object.keys(sizing).length ? sizing : undefined } : {}) };
+      }, step ? `inspect:${key}:${ids(context)}` : undefined);
     return <section className="design-inspector-section" aria-labelledby="design-section-position">
       <h2 id="design-section-position">{t(context, "sectionPosition")}</h2>
       <div className="design-field-grid">

@@ -29,6 +29,8 @@ import { Rulers } from "./rulers.js";
 import { usePages } from "./use-pages.js";
 import { distances, type Distance } from "../edit/snap.js";
 import { enclosing, measureNode } from "./overlay.js";
+import { useAutoLayout } from "./use-autolayout.js";
+import { isAutoLayout } from "../edit/autolayout.js";
 
 export function CanvasScreen({ context }: PluginViewProps) {
   const data = context.rendererData as unknown as CanvasRendererData;
@@ -118,11 +120,17 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
   const clip = useClipboard(m);
   const onPage = (id: string) => { setPage(id); setSelected([]); setHover(undefined); selection.cancel(); };
   const pageOps = usePages(m, onPage);
+  const auto = useAutoLayout(m);
   const gradientItem = activeGradient && selected.length === 1 ? selected[0] : undefined;
   const gradientPaint = gradientItem && geometry.find(row => row.name === gradientItem.board)?.index.get(gradientItem.id)?.node[activeGradient!.list]?.[activeGradient!.paint];
   const inspector = inspectorContext(m, { tokens: resolution.context.tokens ?? {}, editable: store.editable && !transform.transform.current,
     activeGradient, setActiveGradient, textRange: drawn.textRange, clearTextRange: () => drawn.setTextRange(undefined),
-    arrange: clip.arrange, beforeChange: drawn.finishEditing });
+    arrange: clip.arrange, beforeChange: drawn.finishEditing, autoLayout: { add: auto.add, remove: auto.remove } });
+  // The one selected auto layout frame shows its padding and gap handles.
+  const spacingFrame = store.editable && selected.length === 1 && !transform.transform.current?.reorder
+    ? geometry.find(row => row.name === selected[0]!.board)?.index.get(selected[0]!.id)?.node : undefined;
+  const spacing = useMemo(() => isAutoLayout(spacingFrame) ? { board: selected[0]!.board, frame: spacingFrame } : undefined,
+    [spacingFrame, selected]);
   const measureTo = (event: { clientX: number; clientY: number }) => {
     const world = navigation.world.current, hit = m.hitAt(event.clientX, event.clientY), item = hit && m.choose(hit, "normal");
     if (!world || !item || !selected.length || m.isSelected(item)) { setMeasures([]); return; }
@@ -217,7 +225,7 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
           {t(context.isStatic ? "emptyCanvasStatic" : "emptyCanvas")}
         </p>}
         <div ref={navigation.viewport} data-testid="design-viewport" role="region" aria-label={t("canvasNavigation")}
-          tabIndex={0} aria-keyshortcuts="H V F R O L T Shift+R Delete Control+C Control+X Control+V Control+D Shift+0 Shift+1 Shift+2 Enter Shift+Enter Escape ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown"
+          tabIndex={0} aria-keyshortcuts="H V F R O L T Shift+R Shift+A Delete Control+C Control+X Control+V Control+D Shift+0 Shift+1 Shift+2 Enter Shift+Enter Escape ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown"
           onPointerDown={event => {
             // Portal events can reach React before the viewport's native pan listener.
             if (event.defaultPrevented || hand || space.current || event.button !== 0 || event.pointerType === "touch" || editableTarget(event)) return;
@@ -230,6 +238,11 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
             const stop = (event.target as Element).closest?.("[data-gradient-stop]")?.getAttribute("data-gradient-stop");
             if (stop !== null && stop !== undefined && store.editable && activeGradient && selected.length === 1) {
               transform.beginStop(event.pointerId, start, activeGradient, Number(stop));
+              return;
+            }
+            const spacingHandle = (event.target as Element).closest?.("[data-layout-handle]")?.getAttribute("data-layout-handle");
+            if (spacingHandle && store.editable && selected.length === 1) {
+              transform.beginSpacing(event.pointerId, start, spacingHandle);
               return;
             }
             const handle = (event.target as Element).closest?.("[data-handle]")?.getAttribute("data-handle");
@@ -290,6 +303,12 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
               return;
             }
             if (event.shiftKey && event.key.toLowerCase() === "r") { event.preventDefault(); setRulers(value => !value); return; }
+            if (event.shiftKey && event.key.toLowerCase() === "a" && store.editable && selected.length && !transform.transform.current) {
+              event.preventDefault();
+              drawn.finishEditing();
+              auto.wrap();
+              return;
+            }
             const next = TOOL_KEYS[event.key.toLowerCase()];
             // H and V are the viewport's own keys (they switch the hand); F, R, O, L and T pick a drawing tool.
             if (next && next !== "hand" && next !== "select" && store.editable && context.createResourceNow && !event.shiftKey) { setTool(next); setHover(undefined); return; }
@@ -354,7 +373,8 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
             <Overlay world={navigation.world} boards={geometry} selection={selected} hover={hover} marquee={marquee}
               revision={preview ?? store.getSnapshot()} onBounds={setSelectionBounds} handles={transform.handles} rotatable={transform.rotatable}
               gradient={gradientItem && isGradient(gradientPaint) ? { item: gradientItem, paint: gradientPaint } : undefined}
-              guides={previews.marks?.guides} gaps={previews.marks?.gaps} measures={measures} />
+              guides={previews.marks?.guides} gaps={previews.marks?.gaps} measures={measures}
+              spacing={spacing} insertion={previews.marks?.insertion} ghosts={previews.marks?.ghosts} />
           </div>
         </div>
       </div>
