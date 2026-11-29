@@ -22,29 +22,63 @@
     }
   },
   "files": [
-    "guide","dist", "README.md", "LICENSE"],
+    "guide",
+    "dist",
+    "README.md",
+    "LICENSE"
+  ],
   "scripts": {
     "build": "tsc -p tsconfig.build.json && esbuild src/node.ts --bundle --format=esm --platform=node --outfile=dist/node.js --external:@vellym/plugin-api && esbuild src/browser.ts --bundle --splitting --format=esm --platform=browser --jsx=automatic --outdir=dist/browser --entry-names=index --loader:.css=text --external:react --external:react-dom --external:react-dom/client --external:react/jsx-runtime --external:@vellym/plugin-api --external:@vellym/plugin-api/react && esbuild src/render/vector.ts src/render/boolean.ts --bundle --splitting --format=esm --platform=browser --outdir=dist/browser/render"
   },
-  "publishConfig": { "access": "public" },
+  "publishConfig": {
+    "access": "public"
+  },
   "peerDependencies": {
     "@vellym/plugin-api": "^0.3.0-beta"
   },
   "devDependencies": {
     "@vellym/plugin-api": "*",
     "esbuild": "^0.28.1",
+    "jspdf": "4.2.1",
     "paper": "0.17.0",
-    "react-colorful": "5.8.1"
+    "react-colorful": "5.8.1",
+    "svg2pdf.js": "2.9.0"
   },
   "vellym": {
     "id": "design",
     "contributes": {
-      "guide": {"id": "design", "title": {"ja": "デザインキャンバス", "en": "Design canvas"}, "file": {"ja": "guide/ja.md", "en": "guide/en.md"}},
+      "guide": {
+        "id": "design",
+        "title": {
+          "ja": "デザインキャンバス",
+          "en": "Design canvas"
+        },
+        "file": {
+          "ja": "guide/ja.md",
+          "en": "guide/en.md"
+        }
+      },
       "kinds": [
-        { "kind": "DesignCanvas", "showInDocumentTree": true, "hasBlocks": false },
-        { "kind": "DesignBoard", "showInDocumentTree": false, "hasBlocks": false },
-        { "kind": "DesignComponent", "showInDocumentTree": false, "hasBlocks": false },
-        { "kind": "DesignStyles", "showInDocumentTree": false, "hasBlocks": false }
+        {
+          "kind": "DesignCanvas",
+          "showInDocumentTree": true,
+          "hasBlocks": false
+        },
+        {
+          "kind": "DesignBoard",
+          "showInDocumentTree": false,
+          "hasBlocks": false
+        },
+        {
+          "kind": "DesignComponent",
+          "showInDocumentTree": false,
+          "hasBlocks": false
+        },
+        {
+          "kind": "DesignStyles",
+          "showInDocumentTree": false,
+          "hasBlocks": false
+        }
       ],
       "views": [
         {
@@ -57,23 +91,35 @@
       "commands": [
         {
           "id": "design.create-canvas",
-          "title": { "ja": "デザインキャンバスを作成", "en": "New design canvas" },
+          "title": {
+            "ja": "デザインキャンバスを作成",
+            "en": "New design canvas"
+          },
           "static": false,
           "placement": "document-tree"
         },
         {
           "id": "design.create-board",
-          "title": { "ja": "ボードを追加", "en": "New board" },
+          "title": {
+            "ja": "ボードを追加",
+            "en": "New board"
+          },
           "static": false
         },
         {
           "id": "design.create-component",
-          "title": { "ja": "部品を作成", "en": "New component" },
+          "title": {
+            "ja": "部品を作成",
+            "en": "New component"
+          },
           "static": false
         },
         {
           "id": "design.create-styles",
-          "title": { "ja": "共有スタイルを作成", "en": "New shared styles" },
+          "title": {
+            "ja": "共有スタイルを作成",
+            "en": "New shared styles"
+          },
           "static": false
         }
       ]

@@ -42,6 +42,8 @@ import type { DesignNode } from "../model/types.js";
 import type { InspectorTab } from "../panels/sections.js";
 import { ExportDialog } from "../export/export-dialog.js";
 import { exportSvg } from "../export/svg.js";
+import { svgToPng } from "../export/png.js";
+import { svgsToPdf } from "../export/pdf.js";
 import { resolveNode } from "../render/resolve.js";
 import { nodeElement } from "./overlay.js";
 import { StylesDialog } from "../dialogs/styles-dialog.js";
@@ -563,19 +565,34 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
         const items = choice.range === "selection" ? selected : boards.map(board => ({ board: board.name, id: board.spec.root.id }));
         setExporting("busy");
         void (async () => {
+          const pages: { name: string; svg: string; width: number; height: number }[] = [];
           for (const item of items) {
             const board = boards.find(row => row.name === item.board), element = nodeElement(world, item.board, item.id);
             if (!board || !element) continue;
             const resolved = indexBoard(resolveNode(board.spec.root, resolution.context, { instancePaths: true })).get(item.id)?.node;
             if (!resolved) continue;
-            const svg = await exportSvg({ element, node: resolved }, resolution.context, { scale: choice.scale, embedImages: choice.embedImages,
-              embedFonts: choice.embedFonts, fonts: data.canvas?.spec.fonts, assetUrl: resolution.context.assetUrl });
+            // PNG and PDF are made from the SVG (PNG and PDF images embedded, so a canvas can read them).
+            const raster = choice.format !== "svg";
+            const svg = await exportSvg({ element, node: resolved }, resolution.context, { scale: choice.format === "svg" ? choice.scale : 1,
+              embedImages: raster || choice.embedImages, embedFonts: choice.embedFonts, fonts: data.canvas?.spec.fonts, assetUrl: resolution.context.assetUrl });
             const name = (item.id === board.spec.root.id ? board.title ?? board.name : resolved.name ?? resolved.id).replace(/[\\/:*?"<>|]+/g, "-");
+            const size = /width="([\d.]+)" height="([\d.]+)"/.exec(svg);
+            pages.push({ name, svg, width: Number(size?.[1] ?? element.offsetWidth), height: Number(size?.[2] ?? element.offsetHeight) });
+          }
+          const save = (blob: Blob, file: string) => {
             const link = document.createElement("a");
-            link.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
-            link.download = `${name}.svg`;
+            link.href = URL.createObjectURL(blob);
+            link.download = file;
             link.click();
             setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+          };
+          try {
+            if (choice.format === "svg") for (const page of pages) save(new Blob([page.svg], { type: "image/svg+xml" }), `${page.name}.svg`);
+            else if (choice.format === "png") for (const page of pages) save(await svgToPng(page.svg, page.width, page.height, choice.scale), `${page.name}.png`);
+            else if (pages.length) save(await svgsToPdf(pages, data.canvas?.spec.fonts ?? [], path => resolution.context.assetUrl?.(path)),
+              `${pages.length === 1 ? pages[0]!.name : data.canvas?.title ?? data.canvas?.name ?? "design"}.pdf`);
+          } catch (error) {
+            setStatus(`${t("exportFailed")}: ${String(error)}`);
           }
           setExporting("open");
         })();
