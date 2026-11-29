@@ -33,6 +33,7 @@ import { useAutoLayout } from "./use-autolayout.js";
 import { useComponents } from "./use-components.js";
 import { useStyles } from "./use-styles.js";
 import { useStructure } from "./use-structure.js";
+import { usePen } from "../tools/pen-tool.js";
 import { StylesDialog } from "../dialogs/styles-dialog.js";
 import { TokensDialog } from "../dialogs/tokens-dialog.js";
 import { useTokens } from "./use-tokens.js";
@@ -167,6 +168,7 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
   const parts = useComponents(m, onPage, () => navigation.fit(true));
   const shared = useStyles(m);
   const structure = useStructure(m);
+  const pen = usePen(m, () => setTool("select"));
   const stylesButton = useRef<HTMLButtonElement>(null), tokensButton = useRef<HTMLButtonElement>(null);
   const gradientItem = activeGradient && selected.length === 1 ? selected[0] : undefined;
   const gradientPaint = gradientItem && geometry.find(row => row.name === gradientItem.board)?.index.get(gradientItem.id)?.node[activeGradient!.list]?.[activeGradient!.paint];
@@ -216,7 +218,7 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
       <li key={i}>{locale === "ja" ? notice.ja : notice.en}</li>)}</ul></div>}
     <div className="design-canvas-tools" role="group" aria-label={t("navigation")}>
       {/* Drawing needs a saved canvas: an unsaved draft cannot hold boards yet (no createResourceNow). */}
-      <Toolbar tool={tool} onTool={next => { setTool(next); setHover(undefined); }} locale={locale}
+      <Toolbar tool={tool} onTool={next => { if (pen.drawing) pen.finish(); setTool(next); setHover(undefined); }} locale={locale}
         editable={store.editable && !!context.createResourceNow}
         onBoolean={selected.length > 1 && store.editable ? operation => { structure.boolean(operation); } : undefined} onImage={context.uploadAsset ? files => { void drawn.placeImages(files); } : undefined} />
       <button type="button" data-testid="design-zoom-reset" onClick={navigation.reset}>{t("actualSize")}</button>
@@ -297,7 +299,7 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
           {t(context.isStatic ? "emptyCanvasStatic" : "emptyCanvas")}
         </p>}
         <div ref={navigation.viewport} data-testid="design-viewport" role="region" aria-label={t("canvasNavigation")}
-          tabIndex={0} aria-keyshortcuts="H V F R O L T Shift+R Shift+A Delete Control+C Control+X Control+V Control+D Control+Alt+K Control+G Shift+Control+G Control+Alt+G Control+Alt+M Shift+0 Shift+1 Shift+2 Enter Shift+Enter Escape ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown"
+          tabIndex={0} aria-keyshortcuts="H V F R O L P T Shift+R Shift+A Delete Control+C Control+X Control+V Control+D Control+Alt+K Control+G Shift+Control+G Control+Alt+G Control+Alt+M Shift+0 Shift+1 Shift+2 Enter Shift+Enter Escape ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown"
           onPointerDown={event => {
             // Portal events can reach React before the viewport's native pan listener.
             if (event.defaultPrevented || hand || space.current || event.button !== 0 || event.pointerType === "touch" || editableTarget(event)) return;
@@ -306,6 +308,9 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
             event.currentTarget.setPointerCapture(event.pointerId);
             const start = m.worldPoint(event.clientX, event.clientY);
             drawn.keys.current = { shift: event.shiftKey, alt: event.altKey };
+            // The pen: its edit handles first, then drawing with the pen tool.
+            if (pen.editing && pen.pressEdit(event.target as Element, event.pointerId, start, event.altKey)) return;
+            if (tool === "pen" && store.editable) { pen.press(start, { x: event.clientX, y: event.clientY }); return; }
             if (drawing && store.editable) { drawn.beginDraw(event.pointerId, start, { x: event.clientX, y: event.clientY }); return; }
             const stop = (event.target as Element).closest?.("[data-gradient-stop]")?.getAttribute("data-gradient-stop");
             if (stop !== null && stop !== undefined && store.editable && activeGradient && selected.length === 1) {
@@ -327,6 +332,8 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
           }}
           onPointerMove={event => {
             drawn.keys.current = { shift: event.shiftKey, alt: event.altKey };
+            if (pen.editing && pen.moveEdit(event.pointerId, m.worldPoint(event.clientX, event.clientY))) return;
+            if (tool === "pen") { pen.moveDrawing(m.worldPoint(event.clientX, event.clientY), event.buttons); return; }
             if (drawn.draw.current) { drawn.moveDraw(event); return; }
             if (drawing) return;
             if (transform.transform.current) {
@@ -340,6 +347,8 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
             } else setHover(undefined);
           }}
           onPointerUp={event => {
+            if (pen.editing && pen.releaseEdit(event.pointerId)) return;
+            if (tool === "pen") { pen.release(); return; }
             if (drawn.draw.current?.pointer === event.pointerId) { drawn.finishDraw(m.worldPoint(event.clientX, event.clientY)); return; }
             if (transform.transform.current?.pointer === event.pointerId) { transform.end(true); return; }
             selection.release(event);
@@ -369,6 +378,7 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
           onDoubleClick={event => {
             if (drawing || hand || space.current || editableTarget(event)) return;
             const hit = m.hitAt(event.clientX, event.clientY);
+            if (hit && store.editable && pen.startEditing(hit.board, hit.chain[0]!)) return;
             if (hit && drawn.startEditing(hit.board, hit.chain[0]!)) return;
             const item = hit && m.choose(hit, "enter");
             if (item) m.merge([item], event.shiftKey);
@@ -397,6 +407,12 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
               return;
             }
             if (event.key === "Alt" && !editableTarget(event)) event.preventDefault();
+            // The pen: Enter or Escape ends a path; while editing points, Delete removes the selected one.
+            if (!editableTarget(event) && pen.drawing && (event.key === "Enter" || event.key === "Escape")) { event.preventDefault(); pen.finish(); return; }
+            if (!editableTarget(event) && pen.editing) {
+              if ((event.key === "Delete" || event.key === "Backspace") && pen.deleteSelected()) { event.preventDefault(); return; }
+              if ((event.key === "Enter" || event.key === "Escape") && pen.stopEditing()) { event.preventDefault(); return; }
+            }
             if (editableTarget(event) || event.ctrlKey || event.metaKey || event.altKey) return;
             if ((event.key === "Delete" || event.key === "Backspace") && store.editable && onlyNodes) {
               event.preventDefault();
@@ -477,7 +493,7 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
               gradient={gradientItem && isGradient(gradientPaint) ? { item: gradientItem, paint: gradientPaint } : undefined}
               guides={previews.marks?.guides} gaps={previews.marks?.gaps} measures={measures}
               spacing={spacing} insertion={previews.marks?.insertion} ghosts={previews.marks?.ghosts}
-              gridFrame={gridFrame} cellTarget={previews.marks?.cellTarget} />
+              gridFrame={gridFrame} cellTarget={previews.marks?.cellTarget} pen={pen.shown} />
           </div>
         </div>
       </div>

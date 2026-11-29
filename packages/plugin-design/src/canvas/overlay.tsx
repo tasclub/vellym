@@ -1,4 +1,4 @@
-import { useLayoutEffect, useState, type RefObject } from "react";
+import { useLayoutEffect, useState, type CSSProperties, type RefObject } from "react";
 import type { BoardIndex, Selection } from "../edit/selection.js";
 import type { Bounds } from "./viewport.js";
 import { rotate, type Handle } from "../edit/transform.js";
@@ -7,6 +7,30 @@ import { gridRects, type Distance, type Gap, type Guide } from "../edit/snap.js"
 import type { FrameNode, LayoutGrid } from "../model/types.js";
 import { inFlow, type LayoutBox, type Side } from "../edit/autolayout.js";
 import type { GridTracks } from "../edit/grid.js";
+import { toD, type PenPoint, type Point } from "../edit/path-edit.js";
+
+/**
+ * The pen's layer: the path, a line to the pointer while drawing, the points (squares) and curve
+ * handles (dots). While editing, the outline itself can be pressed to add a point.
+ */
+function PenLayer({ pen }: { pen: NonNullable<Parameters<typeof Overlay>[0]["pen"]> }) {
+  const d = toD({ points: [...pen.points], closed: pen.closed });
+  const last = pen.points.at(-1);
+  return <svg className="design-pen" data-testid="design-pen" style={{ position: "absolute", left: 0, top: 0, width: 1, height: 1, overflow: "visible" }}>
+    <path className="design-pen-path" d={d} />
+    {pen.editing && <path className="design-pen-segment" data-pen-segment="true" data-testid="design-pen-segment" d={d} />}
+    {pen.preview && last && <line className="design-pen-path" x1={last.x} y1={last.y} x2={pen.preview.x} y2={pen.preview.y} />}
+    {pen.points.map((point, i) => <g key={i}>
+      {(["in", "out"] as const).map(side => point[side] && <g key={side}>
+        <line className="design-pen-handle-line" x1={point.x} y1={point.y} x2={point[side]!.x} y2={point[side]!.y} />
+        <circle className="design-pen-handle" data-pen-handle={`${i}:${side}`} data-testid={`design-pen-handle-${i}-${side}`}
+          cx={point[side]!.x} cy={point[side]!.y} style={{ r: "calc(4px / var(--design-scale, 1))" } as CSSProperties} />
+      </g>)}
+      <rect className={`design-pen-point${pen.selected === i ? " design-pen-point-selected" : ""}`} data-pen-point={i} data-testid={`design-pen-point-${i}`}
+        x={point.x} y={point.y} style={{ width: "calc(8px / var(--design-scale, 1))", height: "calc(8px / var(--design-scale, 1))" }} />
+    </g>)}
+  </svg>;
+}
 
 export interface BoardGeometry { name: string; x: number; y: number; index: BoardIndex }
 export interface NodeBox extends Bounds { rotation: number }
@@ -137,7 +161,7 @@ export function spacingHandles(world: HTMLElement, board: BoardGeometry, frame: 
 }
 
 export function Overlay({ world, boards, selection, hover, marquee, revision, onBounds, handles = [], rotatable = false, gradient,
-  guides = [], gaps = [], measures = [], spacing, insertion, ghosts = [], gridFrame, cellTarget }: {
+  guides = [], gaps = [], measures = [], spacing, insertion, ghosts = [], gridFrame, cellTarget, pen }: {
   world: RefObject<HTMLDivElement | null>; boards: BoardGeometry[]; selection: Selection[];
   hover?: Selection; marquee?: Bounds; revision: unknown; onBounds: (bounds?: Bounds) => void;
   /** Resize handles to offer around the selection (none while editing is unavailable). */
@@ -154,6 +178,8 @@ export function Overlay({ world, boards, selection, hover, marquee, revision, on
   gridFrame?: { board: string; id: string };
   /** While moving a grid child: the cells it would take. */
   cellTarget?: Bounds;
+  /** The pen's path being drawn, or a path's points being edited (world units). */
+  pen?: { points: readonly PenPoint[]; closed: boolean; editing: boolean; selected?: number; preview?: Point };
 }) {
   const [cells, setCells] = useState<Bounds[]>([]);
   const [pills, setPills] = useState<SpacingHandle[]>([]);
@@ -262,6 +288,7 @@ export function Overlay({ world, boards, selection, hover, marquee, revision, on
       style={{ left: ghost.x, top: ghost.y, width: ghost.width, height: ghost.height }} />)}
     {insertion && <div className="design-insertion" data-testid="design-insertion"
       style={{ left: insertion.x, top: insertion.y, width: insertion.width, height: insertion.height }} />}
+    {pen && <PenLayer pen={pen} />}
     {marquee && <div className="design-marquee" data-testid="design-marquee"
       style={{ left: marquee.x, top: marquee.y, width: marquee.width, height: marquee.height }} />}
   </div>;

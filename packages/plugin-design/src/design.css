@@ -277,6 +277,14 @@
 .design-token-row { border-top: var(--border-width) solid var(--border-strong); padding-top: var(--space-2); }
 .design-token-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
 .design-token-input { display: flex; align-items: end; gap: var(--space-2); }
+.design-pen { pointer-events: none; }
+.design-pen-path { fill: none; stroke: #1d4ed8; stroke-width: calc(1.5px / var(--design-scale, 1)); }
+.design-pen-segment { fill: none; stroke: transparent; stroke-width: calc(10px / var(--design-scale, 1)); pointer-events: stroke; cursor: copy; }
+.design-pen-handle-line { stroke: #1d4ed8; stroke-width: calc(1px / var(--design-scale, 1)); }
+.design-pen-handle { fill: #fff; stroke: #1d4ed8; stroke-width: calc(1px / var(--design-scale, 1)); pointer-events: auto; cursor: move; }
+.design-pen-point { fill: #fff; stroke: #1d4ed8; stroke-width: calc(1px / var(--design-scale, 1)); pointer-events: auto; cursor: move;
+  transform: translate(calc(-4px / var(--design-scale, 1)), calc(-4px / var(--design-scale, 1))); transform-box: fill-box; }
+.design-pen-point-selected { fill: #1d4ed8; }
 .design-checks { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0; }
 .design-checks label { display: inline-flex; align-items: center; gap: 4px; }
 .design-align-grid { display: grid; grid-template-columns: repeat(3, 24px); gap: 2px; margin-top: 4px; }

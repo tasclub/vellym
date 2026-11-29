@@ -130,6 +130,8 @@ export const designText = {
   booleanSubtract: { ja: "前面で型抜き", en: "Subtract" },
   booleanIntersect: { ja: "交差", en: "Intersect" },
   booleanExclude: { ja: "中マド", en: "Exclude" },
+  toolPen: { ja: "ペン（P）", en: "Pen (P)" },
+  pathNotEditable: { ja: "このパスの点は編集できません（M・L・C・Zだけのパスを編集できます）", en: "This path's points cannot be edited (only paths with M, L, C and Z)." },
   sectionConstraints: { ja: "制約", en: "Constraints" },
   constraintHorizontal: { ja: "横", en: "Horizontal" },
   constraintVertical: { ja: "縦", en: "Vertical" },

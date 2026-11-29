@@ -7,7 +7,7 @@ import { OPERATION_LABEL } from "../panels/structure.js";
 type Text = keyof typeof designText;
 const MAIN: readonly [Tool, Text, string][] = [
   ["select", "toolSelect", "V"], ["hand", "hand", "H"], ["frame", "toolFrame", "F"],
-  ["rectangle", "toolRectangle", "R"], ["ellipse", "toolEllipse", "O"], ["line", "toolLine", "L"], ["text", "toolText", "T"]
+  ["rectangle", "toolRectangle", "R"], ["ellipse", "toolEllipse", "O"], ["line", "toolLine", "L"], ["pen", "toolPen", "P"], ["text", "toolText", "T"]
 ];
 
 /** Drawing tools. The host's own buttons are not used (plugins do not import ui-react). */
