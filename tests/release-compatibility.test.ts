@@ -46,15 +46,16 @@ describe("public plugin host compatibility", () => {
     expect(workflow).not.toContain("working-directory: packages/ticket-engine");
   });
 
-  it("publishes WBS after plugin-api and before vellym, and never the private design plugin", () => {
+  it("publishes WBS and design after plugin-api and before vellym", () => {
     const workflow = readFileSync(".github/workflows/publish.yml", "utf8");
     const api = workflow.indexOf("working-directory: packages/plugin-api");
-    const wbs = workflow.indexOf("working-directory: packages/plugin-wbs");
     const vellym = workflow.indexOf("working-directory: packages/vellym");
-    expect(wbs).toBeGreaterThan(api);
-    expect(vellym).toBeGreaterThan(wbs);
-    expect(manifestOf("plugin-design").private).toBe(true);
-    expect(workflow).not.toContain("working-directory: packages/plugin-design");
+    for (const plugin of ["plugin-wbs", "plugin-design"]) {
+      const at = workflow.indexOf(`working-directory: packages/${plugin}`);
+      expect(at, plugin).toBeGreaterThan(api);
+      expect(vellym, plugin).toBeGreaterThan(at);
+      expect(manifestOf(plugin).private, plugin).toBeUndefined();
+    }
   });
 
   it("requires the released plugin-api version from every public plugin", () => {

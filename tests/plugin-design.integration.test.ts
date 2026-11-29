@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { spawnSync } from "node:child_process";
 import { access, mkdir, mkdtemp, readFile, readdir, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -181,6 +182,28 @@ describe("design plugin manifest", () => {
     const renderer = renderers.get(DESIGN_CANVAS_VIEW_ID);
     expect(renderer).toBeDefined();
     expect(typeof renderer?.mount).toBe("function");
+  });
+});
+
+describe("design as an official plugin", () => {
+  it("is published like the others and offered by init --plugins design", async () => {
+    const packageJson = JSON.parse(readFileSync(path.join(process.cwd(), "packages/plugin-design/package.json"), "utf8")) as {
+      private?: boolean; version: string; publishConfig?: { access?: string }; files: string[]; repository?: { url?: string };
+    };
+    const kanban = JSON.parse(readFileSync(path.join(process.cwd(), "packages/plugin-kanban/package.json"), "utf8")) as { version: string };
+    expect(packageJson.private).toBeUndefined();
+    expect(packageJson.version).toBe(kanban.version);
+    expect(packageJson.publishConfig?.access).toBe("public");
+    expect(packageJson.files).toEqual(expect.arrayContaining(["dist", "guide", "THIRD-PARTY-NOTICES.md"]));
+    expect(packageJson.repository?.url).toMatch(/github\.com\/tasclub\/vellym\.git$/);
+
+    const root = await mkdtemp(path.join(tmpdir(), "vellym-design-init-"));
+    const result = spawnSync(process.execPath, [path.resolve("packages/vellym/dist/cli.mjs"), "init", root, "--language", "ja", "--plugins", "design"], { encoding: "utf8" });
+    expect(result.status, result.stderr).toBe(0);
+    expect(result.stdout).toContain("https://vellym.tasclub.com/pages/design/");
+    expect(await readFile(path.join(root, "docs/vellym.config.yaml"), "utf8")).toContain('"@vellym/design"');
+    const project = JSON.parse(await readFile(path.join(root, "package.json"), "utf8")) as { dependencies?: Record<string, string> };
+    expect(project.dependencies?.["@vellym/design"]).toBe(`^${packageJson.version}`);
   });
 });
 

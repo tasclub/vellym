@@ -287,8 +287,7 @@ published (for example `@vellym/wbs` before 0.5.0-beta) needs one more step:
    then register the publisher as above. Later versions go through the workflow.
 3. Add the package's step to `.github/workflows/publish.yml` in dependency order
    (`@vellym/plugin-api` first, plugins next, `vellym` last). Packages with
-   `"private": true` (such as `@vellym/design`) are never added; `npm run release:check`
-   fails if one is.
+   `"private": true` are never added; `npm run release:check` fails if one is.
 
 When `@vellym/plugin-api` gains public types, raise its minor version while below 1.0, and
 move every plugin's `peerDependencies["@vellym/plugin-api"]` to the new range together.

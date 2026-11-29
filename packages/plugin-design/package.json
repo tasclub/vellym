@@ -1,9 +1,17 @@
 {
   "name": "@vellym/design",
-  "version": "0.1.0-beta",
-  "private": true,
+  "version": "0.3.0-beta",
   "description": "Design canvas plugin for Vellym (artboard boards on a canvas)",
   "license": "MIT",
+  "homepage": "https://vellym.tasclub.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tasclub/vellym.git",
+    "directory": "packages/plugin-design"
+  },
+  "bugs": {
+    "url": "https://github.com/tasclub/vellym/issues"
+  },
   "type": "module",
   "engines": {
     "node": ">=22.12.0",
@@ -35,7 +43,13 @@
     "access": "public"
   },
   "peerDependencies": {
-    "@vellym/plugin-api": "^0.3.0-beta"
+    "@vellym/plugin-api": "^0.3.0-beta",
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@vellym/plugin-api": "*",
@@ -47,6 +61,10 @@
   },
   "vellym": {
     "id": "design",
+    "guideUrl": {
+      "ja": "https://vellym.tasclub.com/pages/design/",
+      "en": "https://vellym.tasclub.com/en/pages/design/"
+    },
     "contributes": {
       "guide": {
         "id": "design",

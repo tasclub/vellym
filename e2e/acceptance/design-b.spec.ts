@@ -19,13 +19,11 @@ const test = base.extend<{ root: Record<string, unknown> }>({
     await unlink(project.config);
     await unlink(project.pageFile);
     await rm(project.content, { recursive: true });
-    // The scenario's `init --plugins design` comes with ticket-01m86dpublish0000000000000 (the official
-    // plugin list): until then the Japanese init gets the design plugin in its config.
-    const init = vellym(project.root, "init", "--language", "ja");
+    // The scenario's preparation: the Japanese init with the design plugin.
+    const init = vellym(project.root, "init", "--plugins", "design", "--language", "ja");
     expect(init.status, init.output).toBe(0);
-    const docs = path.join(project.root, "docs"), configFile = path.join(docs, "vellym.config.yaml");
-    const config = parse(await readFile(configFile, "utf8")) as Record<string, unknown>;
-    await writeFile(configFile, stringify({ ...config, plugins: [...(config.plugins as string[] | undefined ?? []), "@vellym/design"] }));
+    const docs = path.join(project.root, "docs");
+    expect(await readFile(path.join(docs, "vellym.config.yaml"), "utf8")).toContain("@vellym/design");
     await mkdir(path.join(docs, "design/+boards"), { recursive: true });
     const write = (file: string, kind: string, name: string, spec: unknown) => writeFile(path.join(docs, `design/${file}.yaml`),
       stringify({ apiVersion: "vellym.tasclub.com/v1", kind, metadata: { name, title: name }, spec }));

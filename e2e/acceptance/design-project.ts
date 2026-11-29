@@ -6,10 +6,8 @@ import { test as base, expect, cliPath } from "../fixtures.js";
 import type { Page } from "@playwright/test";
 
 /**
- * The design acceptance scenarios' preparation: the Japanese `vellym init` with the design plugin.
- * The scenario's `init --plugins design` arrives with ticket-01m86dpublish0000000000000 (the
- * official plugin list); until then the plugin is added to the config. `files` are written into
- * docs/ (the starting state a step needs), as YAML or (for .json) JSON.
+ * The design acceptance scenarios' preparation: `vellym init --plugins design --language ja`.
+ * `files` are written into docs/ (the starting state a step needs), as YAML or (for .json) JSON.
  */
 export const vellym = (cwd: string, ...args: string[]) => {
   const result = spawnSync(process.execPath, [cliPath, ...args], { cwd, encoding: "utf8", timeout: 120_000 });
@@ -25,11 +23,10 @@ export const designTest = base.extend<{ files: Record<string, unknown> }>({
     await unlink(project.config);
     await unlink(project.pageFile);
     await rm(project.content, { recursive: true });
-    const init = vellym(project.root, "init", "--language", "ja");
+    const init = vellym(project.root, "init", "--plugins", "design", "--language", "ja");
     expect(init.status, init.output).toBe(0);
     const docs = path.join(project.root, "docs"), configFile = path.join(docs, "vellym.config.yaml");
-    const config = parse(await readFile(configFile, "utf8")) as Record<string, unknown>;
-    await writeFile(configFile, stringify({ ...config, plugins: [...(config.plugins as string[] | undefined ?? []), "@vellym/design"] }));
+    expect(await readFile(configFile, "utf8")).toContain("@vellym/design");
     for (const [file, value] of Object.entries(files)) {
       await mkdir(path.dirname(path.join(docs, file)), { recursive: true });
       await writeFile(path.join(docs, file), file.endsWith(".json") ? JSON.stringify(value) : stringify(value));
