@@ -4,6 +4,16 @@ import { readTokens } from "../tokens/dtcg.js";
 import { EDITABLE_TYPES, getToken, hexFromColor, modeValue, textOf, validPath, valueOf, type Doc, type EditableType } from "../tokens/edit.js";
 import { TextInput } from "../panels/component-properties.js";
 import type { TokensApi } from "../canvas/use-tokens.js";
+import { applyImport, checkImport, tokensCss, type ImportCheck, type ImportChoice } from "../export/tokens.js";
+
+/** Hand a text to the browser as a downloaded file. */
+function download(name: string, text: string, type: string) {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(new Blob([text], { type }));
+  link.download = name;
+  link.click();
+  setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+}
 
 type Text = (key: keyof typeof designText) => string;
 const UNITS = ["px", "rem"] as const;
@@ -40,6 +50,7 @@ export function TokensDialog({ locale, api, resolve, onClose }: {
   const [newPath, setNewPath] = useState("");
   const [confirm, setConfirm] = useState<string>();
   const [axis, setAxis] = useState("theme");
+  const [importing, setImporting] = useState<ImportCheck>();
   const dialog = useRef<HTMLDivElement>(null), close = useRef<HTMLButtonElement>(null);
   useEffect(() => { close.current?.focus(); }, []);
   const done = () => { setConfirm(undefined); requestAnimationFrame(() => { if (!dialog.current?.contains(document.activeElement)) close.current?.focus(); }); };
@@ -100,6 +111,44 @@ export function TokensDialog({ locale, api, resolve, onClose }: {
           }} />
       </div>}
       {tokens.length ? tree([]) : <p className="design-inspector-note">{t("noTokensYet")}</p>}
+      <h3 className="design-subheading">{t("tokensImportExport")}</h3>
+      <div className="design-checks">
+        <button type="button" data-testid="design-tokens-export-json" disabled={!api.tokenDoc}
+          onClick={() => download(api.tokenPath?.split("/").at(-1) ?? "tokens.tokens.json", `${JSON.stringify(api.tokenDoc ?? {}, null, 2)}\n`, "application/json")}>{t("tokensExportJson")}</button>
+        {api.resolverDoc && <button type="button" data-testid="design-tokens-export-resolver"
+          onClick={() => download(api.resolverPath?.split("/").at(-1) ?? "tokens.resolver.json", `${JSON.stringify(api.resolverDoc, null, 2)}\n`, "application/json")}>{t("tokensExportResolver")}</button>}
+        <button type="button" data-testid="design-tokens-export-css" disabled={!api.tokenDoc}
+          onClick={() => download("tokens.css", `${tokensCss(api.tokenDoc, api.resolverDoc, api.files, api.resolverPath)}\n`, "text/css")}>{t("tokensExportCss")}</button>
+      </div>
+      {editable && <div className="design-field">
+        <label htmlFor="design-tokens-import-file">{t("tokensImport")}</label>
+        <input id="design-tokens-import-file" type="file" accept=".json,application/json" data-testid="design-tokens-import-file"
+          onChange={event => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            if (file) void file.text().then(text => setImporting(checkImport(text, api.tokenDoc ?? {})));
+          }} />
+      </div>}
+      {importing && !importing.ok && <div role="alert" className="design-inspector-note" data-testid="design-tokens-import-errors">
+        <p>{t("tokensImportInvalid")}</p><ul>{importing.reasons.map((reason, i) => <li key={i}>{reason}</li>)}</ul>
+      </div>}
+      {importing?.ok && <div data-testid="design-tokens-import-plan">
+        <ul className="design-override-list">{importing.rows.map((row, i) => <li key={row.path} data-testid={`design-tokens-import-row-${row.path}`}>
+          <span>{row.path}<span className="design-token-value"> {t(row.status === "new" ? "importNew" : row.status === "same" ? "importSame" : "importDifferent")}</span></span>
+          <select aria-label={t("importChoice").replace("{name}", row.path)} data-testid={`design-tokens-import-choice-${row.path}`} value={row.choice}
+            onChange={event => setImporting({ ...importing, rows: importing.rows.map((item, n) => n === i ? { ...item, choice: event.target.value as ImportChoice } : item) })}>
+            {(row.status === "new" ? ["add", "skip"] : ["replace", "skip"]).map(choice =>
+              <option key={choice} value={choice}>{t(choice === "add" ? "importAdd" : choice === "replace" ? "importReplace" : "importSkip")}</option>)}
+          </select>
+        </li>)}</ul>
+        <div className="design-checks">
+          <button type="button" data-testid="design-tokens-import-run" onClick={() => {
+            const next = applyImport(api.tokenDoc ?? {}, importing.document, importing.rows);
+            void api.importTokens(next).then(() => setImporting(undefined));
+          }}>{t("tokensImportRun")}</button>
+          <button type="button" data-testid="design-tokens-import-cancel" onClick={() => setImporting(undefined)}>{t("cancel")}</button>
+        </div>
+      </div>}
       <h3 className="design-subheading">{t("modesHeading")}</h3>
       {api.modes.length ? <ul className="design-override-list">{api.modes.map(({ modifier, contexts }) => <li key={modifier} data-testid={`design-modes-${modifier}`}>
         <span>{modifier}<span className="design-token-value"> {contexts.join(", ")}</span></span>

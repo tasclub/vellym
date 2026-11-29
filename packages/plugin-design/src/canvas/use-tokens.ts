@@ -159,6 +159,8 @@ export function useTokens({ context, data, store, locale, setStatus }: {
   const addMode = (modifier: string, context: string) => writeResolver(doc => addContext(doc, modifier, context));
   const setModeToken = (modifier: string, context: string, path: string, token: Doc | undefined) =>
     writeResolver(doc => setModeValue(doc, modifier, context, path, token));
-  return { open, setOpen, files, tokenDoc, resolverDoc, editable, usage, add, update, rename, remove, modes: modes(), createModes, addMode, setModeToken };
+  /** Replace the token file with an imported result (one save). */
+  const importTokens = (next: Doc) => writeTokens(() => next);
+  return { open, setOpen, files, tokenDoc, resolverDoc, resolverPath, tokenPath, importTokens, editable, usage, add, update, rename, remove, modes: modes(), createModes, addMode, setModeToken };
 }
 export type TokensApi = ReturnType<typeof useTokens>;
