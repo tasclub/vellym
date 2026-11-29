@@ -59,14 +59,16 @@ import { isGrid } from "../edit/grid.js";
 
 export function CanvasScreen({ context }: PluginViewProps) {
   const data = context.rendererData as unknown as CanvasRendererData;
+  const [generation, setGeneration] = useState(0);
   // Reset navigation and mode choices when the host opens another canvas.
-  return <CanvasContent key={data.canvas?.name ?? ""} context={context} data={data} />;
+  return <CanvasContent key={`${data.canvas?.name ?? ""}:${generation}`} context={context} data={data}
+    onDiscard={() => setGeneration(value => value + 1)} />;
 }
 
 const ARROWS: Readonly<Record<string, [number, number]>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 
 /** Assembles the canvas: state shared through the model, and the parts that act on it (see use-*.ts). */
-function CanvasContent({ context, data: incoming }: PluginViewProps & { data: CanvasRendererData }) {
+function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps & { data: CanvasRendererData; onDiscard(): void }) {
   const { store, data, reloaded } = useDesignEdit(incoming, context);
   const locale = context.locale === "ja" ? "ja" : "en";
   const [page, setPage] = useState(data.canvas?.spec.pages?.[0]?.id ?? "");
@@ -160,6 +162,20 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
     data.components.map(identity), data.styles.map(identity), data.tokenFiles.map(identity), modes]);
   // Token files as saved here a moment ago (until the host's refresh shows them).
   const tokens = useTokens({ context, data, store, locale, setStatus });
+  useEffect(() => {
+    if (!store.editable || !context.registerPendingChanges) return;
+    const unregister = context.registerPendingChanges({
+      hasChanges: () => store.hasChanges() || tokens.guard.hasChanges(),
+      subscribe: listener => {
+        const resource = store.subscribe(listener), token = tokens.guard.subscribe(listener);
+        return () => { resource(); token(); };
+      },
+      save: async () => await tokens.guard.save() && await store.flush(),
+      discard: () => { tokens.guard.discard(); store.discard(); onDiscard(); }
+    });
+    store.beforeReload = unregister;
+    return () => { unregister(); store.beforeReload = undefined; };
+  }, [store, tokens.guard, context.registerPendingChanges]);
   const tokenFilesKey = JSON.stringify(tokens.files.map(file => [file.relativePath, file.hash, file.value]));
   const resolution = useMemo(() => {
     // Remembered modes the Resolver no longer has are dropped (an unknown one would void every token).

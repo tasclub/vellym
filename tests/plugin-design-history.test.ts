@@ -67,6 +67,42 @@ describe("model operation history", () => {
 });
 
 describe("autosave and external changes", () => {
+  it("flushes debounce and revisions added during a PATCH before allowing leave", async () => {
+    let finish!: (result: PluginSaveResult) => void;
+    const save = vi.fn<PluginRenderContext["save"]>()
+      .mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }))
+      .mockResolvedValue({ ok: true, hash: "h2" });
+    const { store } = setup({ save });
+    store.apply(op());
+    expect(store.hasChanges()).toBe(true);
+    const flushing = store.flush();
+    await vi.waitFor(() => expect(save).toHaveBeenCalledOnce());
+    store.apply(op(1, 2));
+    finish({ ok: true, hash: "h1" });
+    expect(await flushing).toBe(true);
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(save.mock.calls[1]?.[1]?.baseHash).toBe("h1");
+    expect(store.hasChanges()).toBe(false);
+    store.dispose();
+  });
+  it("retains failed dirty work, retries on flush, and discards debounce/history explicitly", async () => {
+    vi.useFakeTimers();
+    const save = vi.fn<PluginRenderContext["save"]>()
+      .mockResolvedValueOnce({ ok: false, reason: "error", message: "offline" })
+      .mockResolvedValue({ ok: true, hash: "h1" });
+    const { store } = setup({ save });
+    store.apply(op());
+    expect(await store.flush()).toBe(false);
+    expect(store.hasChanges()).toBe(true);
+    expect(await store.flush()).toBe(true);
+    expect(store.hasChanges()).toBe(false);
+    store.apply(op(1, 2));
+    store.discard();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(save).toHaveBeenCalledTimes(2);
+    expect(store.history.undoCount).toBe(0);
+    expect(store.hasChanges()).toBe(false);
+  });
   it("debounces 800ms, saves each root with the loaded hash, and keeps history after saving", async () => {
     vi.useFakeTimers();
     const { store, save } = setup();

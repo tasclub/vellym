@@ -63,6 +63,27 @@ export class DesignStore {
   get editable() { return !this.stopped && !this.context.isStatic && !this.context.target?.readOnly; }
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   getSnapshot = () => this.version;
+  hasChanges = () => !this.stopped && (this.dirty.size > 0 || this.saving || this.fileSaves > 0);
+  /** Queue behind in-flight writes, then drain revisions added while writing. */
+  flush = async (): Promise<boolean> => {
+    while (this.editable) {
+      this.autosave.cancelPending();
+      await this.save();
+      if (this.status === "saveFailed" || this.stopped) return false;
+      if (!this.dirty.size) return true;
+    }
+    return false;
+  };
+  discard = () => {
+    this.dispose();
+    this.dirty.clear();
+    this.dirtyFields.clear();
+    this.history.clear();
+    this.emit();
+  };
+  /** Only this canvas's registration is removed before an intentional conflict reload. */
+  beforeReload?: () => void;
+  reloadExternal = () => this.externalChange();
   private emit() { this.version++; this.listeners.forEach(listener => listener()); }
   root(name: string) {
     const row = splitVariantRow(name);
@@ -100,6 +121,7 @@ export class DesignStore {
   async saveFile(path: string, value: unknown, baseHash: string | null) {
     if (!this.editable || !this.context.saveFile) return { ok: false as const, reason: "error" as const, message: "" };
     this.fileSaves++;
+    this.emit();
     try {
       const result = await this.context.saveFile(path, value, { baseHash });
       if (result.ok && result.hash) {
@@ -110,6 +132,7 @@ export class DesignStore {
       return result;
     } finally {
       this.fileSaves--;
+      if (!this.stopped) this.emit();
       const deferred = this.deferred;
       if (!this.saving && !this.fileSaves && deferred) { this.deferred = undefined; this.observe(deferred); }
     }
@@ -261,6 +284,7 @@ export class DesignStore {
   }
   private externalChange() {
     if (this.stopped) return;
+    this.beforeReload?.();
     this.dispose();
     this.history.clear();
     this.dirty.clear();
@@ -291,8 +315,10 @@ export class DesignStore {
     const rename = this.context.renameResource;
     if (!this.editable || !rename) return Promise.resolve(undefined);
     this.fileSaves++;
+    this.emit();
     return this.exclusive(async () => {
       try {
+        if (!this.editable) return undefined;
         const baseHash = this.known.get(name);
         if (!baseHash) return undefined;
         const result = await rename(name, title, { baseHash });
@@ -306,6 +332,7 @@ export class DesignStore {
         return result;
       } finally {
         this.fileSaves--;
+        if (!this.stopped) this.emit();
         const deferred = this.deferred;
         if (!this.saving && !this.fileSaves && deferred) { this.deferred = undefined; this.observe(deferred); }
       }

@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { PendingChanges } from "../plugin/pending-changes.js";
 import type { DropPosition } from "react-aria-components";
 import type {
   Diagnostic,
@@ -133,6 +134,7 @@ type PendingLeave =
   | { kind: "folder"; folderPath: string }
   | { kind: "settings"; focusProblems?: boolean }
   | { kind: "cancel" }
+  | { kind: "view"; viewId: string }
   | { kind: "reload" };
 
 interface PendingResourceSession {
@@ -412,12 +414,17 @@ export function App() {
           block.content !== original.content;
       }))
   );
-  const hasUnsavedChanges =
+  const pluginPending = useMemo(() => new PendingChanges(),
+    [pluginView?.pluginId, pluginView?.viewId, view?.page.metadata.name, area === "settings", selectedFolder !== undefined]);
+  useEffect(() => () => pluginPending.dispose(), [pluginPending]);
+  const pluginDirty = useSyncExternalStore(pluginPending.subscribe, pluginPending.getSnapshot);
+  const hostUnsavedChanges =
     // プラグインの項目もページの未保存に含める。ここから漏れると、
     // 保存状態が「未保存」と「保存済み」の間で往復する。
     Boolean(pendingResource) ||
     specChanges.length > 0 ||
     (editSession ? pageEditSessionDirty(editSession) : legacyUnsavedChanges);
+  const hasUnsavedChanges = hostUnsavedChanges || pluginDirty;
 
   useEffect(() => {
     if (!focusProblems || area !== "settings") return;
@@ -498,7 +505,7 @@ export function App() {
   }
 
   async function loadPage(name: string, discard = false, signal?: AbortSignal) {
-    if (hasUnsavedChanges && !discard) {
+    if (hostUnsavedChanges && !discard) {
       setExternalChange(true);
       return;
     }
@@ -633,14 +640,14 @@ export function App() {
   ]);
 
   useEffect(() => {
-    if (!hasUnsavedChanges) return;
     function protectBrowserLeave(event: BeforeUnloadEvent) {
+      if (!hostUnsavedChanges && !pluginPending.hasChanges()) return;
       event.preventDefault();
       event.returnValue = "";
     }
     window.addEventListener("beforeunload", protectBrowserLeave);
     return () => window.removeEventListener("beforeunload", protectBrowserLeave);
-  }, [hasUnsavedChanges]);
+  }, [hostUnsavedChanges, pluginPending]);
 
   useEffect(() => {
     if (!editing) return;
@@ -671,7 +678,9 @@ export function App() {
     onChange: () => {
       void loadList();
       if (!selected) return;
-      if (hasUnsavedChanges) {
+      // Plugin guards protect user navigation, not repository refreshes. The plugin
+      // still receives external hashes and applies its own conflict/reload policy.
+      if (hostUnsavedChanges) {
         setExternalChange(true);
       } else {
         void loadPage(selected, true);
@@ -788,6 +797,7 @@ export function App() {
       targetPath: view.relativePath,
       onOpenResource: (name) => pluginOpenResourceRef.current(name),
       onRunCommand: (id, input) => pluginRunCommandRef.current(id, input),
+      registerPendingChanges: pluginPending.register,
       ...(pendingResource
         ? {
             saveDraft: async (writes: readonly PluginSpecWrite[]) => {
@@ -803,6 +813,7 @@ export function App() {
           }
         : {}),
       onSaved: async () => {
+        if (!pluginPending.isActive || viewRef.current?.page.metadata.name !== view.page.metadata.name) return;
         if (pendingResource) {
           setPendingResource(undefined);
           setSpecChanges([]);
@@ -816,7 +827,7 @@ export function App() {
     });
     // 読み直しの関数は毎回作り直されるため、依存に含めない。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pluginView, view, bootstrap, pendingResource, title, slug, blocks, t]);
+  }, [pluginView, view, bootstrap, pendingResource, title, slug, blocks, t, pluginPending]);
 
   const missingRequired = useMemo(() => {
     const descriptor = pluginView?.descriptor;
@@ -1098,6 +1109,9 @@ export function App() {
       setSelectedFolder(undefined);
       setArea("settings");
       if (action.focusProblems) setFocusProblems(true);
+    } else if (action.kind === "view") {
+      pendingViewRef.current = { name: view.page.metadata.name, viewId: action.viewId };
+      void loadPage(view.page.metadata.name, true);
     } else if (action.kind === "reload") {
       void loadPage(view.page.metadata.name, true);
     }
@@ -1107,6 +1121,7 @@ export function App() {
     const action = pendingLeave;
     setPendingLeave(undefined);
     if (!action || !view) return;
+    pluginPending.discard();
     if (pendingResource) {
       const originName = pendingResource.originName;
       setPendingResource(undefined);
@@ -1133,7 +1148,8 @@ export function App() {
   async function saveAndLeave() {
     const action = pendingLeave;
     if (!action) return;
-    const saved = await save();
+    if (!await pluginPending.save()) return;
+    const saved = !hostUnsavedChanges || await save();
     if (!saved) return;
     setPendingLeave(undefined);
     leaveTo(action);
@@ -1686,6 +1702,7 @@ export function App() {
               navigate(name);
             }}
             onSwitchView={async (viewId) => {
+              if (hasUnsavedChanges) { setPendingLeave({ kind: "view", viewId }); return; }
               pendingViewRef.current = { name: view.page.metadata.name, viewId };
               await loadPage(view.page.metadata.name, true);
             }}

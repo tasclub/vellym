@@ -28,7 +28,11 @@ export class Autosave {
   }
   stop() {
     this.stopped = true;
+    this.cancelPending();
+  }
+  cancelPending() {
     clearTimeout(this.timer);
+    this.timer = undefined;
     this.due = false;
   }
 }

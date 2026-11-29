@@ -1,8 +1,9 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse, stringify } from "yaml";
 import type { Page } from "@playwright/test";
-import { test as base, expect } from "../fixtures.js";
+import { test as base, expect, cliPath } from "../fixtures.js";
 import type { DesignNode } from "../../packages/plugin-design/src/model/types.js";
 import type { DesignOperation } from "../../packages/plugin-design/src/edit/operations.js";
 
@@ -25,6 +26,8 @@ async function apply(page: Page, before: number, after: number, second = false) 
 async function open(page: Page, server: string) {
   await page.addInitScript(() => { window.__vellymDesignTest = true; });
   await page.goto(server);
+  await page.getByRole("treegrid").getByRole("row", { name: /Fixture topic/ }).click();
+  await expect(page.getByTestId("design-canvas")).toHaveCount(0);
   await page.getByRole("treegrid").getByRole("row", { name: /Autosave canvas/ }).click();
   await expect(page.getByTestId("design-board-board").getByTestId("design-node-rect")).toBeVisible();
   await expect.poll(() => page.evaluate(() => !!window.__vellymDesign)).toBe(true);
@@ -64,6 +67,167 @@ const test = base.extend<{ expectedConsoleErrors: RegExp[] }>({
   }
 });
 test.use({ plugins: ["design"] });
+
+const destination = (page: Page) => page.getByRole("treegrid").getByRole("row", { name: /Fixture topic/ });
+// Existing dialog actions, in contract order: continue editing, save, discard.
+const leaveAction = (page: Page, index: number) => page.getByRole("dialog").getByRole("button").nth(index);
+async function cancelReload(page: Page) {
+  const dialog = page.waitForEvent("dialog");
+  const reload = page.evaluate(() => { window.location.reload(); });
+  const warning = await dialog;
+  expect(warning.type()).toBe("beforeunload");
+  await warning.dismiss();
+  await reload;
+  await expect(page.getByTestId("design-canvas")).toBeVisible();
+}
+async function cancelBack(page: Page) {
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await leaveAction(page, 0).click();
+  await expect(page.getByTestId("design-canvas")).toBeVisible();
+}
+
+test("debounce protects tree, Back and reload, keeping content and selection on stay @DESIGN-D01", async ({ page, server, project }) => {
+  await open(page, server);
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await page.getByTestId("design-board-label-board").click();
+  await apply(page, 10, 30);
+  await destination(page).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await leaveAction(page, 0).click();
+  await expect(page.getByTestId("design-board-label-board")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("design-node-rect").first()).toHaveCSS("left", "30px");
+  await cancelReload(page);
+  await page.goBack();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await leaveAction(page, 0).click();
+  await destination(page).click();
+  await leaveAction(page, 1).click();
+  await expect(page.getByTestId("design-canvas")).toHaveCount(0);
+  expect(await readX(boardFile(project.content))).toBe(30);
+  // Successful save removes the browser warning too.
+  const warnings: string[] = [];
+  page.on("dialog", async dialog => { warnings.push(dialog.type()); await dialog.dismiss(); });
+  await page.reload();
+  expect(warnings).toEqual([]);
+});
+
+test("in-flight PATCH is awaited by save-and-leave, not replaced by host body save @DESIGN-D01", async ({ page, server, project }) => {
+  await open(page, server);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/v1/pages/board", async route => {
+    if (route.request().method() === "PATCH") await gate;
+    await route.continue();
+  });
+  await apply(page, 10, 30);
+  try {
+    await expect(page.getByTestId("design-save-status")).toHaveAttribute("data-state", "saving");
+    await cancelReload(page);
+    await cancelBack(page);
+    await destination(page).click();
+    await leaveAction(page, 1).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+    expect(await readX(boardFile(project.content))).toBe(10);
+  } finally { release(); }
+  await expect(page.getByTestId("design-canvas")).toHaveCount(0);
+  expect(await readX(boardFile(project.content))).toBe(30);
+});
+
+test("explicit discard cancels an unsent debounce without saving @DESIGN-D01", async ({ page, server, project }) => {
+  await open(page, server);
+  await page.clock.install();
+  await page.clock.pauseAt(new Date(Date.now() + 1000));
+  await apply(page, 10, 30);
+  await destination(page).click();
+  await leaveAction(page, 2).click();
+  await expect(page.getByTestId("design-canvas")).toHaveCount(0);
+  await page.clock.runFor(2000);
+  expect(await readX(boardFile(project.content))).toBe(10);
+});
+
+test("queued token file work is protected and saved before leaving @DESIGN-D01", async ({ page, server, project }) => {
+  await open(page, server);
+  let release!: () => void, fileRequests = 0;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  await page.route("**/api/v1/plugins/files", async route => {
+    fileRequests++;
+    await gate;
+    await route.continue();
+  });
+  await page.getByTestId("design-tokens-open").click();
+  await page.getByTestId("design-token-new-path").fill("color.brand");
+  await page.getByTestId("design-token-new-path").press("Enter");
+  await page.getByTestId("design-token-new-value").fill("#3366cc");
+  await page.getByTestId("design-token-new-value").press("Enter");
+  try {
+    await expect.poll(() => fileRequests).toBe(1);
+    await page.getByTestId("design-token-new-path").fill("color.secondary");
+    await page.getByTestId("design-token-new-path").press("Enter");
+    await page.getByTestId("design-token-new-value").fill("#cc6633");
+    await page.getByTestId("design-token-new-value").press("Enter");
+    expect(fileRequests).toBe(1); // Second operation is queued, not yet writing a file.
+    await page.getByTestId("design-tokens-close").click();
+    await cancelReload(page);
+    await cancelBack(page);
+    await destination(page).click();
+    await leaveAction(page, 1).click();
+    await expect(page.getByRole("dialog")).toBeVisible();
+  } finally { release(); }
+  await expect(page.getByTestId("design-canvas")).toHaveCount(0);
+  const saved = parse(await readFile(path.join(project.content, "design/canvas.yaml"), "utf8"));
+  expect(saved.spec.tokens.files).toEqual(["canvas.tokens.json"]);
+  const tokens = JSON.parse(await readFile(path.join(project.content, "design/canvas.tokens.json"), "utf8"));
+  expect(tokens.color.brand.$type).toBe("color");
+  expect(tokens.color.secondary.$type).toBe("color");
+});
+
+test("static canvas never registers editing leave protection @DESIGN-D01", async ({ page, project, staticServer }) => {
+  test.setTimeout(120_000);
+  execFileSync(process.execPath, [cliPath, "build", "--config", project.config], { timeout: 90_000 });
+  const [build] = await readdir(path.join(project.root, "dist"));
+  const origin = await staticServer(path.join(project.root, "dist", build!), "/site");
+  const warnings: string[] = [];
+  page.on("dialog", async dialog => { warnings.push(dialog.type()); await dialog.dismiss(); });
+  await page.goto(`${origin}/site/`);
+  await page.getByRole("treegrid").getByRole("row", { name: /Autosave canvas/ }).click();
+  await expect(page.getByTestId("design-canvas")).toBeVisible();
+  await page.getByTestId("design-board-label-board").click();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("design-save-status")).toHaveCount(0);
+  await page.reload();
+  await destination(page).click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(warnings).toEqual([]);
+});
+
+test.describe("token save failure", () => {
+  test.use({ expectedConsoleErrors: [/^Failed to load resource: the server responded with a status of 503 \(Service Unavailable\) \(http:\/\/127\.0\.0\.1:\d+\/api\/v1\/plugins\/files\)$/] });
+  test("failed token creation is retried and linked before save-and-leave @DESIGN-D01", async ({ page, server, project }) => {
+    await open(page, server);
+    let failures = 0;
+    await page.route("**/api/v1/plugins/files", async route => {
+      failures++;
+      await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { message: "offline" } }) });
+    });
+    await page.getByTestId("design-tokens-open").click();
+    await page.getByTestId("design-token-new-path").fill("color.brand");
+    await page.getByTestId("design-token-new-path").press("Enter");
+    await page.getByTestId("design-token-new-value").fill("#3366cc");
+    await page.getByTestId("design-token-new-value").press("Enter");
+    await expect.poll(() => failures).toBe(1);
+    await page.getByTestId("design-tokens-close").click();
+    await cancelReload(page);
+    await cancelBack(page);
+    await destination(page).click();
+    await page.unroute("**/api/v1/plugins/files");
+    await leaveAction(page, 1).click();
+    await expect(page.getByTestId("design-canvas")).toHaveCount(0);
+    expect(parse(await readFile(path.join(project.content, "design/canvas.yaml"), "utf8")).spec.tokens.files).toEqual(["canvas.tokens.json"]);
+    expect(JSON.parse(await readFile(path.join(project.content, "design/canvas.tokens.json"), "utf8")).color.brand.$type).toBe("color");
+  });
+});
 
 test("autosaves the root and supports undo/redo after self notifications @DESIGN-D01", async ({ page, server, project }, info) => {
   await open(page, server);
@@ -146,7 +310,10 @@ test("a real 409 midway through a multi-file save reloads every root @DESIGN-D01
 });
 
 test.describe("network failure", () => {
-test.use({ expectedConsoleErrors: [/^Failed to load resource: net::ERR_FAILED \(http:\/\/127\.0\.0\.1:\d+\/api\/v1\/pages\/board\)$/] });
+test.use({ expectedConsoleErrors: async ({}, use) => use([
+  /^Failed to load resource: net::ERR_FAILED \(http:\/\/127\.0\.0\.1:\d+\/api\/v1\/pages\/board\)$/,
+  /^Failed to load resource: the server responded with a status of 503 \(Service Unavailable\) \(http:\/\/127\.0\.0\.1:\d+\/api\/v1\/pages\/board\)$/
+]) });
 test("saving failures are visible without discarding the model @DESIGN-D01", async ({ page, server }) => {
   await open(page, server);
   await page.route("**/api/v1/pages/board", async route => {
@@ -156,5 +323,20 @@ test("saving failures are visible without discarding the model @DESIGN-D01", asy
   await apply(page, 10, 30);
   await expect(page.getByTestId("design-save-status")).toHaveAttribute("data-state", "saveFailed");
   await expect(page.getByTestId("design-board-board").getByTestId("design-node-rect")).toHaveCSS("left", "30px");
+  await cancelReload(page);
+  await cancelBack(page);
+  await destination(page).click();
+  // Retry remains on the canvas and keeps the leave dialog on failure.
+  await page.unroute("**/api/v1/pages/board");
+  await page.route("**/api/v1/pages/board", async route => {
+    if (route.request().method() === "PATCH") {
+      await route.fulfill({ status: 503, contentType: "application/json", body: JSON.stringify({ error: { message: "offline" } }) });
+    } else await route.continue();
+  });
+  await leaveAction(page, 1).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await expect(page.getByTestId("design-save-status")).toHaveAttribute("data-state", "saveFailed");
+  await leaveAction(page, 0).click();
+  await expect(page.getByTestId("design-node-rect").first()).toHaveCSS("left", "30px");
 });
 });

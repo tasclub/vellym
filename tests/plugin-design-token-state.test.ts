@@ -77,19 +77,25 @@ describe("token file current versions", () => {
     store.dispose();
   });
 
-  it.each(["error", "throw", "missing-hash"] as const)("does not acknowledge a %s save, and subsequent edits keep the previous base", async failure => {
+  it.each(["error", "throw", "missing-hash"] as const)("does not acknowledge a %s save, and retries it before subsequent edits", async failure => {
     let count = 0;
     const save = vi.fn<NonNullable<PluginRenderContext["saveFile"]>>(async () => {
-      if (++count > 1) return { ok: true, hash: "h1" };
+      if (++count > 1) return { ok: true, hash: `h${count}` };
       if (failure === "throw") throw new Error("offline");
       return failure === "error" ? { ok: false, reason: "error", message: "offline" } : { ok: true };
     });
     const { api, store, status } = setup([file("h0")], true, save);
     expect(await api.add("lost", { $value: 1 })).toBe(false);
-    expect(await api.add("kept", { $value: 2 })).toBe(true);
+    expect(await api.add("kept", { $value: 2 })).toBeUndefined();
     expect(status).toHaveBeenCalled();
+    expect(save).toHaveBeenCalledOnce();
+    expect(api.guard.hasChanges()).toBe(true);
+    expect(await api.guard.save()).toBe(true);
     expect(save.mock.calls[1]![2].baseHash).toBe("h0");
-    expect(save.mock.calls[1]![1]).toEqual({ kept: { $value: 2 } });
+    expect(save.mock.calls[1]![1]).toEqual({ lost: { $value: 1 } });
+    expect(save.mock.calls[2]![2].baseHash).toBe("h2");
+    expect(save.mock.calls[2]![1]).toEqual({ lost: { $value: 1 }, kept: { $value: 2 } });
+    expect(api.guard.hasChanges()).toBe(false);
     store.dispose();
   });
 

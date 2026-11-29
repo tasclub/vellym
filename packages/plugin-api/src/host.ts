@@ -324,6 +324,13 @@ export interface PluginIndexRow {
  * こちらは「宣言では表せない画面」を自分で描くときに使う。
  */
 export interface PluginRenderContext extends PluginViewContext {
+  /** Register the current view's unsaved work. Absent in static output. Unregister before an intentional external-conflict reload. */
+  registerPendingChanges?(guard: {
+    hasChanges(): boolean;
+    subscribe(listener: () => void): () => void;
+    save(): Promise<boolean>;
+    discard(): void;
+  }): () => void;
   /*
    * `locale`の意味は、この文脈を組み立てる場所が決める。
    *

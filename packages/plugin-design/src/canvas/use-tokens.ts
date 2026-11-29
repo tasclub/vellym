@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PluginFileRecord, PluginRenderContext } from "@vellym/plugin-api";
 import type { DesignNode } from "../model/types.js";
 import { folderOf } from "../model/names.js";
@@ -60,10 +60,29 @@ export function useTokens({ context, data, store, locale, setStatus }: {
   const editable = store.editable && !!context.saveFile && !!canvas;
 
   /** File saves run one after another, each on the hash the previous one left. */
-  const queue = useRef<Promise<unknown>>(Promise.resolve());
-  const serial = <T>(task: () => Promise<T>): Promise<T> => {
-    const run = queue.current.then(task, task);
-    queue.current = run.catch(() => undefined);
+  const pending = useRef({
+    count: 0, stopped: false, failed: new Map<string, unknown>(),
+    retries: new Set<() => Promise<unknown>>(),
+    queue: Promise.resolve() as Promise<unknown>, listeners: new Set<() => void>()
+  }).current;
+  const notify = () => pending.listeners.forEach(listener => listener());
+  useEffect(() => () => { pending.stopped = true; pending.listeners.clear(); }, [pending]);
+  const serial = <T>(task: () => Promise<T>): Promise<T | undefined> => {
+    pending.count++;
+    notify();
+    const run = pending.queue.then(async () => {
+      if (pending.stopped) return undefined;
+      // Preserve operation order after a failure. Do not let a later successful edit
+      // overtake work that "save and leave" still has to retry.
+      if (pending.retries.size) { pending.retries.add(task); return undefined; }
+      try {
+        const result = await task();
+        if (result === false && pending.failed.size) pending.retries.add(task);
+        else pending.retries.delete(task);
+        return result;
+      } catch (error) { pending.retries.add(task); throw error; }
+    });
+    pending.queue = run.catch(() => undefined).finally(() => { pending.count--; notify(); });
     return run;
   };
   const save = async (path: string, value: unknown) => {
@@ -71,15 +90,22 @@ export function useTokens({ context, data, store, locale, setStatus }: {
     const baseHash = current(path)?.hash ?? null;
     let result;
     try { result = await store.saveFile(path, value, baseHash || null); }
-    catch (error) { latest.current.setStatus(String(error)); return false; }
+    catch (error) {
+      pending.failed.set(path, value); notify();
+      if (!pending.stopped) latest.current.setStatus(String(error));
+      return false;
+    }
+    if (pending.stopped) return false;
     if (!result.ok) {
       if (result.reason === "conflict") {
         latest.current.setStatus(designText.tokensConflict[latest.current.locale]);
-        window.location.reload();
-      } else latest.current.setStatus(result.message);
+        store.reloadExternal();
+      } else { pending.failed.set(path, value); notify(); latest.current.setStatus(result.message); }
       return false;
     }
-    if (!result.hash) { latest.current.setStatus("Missing saved token file hash"); return false; }
+    if (!result.hash) { pending.failed.set(path, value); notify(); latest.current.setStatus("Missing saved token file hash"); return false; }
+    pending.failed.delete(path);
+    notify();
     state.acknowledge(path, value, result.hash);
     setVersion(version => version + 1);
     return true;
@@ -157,19 +183,37 @@ export function useTokens({ context, data, store, locale, setStatus }: {
   /** The first mode axis: a Resolver over the token file, linked from the canvas. */
   const createModes = (modifier: string, contexts: string[]) => serial(async () => {
     const canvas = currentCanvas();
-    if (!canvas || filePath("resolver") || !contexts.length) return;
+    if (!canvas || filePath("resolver") || !contexts.length) return false;
     const file = await ensureFile();
-    if (!file) return;
+    if (!file) return false;
     const name = `${canvas.name}.resolver.json`, path = join(folderOf(canvas.relativePath), name);
     // The Resolver sits next to the token file, so it refers to it by its name.
-    if (!await save(path, newResolver(file.split("/").at(-1)!, modifier, contexts))) return;
+    if (!await save(path, newResolver(file.split("/").at(-1)!, modifier, contexts))) return false;
     link({ ...(currentSettings() ?? { files: [file.split("/").at(-1)!] }), resolver: name });
+    return true;
   });
   const addMode = (modifier: string, context: string) => writeResolver(doc => addContext(doc, modifier, context));
   const setModeToken = (modifier: string, context: string, path: string, token: Doc | undefined) =>
     writeResolver(doc => setModeValue(doc, modifier, context, path, token));
   /** Replace the token file with an imported result (one save). */
   const importTokens = (next: Doc) => writeTokens(() => next);
-  return { open, setOpen, files, tokenDoc, resolverDoc, resolverPath, tokenPath, importTokens, editable, usage, add, update, rename, remove, modes: modes(), createModes, addMode, setModeToken };
+  const guard = useRef({
+    hasChanges: () => !pending.stopped && (pending.count > 0 || pending.failed.size > 0 || pending.retries.size > 0),
+    subscribe: (listener: () => void) => { pending.listeners.add(listener); return () => { pending.listeners.delete(listener); }; },
+    save: async () => {
+      // Include work appended by an already running callback.
+      do { const queue = pending.queue; await queue; if (queue === pending.queue) break; } while (!pending.stopped);
+      for (const task of pending.retries) {
+        if (pending.stopped) return false;
+        if (await task() === false && pending.failed.size) return false;
+        pending.retries.delete(task);
+        notify();
+      }
+      for (const [path, value] of pending.failed) if (!await save(path, value)) return false;
+      return !pending.stopped && !pending.count && !pending.failed.size;
+    },
+    discard: () => { pending.stopped = true; pending.failed.clear(); pending.retries.clear(); notify(); }
+  }).current;
+  return { guard, open, setOpen, files, tokenDoc, resolverDoc, resolverPath, tokenPath, importTokens, editable, usage, add, update, rename, remove, modes: modes(), createModes, addMode, setModeToken };
 }
 export type TokensApi = ReturnType<typeof useTokens>;

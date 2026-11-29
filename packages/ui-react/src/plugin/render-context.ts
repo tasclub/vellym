@@ -40,6 +40,7 @@ export function createRenderContext(options: {
   /** metadata.nameでリソースを開く。URL規則は呼び側（host）が吸収する */
   onOpenResource: PluginRenderContext["openResource"];
   onRunCommand?: NonNullable<PluginRenderContext["runCommand"]>;
+  registerPendingChanges?: PluginRenderContext["registerPendingChanges"];
   /** 保存に失敗したときの1行を作る */
   describeError(error: unknown): string;
 }): PluginRenderContext {
@@ -55,6 +56,7 @@ export function createRenderContext(options: {
     rendererData: options.payload.descriptor.rendererData,
     // **静的版では`true`になる。** プラグインはこれを見て操作自体を出さない。
     isStatic: isStaticApp(),
+    ...(!isStaticApp() && options.registerPendingChanges ? { registerPendingChanges: options.registerPendingChanges } : {}),
     /*
      * 開いている資源。**`payload.target`の有無で判断しない。**
      *
