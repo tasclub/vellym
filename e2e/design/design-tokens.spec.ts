@@ -278,3 +278,80 @@ test("the add form: Enter or the button, the forms each type takes, and why a va
   await expect(page.getByTestId("design-tokens-import-name")).toHaveText("No file chosen");
   await expect(page.getByTestId("design-tokens-import-file")).toBeHidden();
 });
+
+// Many tokens with long names: the list is not cut by the panel, stays in the window, rows stay readable.
+const pickerTest = base.extend({
+  project: async ({ project }, use) => {
+    await mkdir(path.join(project.content, "design/+boards"), { recursive: true });
+    const colour = (hex: string) => ({ $type: "color", $value: { colorSpace: "srgb", components: [1, 2, 3].map(i => parseInt(hex.slice(i * 2 - 1, i * 2 + 1), 16) / 255), hex } });
+    const tokens: Record<string, unknown> = { color: { brand: colour("#3366cc"), "a-very-long-group-name-for-surfaces": Object.fromEntries(
+      Array.from({ length: 40 }, (_, i) => [`raised-surface-level-${i}`, colour(`#${(0x101010 * (i % 15 + 1)).toString(16).padStart(6, "0")}`)])) } };
+    await writeFile(path.join(project.content, "design/picker.tokens.json"), JSON.stringify(tokens));
+    await writeFile(path.join(project.content, "design/canvas.yaml"), stringify({ apiVersion: "vellym.tasclub.com/v1", kind: "DesignCanvas",
+      metadata: { name: "picker-canvas", title: "picker-canvas" }, spec: { formatVersion: 1, tokens: { files: ["picker.tokens.json"] } } }));
+    await writeFile(path.join(project.content, "design/+boards/board.yaml"), stringify({ apiVersion: "vellym.tasclub.com/v1", kind: "DesignBoard",
+      metadata: { name: "board", title: "board" }, spec: { canvas: "picker-canvas", x: 40, y: 40,
+        root: { id: "root", type: "frame", width: 300, height: 200, fills: [{ color: "#ffffff" }], children: [
+          { id: "a", type: "rectangle", x: 20, y: 20, width: 60, height: 40, fills: [{ color: "#888888" }] }] } } }));
+    await use(project);
+  }
+});
+pickerTest.use({ plugins: ["design"] });
+pickerTest("the token list opens over the page, inside the window, with names and values apart @DESIGN-C02", async ({ page, server, project }, info) => {
+  await page.setViewportSize({ width: 1440, height: 760 });
+  await page.goto(server);
+  await openTreeRow(page, { name: /picker-canvas/ });
+  const a = (await page.getByTestId("design-node-a").boundingBox())!;
+  await page.mouse.click(a.x + 5, a.y + 5);
+  // The fill's token button at the bottom edge of the scrolling panel.
+  const fill = page.getByTestId("design-fill-0");
+  await fill.evaluate(element => element.scrollIntoView({ block: "end" }));
+  const button = fill.getByTestId("design-token-button");
+  await button.click();
+  const list = page.getByTestId("design-token-list");
+  await expect(list).toBeVisible();
+  await page.screenshot({ path: info.outputPath("picker.png") });
+  await list.screenshot({ path: info.outputPath("picker-list.png") });
+  const box = (await list.boundingBox())!;
+  expect(box.y).toBeGreaterThanOrEqual(0);
+  expect(box.y + box.height).toBeLessThanOrEqual(760);
+  expect(box.x).toBeGreaterThanOrEqual(0);
+  expect(box.x + box.width).toBeLessThanOrEqual(1440);
+  // Not cut: the list is what is drawn at its own rows.
+  const brand = page.getByTestId("design-token-color.brand");
+  const row = (await list.getByRole("button").first().boundingBox())!;
+  expect(await page.evaluate(([x, y]) => !!document.elementFromPoint(x!, y!)?.closest('[data-testid="design-token-list"]'),
+    [row.x + row.width / 2, row.y + row.height / 2])).toBe(true);
+  // sRGB shows as hex; a name and its value never overlap, even long ones.
+  await expect(brand).toContainText("#3366cc");
+  for (const option of await list.getByRole("button").all()) {
+    const [name, value] = [(await option.locator(".design-token-name").boundingBox())!, (await option.locator(".design-token-value").boundingBox())!];
+    expect(name.x + name.width).toBeLessThanOrEqual(value.x + 0.5);
+  }
+  const long = page.getByTestId("design-token-color.a-very-long-group-name-for-surfaces.raised-surface-level-39");
+  await expect(long).toHaveAttribute("title", /raised-surface-level-39\n#/);
+  // The token's own name is shown whole (the group shortens first), so rows can be told apart.
+  await long.scrollIntoViewIfNeeded();
+  // The text's own width (a Range), not scrollWidth (which an ellipsis can hide).
+  const fits = (element: Element) => { const range = document.createRange(); range.selectNodeContents(element);
+    return range.getBoundingClientRect().width <= element.getBoundingClientRect().width + 0.5; };
+  for (const option of [long, list.getByRole("button").first()]) expect(await option.locator(".design-token-leaf").evaluate(fits)).toBe(true);
+  // Keys: the first row has the focus, Escape gives it back to the button.
+  await expect(list.getByRole("button").first()).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(list).toHaveCount(0);
+  await expect(button).toBeFocused();
+  // Picking by keys saves the reference.
+  await page.keyboard.press("Enter");
+  await expect(list).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(list).toHaveCount(0);
+  await expect(page.getByTestId("design-save-status")).toHaveAttribute("data-state", "saved");
+  await expect.poll(async () => (parse(await readFile(path.join(project.content, "design/+boards/board.yaml"), "utf8")).spec.root.children[0].fills[0].color))
+    .toMatch(/^\{color\./);
+  // A click outside closes it.
+  await button.click();
+  await expect(list).toBeVisible();
+  await page.mouse.click(5, 300);
+  await expect(list).toHaveCount(0);
+});
