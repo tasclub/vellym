@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { missingFamily } from "../render/font-families.js";
 import type { PluginViewProps } from "@vellym/plugin-api/react";
 import { BoardView, canvasResolution, type CanvasRendererData } from "../render/board-view.js";
 import { fontFaceCss } from "../render/fonts.js";
@@ -226,10 +227,12 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
   const typefaces = useFonts(m);
   const fontsButton = useRef<HTMLButtonElement>(null);
   /** Boards drawing a text whose font file is missing. */
+  // Families after tokens and shared styles, as the text is drawn.
+  const missingIn = (node: DesignNode) => missingFamily(node, resolution.context, typefaces.missingFamilies);
   const fontless = (root: DesignNode) => {
     let found = false;
     const visit = (node: DesignNode) => {
-      if (node.type === "text" && [node.fontFamily, ...(node.spans ?? []).map(span => span.fontFamily)].some(name => name && typefaces.missingFamilies.has(name))) found = true;
+      if (missingIn(node)) found = true;
       if ("children" in node && Array.isArray(node.children)) (node.children as DesignNode[]).forEach(visit);
     };
     if (typefaces.missingFamilies.size) visit(root);
@@ -239,13 +242,13 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
   const [exporting, setExporting] = useState<"open" | "busy">();
   const gradientItem = activeGradient && selected.length === 1 ? selected[0] : undefined;
   const gradientPaint = gradientItem && geometry.find(row => row.name === gradientItem.board)?.index.get(gradientItem.id)?.node[activeGradient!.list]?.[activeGradient!.paint];
-  const inspector = inspectorContext(m, { tokens: resolution.context.tokens ?? {}, editable: store.editable && !transform.transform.current,
+  const inspector = inspectorContext(m, { tokens: resolution.context.tokens ?? {}, tokenTypes: resolution.context.tokenTypes, editable: store.editable && !transform.transform.current,
     activeGradient, setActiveGradient, textRange: drawn.textRange, clearTextRange: () => drawn.setTextRange(undefined),
     arrange: clip.arrange, beforeChange: drawn.finishEditing, autoLayout: { add: auto.add, remove: auto.remove, addGrid: auto.addGrid },
     structure: { group: () => { structure.group(); }, frame: () => { structure.frame(); }, ungroup: () => { structure.ungroup(); },
       mask: () => { structure.mask(); }, boolean: operation => { structure.boolean(operation); },
       setOperation: structure.setOperation, clearMask: structure.clearMask },
-    fonts: { families: typefaces.families, missing: typefaces.missingFamilies },
+    fonts: { families: typefaces.families, missing: typefaces.missingFamilies, missingIn },
     code: { ctx: resolution.context, canvas: canvasCode(resolution.context.tokens ?? {}, resolution.context.styles ?? {}, resolution.context) },
     implementedBy: {
       files: name => store.implementedBy(name) ?? boards.find(board => board.name === name)?.spec.implementedBy ?? [],

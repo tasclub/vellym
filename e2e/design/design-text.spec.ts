@@ -125,3 +125,86 @@ test("formatting: whole text from the panel, a selected part becomes its own run
   await expect.poll(async () => (await node(project.content, "title"))?.text).toBe("見出し");
   expect((await new AxeBuilder({ page }).include('[data-testid="design-canvas"]').analyze()).violations).toEqual([]);
 });
+
+// Font and line-height tokens (fontFamily, number and dimension), with a mode; a family whose file is missing.
+const tokenTest = base.extend({
+  project: async ({ project }, use) => {
+    await mkdir(path.join(project.content, "design/+boards"), { recursive: true });
+    const write = (file: string, kind: string, name: string, spec: unknown) =>
+      writeFile(path.join(project.content, `design/${file}.yaml`), stringify({ apiVersion: "vellym.tasclub.com/v1", kind, metadata: { name, title: name }, spec }));
+    const json = (file: string, value: unknown) => writeFile(path.join(project.content, `design/${file}`), JSON.stringify(value));
+    await json("type.tokens.json", {
+      font: { heading: { $type: "fontFamily", $value: ["Georgia", "serif"] }, brand: { $type: "fontFamily", $value: ["Brand Sans", "sans-serif"] } },
+      leading: { body: { $type: "number", $value: 1.5 }, fixed: { $type: "dimension", $value: { value: 24, unit: "px" } } },
+      size: { body: { $type: "dimension", $value: { value: 16, unit: "px" } } } });
+    await json("type.resolver.json", { version: "2025.10", sets: { base: { sources: [{ $ref: "type.tokens.json" }] } },
+      modifiers: { surface: { default: "chrome", contexts: { chrome: [], paper: [{ leading: { body: { $type: "number", $value: 2 } } }] } } },
+      resolutionOrder: [{ $ref: "#/sets/base" }, { $ref: "#/modifiers/surface" }] });
+    await write("canvas", "DesignCanvas", "type-canvas", { formatVersion: 1, tokens: { files: ["type.tokens.json"], resolver: "type.resolver.json" },
+      fonts: [{ family: "Brand Sans", source: "local", weights: [400], path: "fonts/brand-missing.woff2" }] });
+    await write("+boards/board", "DesignBoard", "board", { canvas: "type-canvas", x: 40, y: 40,
+      root: { id: "root", type: "frame", width: 600, height: 400, fills: [{ color: "#fff" }], children: [
+        { id: "body", type: "text", x: 20, y: 20, width: 300, autoResize: "height", text: "本文の文字", fontSize: 20 },
+        { id: "label", type: "text", x: 20, y: 200, text: "札", fontSize: 16 }] } });
+    await use(project);
+  }
+});
+tokenTest.describe("text tokens", () => {
+  tokenTest.use({ plugins: ["design"],
+    // The font file is missing on purpose.
+    allowedErrors: [/status of 404 \(Not Found\) \(http:\/\/127\.0\.0\.1:\d+\/api\/v1\/assets\?path=fonts%2F/] });
+  tokenTest("font and line-height tokens are picked, saved as references, drawn and follow the mode @DESIGN-A01", async ({ page, server, project }) => {
+    await page.setViewportSize({ width: 1600, height: 1100 });
+    await page.goto(server);
+    await openTreeRow(page, { name: /type-canvas/ });
+    await page.getByTestId("design-zoom-reset").click();
+    const body = page.getByTestId("design-board-board").getByTestId("design-node-body");
+    const box = (await body.boundingBox())!;
+    await page.mouse.click(box.x + 5, box.y + 5);
+    await expect(page.getByTestId("design-selection")).toHaveAttribute("data-node", "board/body");
+    const field = (id: string) => page.getByTestId(`design-field-${id}`).locator("xpath=..");
+    // The font size offers dimension tokens only (not the number one).
+    await field("font-size").getByTestId("design-token-button").click();
+    await expect(page.getByTestId("design-token-size.body")).toBeVisible();
+    await expect(page.getByTestId("design-token-leading.body")).toHaveCount(0);
+    await page.keyboard.press("Escape");
+    // Font family: fontFamily tokens.
+    await field("font-family").getByTestId("design-token-button").click();
+    await expect(page.getByTestId("design-token-leading.body")).toHaveCount(0);
+    await page.getByTestId("design-token-font.heading").click();
+    await expect(body).toHaveCSS("font-family", /Georgia/);
+    // Line height: a number token is a ratio of the font size.
+    await field("line-height").getByTestId("design-token-button").click();
+    await page.getByTestId("design-token-leading.body").click();
+    await expect(body).toHaveCSS("line-height", "30px");
+    await expect(page.locator("#design-field-line-height-help")).toBeVisible();
+    await settle(page);
+    await expect.poll(async () => { const n = await node(project.content, "body"); return [n?.fontFamily, n?.lineHeight]; })
+      .toEqual(["{font.heading}", "{leading.body}"]);
+    // The mode changes the ratio.
+    await page.getByTestId("design-mode-surface").selectOption("paper");
+    await expect(body).toHaveCSS("line-height", "40px");
+    // A dimension token is a length; typed by hand, a reference is taken too.
+    await page.getByTestId("design-field-line-height").fill("{leading.fixed}");
+    await page.getByTestId("design-field-line-height").press("Enter");
+    await expect(body).toHaveCSS("line-height", "24px");
+    await settle(page);
+    await page.reload();
+    await expect(page.getByTestId("design-board-board").getByTestId("design-node-body")).toHaveCSS("font-family", /Georgia/);
+    expect((await node(project.content, "body"))?.lineHeight).toBe("{leading.fixed}");
+  });
+  tokenTest("a token naming a family whose file is missing marks the board and the text @DESIGN-F01", async ({ page, server }) => {
+    await page.setViewportSize({ width: 1600, height: 1100 });
+    await page.goto(server);
+    await openTreeRow(page, { name: /type-canvas/ });
+    await page.getByTestId("design-zoom-reset").click();
+    await expect(page.getByTestId("design-board-font-missing-board")).toHaveCount(0);
+    const label = page.getByTestId("design-board-board").getByTestId("design-node-label");
+    const box = (await label.boundingBox())!;
+    await page.mouse.click(box.x + 3, box.y + 3);
+    await page.getByTestId("design-field-font-family").locator("xpath=..").getByTestId("design-token-button").click();
+    await page.getByTestId("design-token-font.brand").click();
+    await expect(page.getByTestId("design-board-font-missing-board")).toBeVisible();
+    await expect(page.getByTestId("design-text-font-missing")).toContainText("Brand Sans");
+  });
+});

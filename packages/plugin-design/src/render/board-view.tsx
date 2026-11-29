@@ -49,12 +49,14 @@ export function canvasResolution(data: CanvasRendererData, modes: Readonly<Recor
     ? resolveResolver(resolver.value, files, modes, resolver.relativePath)
     : { ...resolveTokens(selected.reduce<unknown>((result, file) => mergeTokens(result, file.value), {})), modifiers: {} };
   const tokens: Record<string, string | number> = Object.create(null);
+  const tokenTypes: Record<string, string> = Object.create(null);
   for (const token of resolution.tokens) {
     const css = token.type && tokenToCss(token.type, token.value);
     if (css !== undefined) tokens[token.path] = token.type === "number" ? Number(css) : css;
+    if (token.type) tokenTypes[token.path] = token.type;
   }
   const context: ResolveContext = {
-    tokens, assetUrl: designAssetUrl,
+    tokens, tokenTypes, assetUrl: designAssetUrl,
     styles: Object.assign({}, ...data.styles.map(row => row.spec.styles)),
     components: Object.fromEntries(data.components.map(row => [row.name, row.spec]))
   };

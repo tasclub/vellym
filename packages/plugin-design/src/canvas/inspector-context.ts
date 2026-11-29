@@ -12,6 +12,8 @@ const colorLike = (value: unknown) => typeof value === "string" && /^(?:#|rgba?\
 /** The right panel's context: the selection as nodes, tokens for its fields, and one-operation updates. */
 export function inspectorContext(m: CanvasModel, extra: {
   tokens: Readonly<Record<string, string | number>>;
+  /** DTCG `$type` per token: fields offer the tokens of their types (values decide when it is missing). */
+  tokenTypes?: Readonly<Record<string, string>>;
   editable: boolean;
   activeGradient?: { list: PaintList; paint: number };
   setActiveGradient: InspectorContext["setActiveGradient"];
@@ -32,7 +34,8 @@ export function inspectorContext(m: CanvasModel, extra: {
     duplicate(board: string): void };
 }): InspectorContext {
   const { store, selected, geometry, context, t } = m;
-  const pick = (test: (value: unknown) => boolean) => Object.entries(extra.tokens).filter(([, value]) => test(value))
+  const pick = (types: readonly string[], test: (value: unknown) => boolean) => Object.entries(extra.tokens)
+    .filter(([path, value]) => { const type = extra.tokenTypes?.[path]; return type ? types.includes(type) : test(value); })
     .map(([path, value]) => ({ path, value })).sort((a, b) => a.path.localeCompare(b.path));
   const inspector: InspectorContext = {
     targets: selected.flatMap(item => {
@@ -41,7 +44,8 @@ export function inspectorContext(m: CanvasModel, extra: {
     }),
     boards: m.boards.filter(board => !extra.components?.isComponent(board.name)).map(board => ({ name: board.name, title: board.title ?? board.name,
       width: board.spec.root.width, height: board.spec.root.height })),
-    locale: m.locale, editable: extra.editable, lengthTokens: pick(lengthLike), colorTokens: pick(colorLike),
+    locale: m.locale, editable: extra.editable, lengthTokens: pick(["dimension"], lengthLike), colorTokens: pick(["color"], colorLike),
+    fontFamilyTokens: pick(["fontFamily"], () => false), lineHeightTokens: pick(["number", "dimension"], lengthLike),
     resolveColor: value => {
       const token = /^\{(.+)\}$/.exec(value)?.[1];
       const resolved = token ? extra.tokens[token] : value;

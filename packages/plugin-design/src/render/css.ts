@@ -1,4 +1,4 @@
-import type { DesignNode, Layout, Length, Paint, Radius } from "../model/types.js";
+import type { DesignNode, Layout, Length, Paint, Radius, TextNode } from "../model/types.js";
 import { resolveStyles, resolveValue, type ResolveContext } from "./resolve.js";
 
 export type CssDeclarations = Record<string, string | number>;
@@ -42,6 +42,20 @@ function length(value: Length | undefined, ctx: ResolveContext): string | undefi
   if (value === undefined) return undefined;
   const resolved = resolveValue(value, ctx);
   return typeof resolved === "number" ? `${resolved}px` : resolved;
+}
+/**
+ * A typed number is px (the format's Length). A `number` token is a ratio, as in DTCG's typography
+ * (unitless CSS); a `dimension` token is a length.
+ */
+function lineHeight(value: NonNullable<TextNode["lineHeight"]>, ctx: ResolveContext): string | undefined {
+  if (value === "auto") return "normal";
+  if (typeof value === "string" && value.endsWith("%")) return value;
+  const path = typeof value === "string" ? /^\{([^{}\s]+)\}$/.exec(value)?.[1] : undefined;
+  if (path && ctx.tokenMode !== "variable" && ctx.tokenTypes?.[path] === "number") {
+    const resolved = resolveValue(value, ctx);
+    return resolved === undefined ? undefined : String(resolved);
+  }
+  return length(value as Length, ctx);
 }
 function color(value: string, ctx: ResolveContext): string | undefined {
   const resolved = resolveValue(value, ctx);
@@ -198,8 +212,7 @@ export function nodeCss(node: DesignNode, parentLayout: ParentLayout | undefined
     if (v !== undefined) set(key, resolveValue(v, ctx));
   }
   set("fontSize", length(node.fontSize, ctx)); set("letterSpacing", length(node.letterSpacing, ctx));
-  if (node.lineHeight !== undefined) set("lineHeight", node.lineHeight === "auto" ? "normal"
-    : typeof node.lineHeight === "string" && node.lineHeight.endsWith("%") ? node.lineHeight : length(node.lineHeight as Length, ctx));
+  if (node.lineHeight !== undefined) set("lineHeight", lineHeight(node.lineHeight, ctx));
   if (node.type === "image") {
     css.objectFit = node.fit === "tile" ? "none" : node.fit ?? "cover";
     if (node.fit === "tile") {

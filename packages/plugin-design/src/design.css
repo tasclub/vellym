@@ -338,3 +338,4 @@
 /* A mask's clipped siblings: the wrapper itself is not a target (the masked layers and the mask are). */
 .design-mask { pointer-events: none; }
 .design-mask > * { pointer-events: auto; }
+.design-field-help { grid-column: 1 / -1; margin: 0; font-size: var(--size-caption); color: var(--text-muted); }

@@ -5,6 +5,8 @@ export interface ResolveContext {
   styles?: Readonly<Record<string, SharedStyle>>;
   components?: Readonly<Record<string, DesignComponentSpec>>;
   tokens?: Readonly<Record<string, string | number>>;
+  /** Each token's DTCG `$type` (a `number` line height is a ratio, a `dimension` one a length). */
+  tokenTypes?: Readonly<Record<string, string>>;
   resolveToken?: (path: string) => string | number | undefined;
   tokenMode?: "value" | "variable";
   assetUrl?: (asset: string) => string | undefined;

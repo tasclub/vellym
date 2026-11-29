@@ -22,6 +22,9 @@ export interface InspectorContext {
   editable: boolean;
   /** Tokens whose values are lengths (px, rem, numbers). */
   lengthTokens: readonly TokenOption[];
+  /** `fontFamily` tokens, and the tokens a line height takes (`number` ratios, `dimension` lengths). */
+  fontFamilyTokens?: readonly TokenOption[];
+  lineHeightTokens?: readonly TokenOption[];
   /** Tokens whose values are colours, and a resolver for previews (token → CSS colour). */
   colorTokens: readonly TokenOption[];
   resolveColor(value: string): string | undefined;
@@ -82,7 +85,8 @@ export interface InspectorContext {
     setStart(board: string, value: boolean): void;
   };
   /** The canvas's saved font families, and those whose files are missing. */
-  fonts?: { families: readonly string[]; missing: ReadonlySet<string> };
+  /** `missingIn`: a text's first family (after tokens and shared styles) whose file is missing. */
+  fonts?: { families: readonly string[]; missing: ReadonlySet<string>; missingIn?(node: DesignNode): string | undefined };
   /** Code: the resolution the canvas draws with, and the canvas's CSS (tokens and style classes). */
   code?: { ctx: import("../render/resolve.js").ResolveContext; canvas: string };
   /** Each board's implementation files. */
