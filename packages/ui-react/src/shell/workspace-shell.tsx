@@ -406,136 +406,138 @@ export function WorkspaceShell(props: {
         aria-label={t("nav.documentNav")}
         aria-hidden={!treeOpen}
       >
-        <div className={styles.navigationHeader}>
-          <IconTooltip label={t("nav.closeDocumentNav")}>
-            <Button
-              className={styles.desktopToggle}
-              aria-label={t("nav.closeDocumentNav")}
-              onPress={() => setTreeOpen(false)}
-            >
-              <Icon name="chevronLeft" size={18} />
-            </Button>
-          </IconTooltip>
-          <h2>{t("nav.documents")}</h2>
-          <div>
-            <span>{props.navigation.pages.length}</span>
-            {props.canManage && (
-            <MenuTrigger>
+        <div className={styles.navigationContent}>
+          <div className={styles.navigationHeader}>
+            <IconTooltip label={t("nav.closeDocumentNav")}>
               <Button
-                className={`${styles.manageButton} create-action`}
-                isDisabled={!props.structureAvailable}
-                aria-label={t("nav.create")}
+                className={styles.desktopToggle}
+                aria-label={t("nav.closeDocumentNav")}
+                onPress={() => setTreeOpen(false)}
               >
-                <Icon name="create" size={16} />
+                <Icon name="chevronLeft" size={18} />
               </Button>
-              <Popover lang={uiLang} className={styles.createPopover}>
-                <Menu
-                  className={`${styles.createMenu} create-action`}
-                  aria-label={t("nav.create")}
-                  onAction={(key) => {
-                    const id = String(key);
-                    if (id !== "page" && id !== "folder") {
-                      // 選択中の場所へ作る。何も選んでいなければcontent root直下。
-                      const command = props.pluginCreateOptions?.find((item) => item.id === id);
-                      if (command) {
-                        props.onRunTreeCommand?.(command.commandId, command.pluginId, contextualParent);
-                      }
-                      return;
-                    }
-                    setStructureAction({
-                      type: id === "page" ? "create-page" : "create-folder",
-                      parentPath: contextualParent,
-                      chooseParent: true
-                    });
-                  }}
-                >
-                  <MenuItem id="page" className={styles.createMenuItem}>
-                    {t("nav.page")}
-                  </MenuItem>
-                  <MenuItem id="folder" className={styles.createMenuItem}>
-                    {t("nav.folder")}
-                  </MenuItem>
-                  {(props.pluginCreateOptions ?? []).map((option) => (
-                    <MenuItem
-                      key={option.id}
-                      id={option.id}
-                      className={styles.createMenuItem}
+            </IconTooltip>
+            <h2>{t("nav.documents")}</h2>
+            <div>
+              <span>{props.navigation.pages.length}</span>
+              {props.canManage && (
+                <MenuTrigger>
+                  <Button
+                    className={`${styles.manageButton} create-action`}
+                    isDisabled={!props.structureAvailable}
+                    aria-label={t("nav.create")}
+                  >
+                    <Icon name="create" size={16} />
+                  </Button>
+                  <Popover lang={uiLang} className={styles.createPopover}>
+                    <Menu
+                      className={`${styles.createMenu} create-action`}
+                      aria-label={t("nav.create")}
+                      onAction={(key) => {
+                        const id = String(key);
+                        if (id !== "page" && id !== "folder") {
+                          // 選択中の場所へ作る。何も選んでいなければcontent root直下。
+                          const command = props.pluginCreateOptions?.find((item) => item.id === id);
+                          if (command) {
+                            props.onRunTreeCommand?.(command.commandId, command.pluginId, contextualParent);
+                          }
+                          return;
+                        }
+                        setStructureAction({
+                          type: id === "page" ? "create-page" : "create-folder",
+                          parentPath: contextualParent,
+                          chooseParent: true
+                        });
+                      }}
                     >
-                      {option.label}
-                    </MenuItem>
-                  ))}
-                </Menu>
-              </Popover>
-            </MenuTrigger>
-            )}
+                      <MenuItem id="page" className={styles.createMenuItem}>
+                        {t("nav.page")}
+                      </MenuItem>
+                      <MenuItem id="folder" className={styles.createMenuItem}>
+                        {t("nav.folder")}
+                      </MenuItem>
+                      {(props.pluginCreateOptions ?? []).map((option) => (
+                        <MenuItem
+                          key={option.id}
+                          id={option.id}
+                          className={styles.createMenuItem}
+                        >
+                          {option.label}
+                        </MenuItem>
+                      ))}
+                    </Menu>
+                  </Popover>
+                </MenuTrigger>
+              )}
+            </div>
           </div>
+          <DocumentTree
+            nodes={props.navigation.tree}
+            projectRoot={props.projectRoot}
+            selected={props.selected}
+            selectedFolder={props.selectedFolder}
+            canManage={props.canManage}
+            onSelect={props.onSelect}
+            onSelectFolder={props.onSelectFolder}
+            createOptions={props.pluginCreateOptions ?? []}
+            onCreate={(kind, parentPath) => {
+              if (kind !== "page" && kind !== "folder") {
+                const command = props.pluginCreateOptions?.find((item) => item.id === kind);
+                if (command) props.onRunTreeCommand?.(command.commandId, command.pluginId, parentPath);
+                return;
+              }
+              setStructureAction({
+                type: kind === "page" ? "create-page" : "create-folder",
+                parentPath
+              });
+            }}
+            onItemAction={itemAction}
+            onMoveItem={
+              props.structureAvailable ? props.onMoveTreeItem : undefined
+            }
+          />
         </div>
-        <DocumentTree
-          nodes={props.navigation.tree}
-          projectRoot={props.projectRoot}
-          selected={props.selected}
-          selectedFolder={props.selectedFolder}
-          canManage={props.canManage}
-          onSelect={props.onSelect}
-          onSelectFolder={props.onSelectFolder}
-          createOptions={props.pluginCreateOptions ?? []}
-          onCreate={(kind, parentPath) => {
-            if (kind !== "page" && kind !== "folder") {
-              const command = props.pluginCreateOptions?.find((item) => item.id === kind);
-              if (command) props.onRunTreeCommand?.(command.commandId, command.pluginId, parentPath);
-              return;
-            }
-            setStructureAction({
-              type: kind === "page" ? "create-page" : "create-folder",
-              parentPath
-            });
-          }}
-          onItemAction={itemAction}
-          onMoveItem={
-            props.structureAvailable ? props.onMoveTreeItem : undefined
-          }
-        />
+        {treeOpen && (
+          <div
+            className={styles.resizeHandle}
+            role="separator"
+            aria-label={t("nav.documentNavWidth")}
+            aria-orientation="vertical"
+            aria-valuemin={MIN_TREE_WIDTH}
+            aria-valuemax={MAX_TREE_WIDTH}
+            aria-valuenow={treeWidth}
+            tabIndex={0}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowLeft") {
+                event.preventDefault();
+                resizeBy(-12);
+              }
+              if (event.key === "ArrowRight") {
+                event.preventDefault();
+                resizeBy(12);
+              }
+            }}
+            onPointerDown={(event) => {
+              dragStart.current = { x: event.clientX, width: treeWidth };
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            onPointerMove={(event) => {
+              const start = dragStart.current;
+              if (!start) return;
+              setTreeWidth(
+                Math.min(
+                  MAX_TREE_WIDTH,
+                  Math.max(MIN_TREE_WIDTH, start.width + event.clientX - start.x)
+                )
+              );
+            }}
+            onPointerUp={(event) => {
+              dragStart.current = undefined;
+              event.currentTarget.releasePointerCapture(event.pointerId);
+            }}
+          />
+        )}
       </aside>}
-      {props.area === "documents" && treeOpen && (
-        <div
-          className={styles.resizeHandle}
-          role="separator"
-          aria-label={t("nav.documentNavWidth")}
-          aria-orientation="vertical"
-          aria-valuemin={MIN_TREE_WIDTH}
-          aria-valuemax={MAX_TREE_WIDTH}
-          aria-valuenow={treeWidth}
-          tabIndex={0}
-          onKeyDown={(event) => {
-            if (event.key === "ArrowLeft") {
-              event.preventDefault();
-              resizeBy(-12);
-            }
-            if (event.key === "ArrowRight") {
-              event.preventDefault();
-              resizeBy(12);
-            }
-          }}
-          onPointerDown={(event) => {
-            dragStart.current = { x: event.clientX, width: treeWidth };
-            event.currentTarget.setPointerCapture(event.pointerId);
-          }}
-          onPointerMove={(event) => {
-            const start = dragStart.current;
-            if (!start) return;
-            setTreeWidth(
-              Math.min(
-                MAX_TREE_WIDTH,
-                Math.max(MIN_TREE_WIDTH, start.width + event.clientX - start.x)
-              )
-            );
-          }}
-          onPointerUp={(event) => {
-            dragStart.current = undefined;
-            event.currentTarget.releasePointerCapture(event.pointerId);
-          }}
-        />
-      )}
       <div className={styles.contentColumn}>
         {props.area === "documents" ? (
           selectedFolder ? (

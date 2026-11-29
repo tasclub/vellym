@@ -29,7 +29,8 @@ describe("workspace scroll containers", () => {
   });
 
   it("scrolls the tall desktop regions inside the viewport shell", () => {
-    expect(declarations(".navigation")).toMatch(/overflow:\s*auto/);
+    expect(declarations(".navigation")).toMatch(/overflow:\s*visible/);
+    expect(declarations(".navigationContent")).toMatch(/overflow:\s*auto/);
     expect(declarations(".content")).toMatch(/overflow:\s*auto/);
     expect(declarations(".outlineColumn")).toMatch(/overflow:\s*auto/);
   });
