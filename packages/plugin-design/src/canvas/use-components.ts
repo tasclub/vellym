@@ -2,10 +2,12 @@ import { useState } from "react";
 import type { DesignNode } from "../model/types.js";
 import { DESIGN_COMPONENT_KIND } from "../model/index.js";
 import { childResourceName, folderOf } from "../model/names.js";
-import { componentFrom, countInstances, newInstance, replaceWithInstance } from "../edit/components.js";
+import { componentFrom, countInstances, detach, duplicateVariant, newInstance, replaceWithInstance } from "../edit/components.js";
 import { indexBoard } from "../edit/selection.js";
 import { flows, insertChild, parentFrame, toParent } from "../tools/shape-tools.js";
 import { byBoard, type CanvasModel } from "./model.js";
+import { splitVariantRow, variantRowName, type ComponentShape } from "../edit/operations.js";
+import { pickVariant } from "../render/resolve.js";
 import { measureLayout, measureNode } from "./overlay.js";
 
 /** Making components from the selection, placing instances, and going to a main component. */
@@ -13,7 +15,13 @@ export function useComponents(m: CanvasModel, goToPage: (page: string) => void, 
   const { store, context, t } = m;
   const [busy, setBusy] = useState(false);
   const names = new Set(m.data.components.map(row => row.name));
-  const isComponent = (name: string) => names.has(name);
+  /** A component's row, or one of its variant rows. */
+  const isComponent = (name: string) => names.has(splitVariantRow(name)?.component ?? name);
+  /** A variant row whose component keeps other variants (deleting it removes only the variant). */
+  const variantOnly = (name: string) => {
+    const row = splitVariantRow(name);
+    return !!row && (m.data.components.find(item => item.name === row.component)?.spec.variants?.length ?? 0) > 1;
+  };
   /** Every tree on the canvas as edited now (boards and components). */
   const roots = () => [...m.data.boards, ...m.data.components].flatMap(row => {
     const root = m.currentRoot(row.name) ?? row.spec.root;
@@ -62,7 +70,8 @@ export function useComponents(m: CanvasModel, goToPage: (page: string) => void, 
   const place = (component: string, client?: { x: number; y: number }) => {
     const row = m.data.components.find(item => item.name === component), world = m.world.current;
     if (!row || !world || !store.editable) return;
-    const size = { width: row.spec.root?.width ?? 0, height: row.spec.root?.height ?? 0 };
+    const shown = pickVariant(row.spec, {})?.root;
+    const size = { width: shown?.width ?? 0, height: shown?.height ?? 0 };
     const hit = client && m.hitAt(client.x, client.y);
     let boardName = hit?.board, parentId = hit && m.geometry.find(item => item.name === hit.board) && parentFrame(m.geometry.find(item => item.name === hit.board)!.index, hit.chain.filter(id => !id.includes("/")));
     if (!hit) {
@@ -73,7 +82,8 @@ export function useComponents(m: CanvasModel, goToPage: (page: string) => void, 
       parentId = chosen?.node.type === "frame" ? first!.id : chosen?.parentId ?? [...geometry.index.values()].find(item => item.depth === 0)!.node.id;
     }
     // A component cannot hold an instance of itself.
-    if (!boardName || parentId === undefined || boardName === component) { if (boardName === component) m.setStatus(t("componentInItself")); return; }
+    const own = boardName !== undefined && (splitVariantRow(boardName)?.component ?? boardName) === component;
+    if (!boardName || parentId === undefined || own) { if (own) m.setStatus(t("componentInItself")); return; }
     const geometry = m.geometry.find(item => item.name === boardName)!, box = measureNode(world, geometry, parentId);
     const before = m.currentRoot(boardName);
     if (!box || !before) return;
@@ -90,11 +100,34 @@ export function useComponents(m: CanvasModel, goToPage: (page: string) => void, 
   /** Show and select the main component (its page first). */
   const goTo = (component: string) => {
     const row = m.data.components.find(item => item.name === component);
-    if (!row?.spec.root || typeof row.spec.x !== "number" || typeof row.spec.y !== "number") { m.setStatus(t("componentNotOnCanvas")); return; }
+    const first = row?.spec.variants?.[0];
+    const target = row?.spec.root ? { board: component, id: row.spec.root.id } : first ? { board: variantRowName(component, first.id), id: first.root.id } : undefined;
+    if (!row || !target || typeof row.spec.x !== "number" || typeof row.spec.y !== "number") { m.setStatus(t("componentNotOnCanvas")); return; }
     const page = row.spec.page ?? m.data.canvas?.spec.pages?.[0]?.id ?? "";
     if (page !== m.active) goToPage(page);
-    m.setSelected([{ board: component, id: row.spec.root.id }]);
+    m.setSelected([target]);
     requestAnimationFrame(() => fit());
   };
-  return { busy, isComponent, usage, create, place, goTo };
+  /** One operation on a component's shape (variants, properties); false when nothing changes. */
+  const change = (component: string, edit: (shape: ComponentShape) => ComponentShape | undefined) => {
+    const before = store.shape(component), after = before && edit(before);
+    return !!before && !!after && store.apply({ changes: [{ targetName: component, field: "component", before, after }] });
+  };
+  const duplicate = (board: string) => {
+    const row = splitVariantRow(board), shape = row && store.shape(row.component);
+    const made = row && shape && duplicateVariant(shape, row.variant);
+    if (!row || !shape || !made) return;
+    if (store.apply({ changes: [{ targetName: row.component, field: "component", before: shape, after: made.shape }] })) {
+      const copy = made.shape.variants!.find(variant => variant.id === made.id)!;
+      m.setSelected([{ board: variantRowName(row.component, made.id), id: copy.root.id }]);
+    }
+  };
+  /** Detach: the instance becomes the tree it shows (one undo step). */
+  const detachInstance = (board: string, id: string) => {
+    const before = m.currentRoot(board);
+    const components = Object.fromEntries(m.data.components.map(row => [row.name, row.spec]));
+    const after = before && detach(before, id, components);
+    if (before && after && store.apply({ changes: [{ targetName: board, before, after }] })) m.setSelected([{ board, id }]);
+  };
+  return { busy, isComponent, variantOnly, usage, create, place, goTo, change, duplicate, detachInstance };
 }

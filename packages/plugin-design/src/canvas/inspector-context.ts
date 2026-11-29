@@ -4,6 +4,7 @@ import type { InspectorContext, PaintList } from "../panels/sections.js";
 import { byBoard, type CanvasModel } from "./model.js";
 import { measureLayout } from "./overlay.js";
 import { isInside, resetOverrides, writeOverride } from "../edit/components.js";
+import { splitVariantRow } from "../edit/operations.js";
 
 const lengthLike = (value: unknown) => typeof value === "number" || /^-?\d*\.?\d+(?:px|rem|em)?$/.test(String(value));
 const colorLike = (value: unknown) => typeof value === "string" && /^(?:#|rgba?\(|hsla?\(|color\(|oklch\(|oklab\(|lab\(|lch\()/i.test(value);
@@ -20,7 +21,9 @@ export function inspectorContext(m: CanvasModel, extra: {
   /** Called before a change so a text being edited is committed first. */
   beforeChange(): void;
   autoLayout?: InspectorContext["autoLayout"];
-  components?: { isComponent(name: string): boolean; goTo(name: string): void; title(name: string): string | undefined };
+  components?: { isComponent(name: string): boolean; goTo(name: string): void; title(name: string): string | undefined;
+    detach(board: string, instance: string): void; change: NonNullable<InspectorContext["component"]>["change"];
+    duplicate(board: string): void };
 }): InspectorContext {
   const { store, selected, geometry, context, t } = m;
   const pick = (test: (value: unknown) => boolean) => Object.entries(extra.tokens).filter(([, value]) => test(value))
@@ -77,11 +80,23 @@ export function inspectorContext(m: CanvasModel, extra: {
     },
     ...(extra.components ? { instance: {
       title: extra.components.title, goTo: extra.components.goTo,
+      detach(board, instance) { extra.beforeChange(); extra.components!.detach(board, instance); },
       reset(board, instance, paths) {
         extra.beforeChange();
         const before = m.currentRoot(board), after = before && resetOverrides(before, instance, paths);
         if (before && after && after !== before) store.apply({ changes: [{ targetName: board, before, after }] });
       }
+    } } : {}),
+    ...(extra.components ? { component: {
+      of(board) {
+        const row = splitVariantRow(board), name = row?.component ?? board;
+        const spec = m.data.components.find(item => item.name === name)?.spec;
+        return spec ? { name, spec, ...(row ? { variant: row.variant } : {}) } : undefined;
+      },
+      spec: name => m.data.components.find(item => item.name === name)?.spec,
+      list: m.data.components.map(row => ({ name: row.name, title: row.title ?? row.name })),
+      change(name, edit) { extra.beforeChange(); extra.components!.change(name, edit); },
+      duplicate(board) { extra.beforeChange(); extra.components!.duplicate(board); }
     } } : {}),
     selectBoard(name) {
       const board = geometry.find(row => row.name === name);

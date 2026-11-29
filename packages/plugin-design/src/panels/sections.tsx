@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
-import type { DesignNode } from "../model/types.js";
+import type { DesignComponentSpec, DesignNode } from "../model/types.js";
+import type { ComponentShape } from "../edit/operations.js";
 import type { Radius } from "../model/values.js";
 import type { BoardIndex } from "../edit/selection.js";
 import type { AlignMode } from "../edit/align.js";
@@ -44,6 +45,18 @@ export interface InspectorContext {
     goTo(component: string): void;
     /** The given override paths of one instance (and what is under them), or all of them. */
     reset(board: string, instance: string, paths?: string[]): void;
+    /** Replace the instance with the plain tree it shows. */
+    detach(board: string, instance: string): void;
+  };
+  /** Components: what a board row draws, their definitions, and changes to their shape. */
+  component?: {
+    of(board: string): { name: string; spec: DesignComponentSpec; variant?: string } | undefined;
+    spec(name: string): DesignComponentSpec | undefined;
+    list: readonly { name: string; title: string }[];
+    /** One operation on a component's shape (variants, properties). */
+    change(name: string, edit: (shape: ComponentShape) => ComponentShape | undefined): void;
+    /** Duplicate the variant a row draws, and select the copy. */
+    duplicate(board: string): void;
   };
   /** Change every target; one call is one operation. `mergeKey` joins quick repeats. */
   update(patch: (target: InspectorTarget) => Partial<DesignNode> | undefined, mergeKey?: string): void;

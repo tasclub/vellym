@@ -1,5 +1,6 @@
-import type { DesignNode, InstanceNode, NodeOverride } from "../model/types.js";
-import { resolveNode, type ResolveContext } from "../render/resolve.js";
+import type { ComponentProperty, DesignComponentSpec, DesignNode, InstanceNode, NodeOverride } from "../model/types.js";
+import { pickVariant, resolveNode, type ResolveContext } from "../render/resolve.js";
+import type { ComponentShape } from "./operations.js";
 import { indexBoard, type BoardIndex } from "./selection.js";
 import { isContainer } from "./tree.js";
 import { updateNodes } from "./transform.js";
@@ -133,4 +134,148 @@ export function replaceWithInstance(root: DesignNode, parentId: string, ids: rea
 /** A new instance of `component` for a parent (x/y only where the parent does not flow). */
 export function newInstance(index: BoardIndex, component: string, place: { x: number; y: number } | undefined): InstanceNode {
   return { id: freshId(index, "instance"), type: "instance", component, ...(place ? { x: round(place.x), y: round(place.y) } : {}) };
+}
+
+/* ---------- Variants, properties and detaching ---------- */
+
+export type PropertyKind = "boolean" | "text" | "instanceSwap";
+const slug = (value: string) => value.normalize("NFKC").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40) || "variant";
+function variantId(values: Readonly<Record<string, string>>, taken: ReadonlySet<string>): string {
+  const base = slug(Object.values(values).join("-"));
+  if (!taken.has(base)) return base;
+  for (let n = 2; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
+}
+const axesOf = (shape: ComponentShape) => Object.entries(shape.properties ?? {}).filter(([, property]) => property.type === "variant") as
+  [string, Extract<ComponentProperty, { type: "variant" }>][];
+
+/**
+ * A variant axis with its first value. A component with one root turns into a set whose one
+ * variant is that root; every existing variant takes the value.
+ */
+export function addAxis(shape: ComponentShape, axis: string, value: string): ComponentShape | undefined {
+  if (!axis || !value || shape.properties?.[axis]) return;
+  const properties = { ...shape.properties, [axis]: { type: "variant", options: [value], default: value } as ComponentProperty };
+  if (shape.root) {
+    const values = { [axis]: value };
+    return { properties, variants: [{ id: variantId(values, new Set()), values, root: shape.root }] };
+  }
+  return { ...shape, properties, variants: (shape.variants ?? []).map(variant => ({ ...variant, values: { ...variant.values, [axis]: value } })) };
+}
+/** Another value on an axis (the variants are made by duplicating). */
+export function addOption(shape: ComponentShape, axis: string, value: string): ComponentShape | undefined {
+  const property = shape.properties?.[axis];
+  if (property?.type !== "variant" || !value || property.options.includes(value)) return;
+  return { ...shape, properties: { ...shape.properties, [axis]: { ...property, options: [...property.options, value] } } };
+}
+/** One variant's value on an axis (a new value is added to the axis). */
+export function setVariantValue(shape: ComponentShape, id: string, axis: string, value: string): ComponentShape | undefined {
+  const property = shape.properties?.[axis];
+  if (property?.type !== "variant" || !value || !shape.variants?.some(variant => variant.id === id)) return;
+  const next = property.options.includes(value) ? shape : addOption(shape, axis, value)!;
+  return { ...next, variants: next.variants!.map(variant => variant.id === id ? { ...variant, values: { ...variant.values, [axis]: value } } : variant) };
+}
+/**
+ * Duplicate a variant next to it. The copy gets a new value on the first axis (`<value>-2`…),
+ * so no two variants have the same combination; its tree keeps the same component-local ids.
+ */
+export function duplicateVariant(shape: ComponentShape, id: string): { shape: ComponentShape; id: string } | undefined {
+  const list = shape.variants ?? [], at = list.findIndex(variant => variant.id === id), [axis, property] = axesOf(shape)[0] ?? [];
+  if (at < 0 || !axis || !property) return;
+  const source = list[at]!, base = source.values[axis] ?? property.default;
+  let value = base;
+  for (let n = 2; property.options.includes(value); n++) value = `${base}-${n}`;
+  const values = { ...source.values, [axis]: value };
+  const copy = { ...structuredClone(source), id: variantId(values, new Set(list.map(variant => variant.id))), values };
+  const options = { ...shape.properties, [axis]: { ...property, options: [...property.options, value] } };
+  return { id: copy.id, shape: { ...shape, properties: options, variants: [...list.slice(0, at + 1), copy, ...list.slice(at + 1)] } };
+}
+/** Remove one variant (never the last one). */
+export function removeVariant(shape: ComponentShape, id: string): ComponentShape | undefined {
+  const list = shape.variants ?? [];
+  if (list.length < 2 || !list.some(variant => variant.id === id)) return;
+  return { ...shape, variants: list.filter(variant => variant.id !== id) };
+}
+/** A boolean, text or instance-swap property with its default. */
+export function addProperty(shape: ComponentShape, name: string, type: PropertyKind, fallback: string | boolean): ComponentShape | undefined {
+  if (!name || shape.properties?.[name]) return;
+  const property = (type === "boolean" ? { type, default: fallback === true } : { type, default: String(fallback) }) as ComponentProperty;
+  return { ...shape, properties: { ...shape.properties, [name]: property } };
+}
+export function setPropertyDefault(shape: ComponentShape, name: string, value: string | boolean): ComponentShape | undefined {
+  const property = shape.properties?.[name];
+  if (!property) return;
+  if (property.type === "variant" && !property.options.includes(String(value))) return;
+  return { ...shape, properties: { ...shape.properties, [name]: { ...property, default: value } as ComponentProperty } };
+}
+/** Remove a boolean, text or swap property (binds to it are left and simply stop applying). */
+export function removeProperty(shape: ComponentShape, name: string): ComponentShape | undefined {
+  const property = shape.properties?.[name];
+  if (!property || property.type === "variant") return;
+  const properties = { ...shape.properties };
+  delete properties[name];
+  return { ...shape, properties: Object.keys(properties).length ? properties : undefined };
+}
+
+/** What an instance picks: only values that differ from the component's defaults are kept. */
+export function instanceChoice(component: DesignComponentSpec, instance: InstanceNode, key: string, value: string | boolean): Partial<InstanceNode> {
+  const property = component.properties?.[key];
+  if (!property) return {};
+  const list = property.type === "variant" ? { ...instance.variant } : { ...instance.properties } as Record<string, string | boolean>;
+  if (value === property.default) delete list[key]; else list[key] = value as string;
+  const empty = !Object.keys(list).length;
+  return property.type === "variant" ? { variant: empty ? undefined : list as Record<string, string> }
+    : { properties: empty ? undefined : list };
+}
+
+/**
+ * Detach: the instance becomes the plain tree it shows (its variant, properties and overrides
+ * written in), keeping its id and place. Instances nested in it stay instances (their part of the
+ * overrides moves into their own). Ids clashing with the board get fresh ones.
+ */
+export function detach(root: DesignNode, instanceId: string, components: Readonly<Record<string, DesignComponentSpec>>): DesignNode | undefined {
+  const index = indexBoard(root), instance = index.get(instanceId)?.node;
+  if (instance?.type !== "instance") return;
+  const component = components[instance.component];
+  if (!component) return;
+  const values: Record<string, string | boolean> = {}, variants: Record<string, string> = {};
+  for (const [key, property] of Object.entries(component.properties ?? {})) {
+    values[key] = property.default;
+    if (property.type === "variant") variants[key] = property.default;
+  }
+  Object.assign(values, instance.properties); Object.assign(variants, instance.variant);
+  const picked = pickVariant(component, variants);
+  if (!picked) return;
+  const overrides = instance.overrides ?? {}, taken = new Set(index.keys());
+  const visit = (node: DesignNode, path: string): DesignNode => {
+    let next = { ...structuredClone(node) } as DesignNode & Record<string, unknown>;
+    const bind = node.bind;
+    if (bind?.text && next.type === "text" && typeof values[bind.text] === "string") { next.text = values[bind.text] as string; delete next.spans; }
+    if (bind?.visible && typeof values[bind.visible] === "boolean") next.visible = values[bind.visible] as boolean;
+    if (bind?.component && next.type === "instance" && typeof values[bind.component] === "string") next.component = values[bind.component] as string;
+    delete next.bind;
+    const own = overrides[path];
+    if (own) {
+      next = { ...next, ...overridable(own as Partial<DesignNode>) } as typeof next;
+      if (own.text !== undefined) delete next.spans; else if (own.spans !== undefined) delete next.text;
+    }
+    if (next.type === "instance") {
+      // The overrides below a nested instance become that instance's own.
+      const nested = Object.fromEntries(Object.entries(overrides).filter(([key]) => path && key.startsWith(`${path}/`))
+        .map(([key, value]) => [key.slice(path.length + 1), value]));
+      if (Object.keys(nested).length) next.overrides = { ...(next.overrides as Record<string, NodeOverride> | undefined), ...nested };
+    } else if (isContainer(next)) {
+      (next as { children: DesignNode[] }).children = next.children.map(child => visit(child, path ? `${path}/${child.id}` : child.id));
+    }
+    if (path && taken.has(next.id)) next.id = freshId(index, next.id.replace(/-\d+$/, ""));
+    if (path) taken.add(next.id);
+    return next as DesignNode;
+  };
+  const tree = visit(picked.root, "");
+  const { type: _t, component: _c, variant: _v, properties: _p, overrides: _o, ...own } = instance;
+  // The instance's own fields (place, size, look) win over the component root's, as when drawn.
+  const detached = { ...tree, ...own, id: instance.id } as DesignNode;
+  const parentId = index.get(instanceId)!.parentId;
+  if (parentId === undefined) return;
+  const parent = index.get(parentId)!.node as DesignNode & { children: DesignNode[] };
+  return updateNodes(root, new Map([[parentId, { children: parent.children.map(child => child.id === instanceId ? detached : child) } as Partial<DesignNode>]]));
 }

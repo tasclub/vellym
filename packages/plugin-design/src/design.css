@@ -257,6 +257,7 @@
 .design-component-label { color: #6d28d9 !important; }
 .design-override-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-1, 4px); }
 .design-override-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
+.design-subheading { margin: var(--space-3) 0 var(--space-2); font-size: var(--text-small, 0.875rem); }
 .design-checks { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0; }
 .design-checks label { display: inline-flex; align-items: center; gap: 4px; }
 .design-align-grid { display: grid; grid-template-columns: repeat(3, 24px); gap: 2px; margin-top: 4px; }

@@ -67,6 +67,24 @@ function applyOverride(node: DesignNode, override: NodeOverride | undefined): De
 }
 
 /**
+ * The variant an instance shows. A combination that does not exist shows the default variant
+ * (every axis at its default; else the first one), not the nearest: `exact` is then false.
+ */
+export function pickVariant(component: DesignComponentSpec, chosen: Readonly<Record<string, string>>):
+  { root: DesignNode; id?: string; exact: boolean } | undefined {
+  if (component.root) return { root: component.root, exact: true };
+  const list = component.variants ?? [];
+  const matches = (values: Readonly<Record<string, string>>) => (variant: { values: Record<string, string> }) =>
+    Object.entries(variant.values).every(([key, value]) => values[key] === value);
+  const found = list.find(matches(chosen));
+  if (found) return { root: found.root, id: found.id, exact: true };
+  const defaults: Record<string, string> = {};
+  for (const [key, property] of Object.entries(component.properties ?? {})) if (property.type === "variant") defaults[key] = property.default;
+  const fallback = list.find(matches(defaults)) ?? list[0];
+  return fallback ? { root: fallback.root, id: fallback.id, exact: false } : undefined;
+}
+
+/**
  * Expand instances without mutating the saved tree. IDs inside an instance remain
  * component-local, unless `instancePaths` is set: then a node inside an instance gets the id
  * `<instance id>/<path>` (the path is the one `overrides` uses), unique on the board.
@@ -107,12 +125,10 @@ export function resolveNode(node: DesignNode, ctx: ResolveContext = {}, options:
       }
       Object.assign(values, instance.properties);
       Object.assign(variants, instance.variant);
-      const root = component.root ?? component.variants?.find(v =>
-        Object.entries(v.values).every(([key, value]) => variants[key] === value))?.root;
-      if (!root) {
-        report(ctx, "missing-variant", instance.component);
-        return current;
-      }
+      const chosen = pickVariant(component, variants);
+      if (chosen && !chosen.exact) report(ctx, "missing-variant", instance.component);
+      const root = chosen?.root;
+      if (!root) return current;
       const nestedOverrides: Record<string, NodeOverride> = { ...instance.overrides };
       // Outer instance overrides win over the nested instance's own overrides.
       for (const [key, value] of Object.entries(overrides)) {

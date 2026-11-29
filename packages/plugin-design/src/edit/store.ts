@@ -3,7 +3,8 @@ import type { CanvasRendererData } from "../render/board-view.js";
 import type { DesignNode } from "../model/types.js";
 import { Autosave } from "./autosave.js";
 import { DesignHistory } from "./history.js";
-import { fieldOf, sameValue, type BoardPosition, type DesignChange, type DesignOperation, type DesignPage } from "./operations.js";
+import { fieldOf, sameValue, splitVariantRow, type BoardPosition, type ComponentShape, type DesignChange, type DesignOperation,
+  type DesignPage } from "./operations.js";
 
 type Snapshot = Map<string, string | undefined>;
 function hashes(data: CanvasRendererData): Snapshot {
@@ -26,6 +27,8 @@ export class DesignStore {
   /** Canvas page lists and board pages, like roots: the model's own copy while editing. */
   private pageLists = new Map<string, DesignPage[]>();
   private boardPages = new Map<string, string | undefined>();
+  /** Components' shapes (root or variants, properties): what variant rows and property edits change. */
+  private shapes = new Map<string, ComponentShape>();
   private known: Snapshot;
   /** Hashes our own saves replaced: data still showing one of them is stale, not an external edit. */
   private replaced = new Map<string, Set<string>>();
@@ -50,7 +53,11 @@ export class DesignStore {
   subscribe = (listener: () => void) => { this.listeners.add(listener); return () => { this.listeners.delete(listener); }; };
   getSnapshot = () => this.version;
   private emit() { this.version++; this.listeners.forEach(listener => listener()); }
-  root(name: string) { return this.roots.get(name); }
+  root(name: string) {
+    const row = splitVariantRow(name);
+    return row ? this.shapes.get(row.component)?.variants?.find(variant => variant.id === row.variant)?.root : this.roots.get(name);
+  }
+  shape(name: string) { return this.shapes.get(name); }
   position(name: string) { return this.positions.get(name); }
   pages(name: string) { return this.pageLists.get(name); }
   /** A board's page as the model has it: `undefined` when it has no explicit page; `null` when unknown. */
@@ -61,7 +68,7 @@ export class DesignStore {
    */
   forget(name: string) {
     this.known.delete(name);
-    this.roots.delete(name); this.positions.delete(name); this.boardPages.delete(name);
+    this.roots.delete(name); this.positions.delete(name); this.boardPages.delete(name); this.shapes.delete(name);
     this.dirty.delete(name); this.dirtyFields.delete(name); this.replaced.delete(name);
     this.history.forget(name);
     this.emit();
@@ -70,11 +77,17 @@ export class DesignStore {
     const field = fieldOf(change);
     return field === "position" ? this.positions.get(change.targetName)
       : field === "pages" ? this.pageLists.get(change.targetName) ?? []
-      : field === "page" ? this.boardPages.get(change.targetName) : this.roots.get(change.targetName);
+      : field === "page" ? this.boardPages.get(change.targetName)
+      : field === "component" ? this.shapes.get(change.targetName) : this.roots.get(change.targetName);
   }
   private adoptRoots(data: CanvasRendererData) {
     for (const row of [...data.boards, ...data.components]) {
       if (row.spec.root && !this.dirty.has(row.name)) this.roots.set(row.name, row.spec.root);
+    }
+    for (const row of data.components) {
+      if (this.dirty.has(row.name)) continue;
+      const { root, variants, properties } = row.spec;
+      this.shapes.set(row.name, { ...(root ? { root } : {}), ...(variants ? { variants } : {}), ...(properties ? { properties } : {}) });
     }
     // Components placed on the canvas (with x/y) move and change pages like boards.
     for (const row of [...data.boards, ...data.components]) {
@@ -101,8 +114,39 @@ export class DesignStore {
     this.known = incoming;
     this.adoptRoots(data);
   }
-  apply(operation: DesignOperation, now = Date.now()) {
-    if (!this.editable || !operation.changes.length) return false;
+  /**
+   * Edits of a variant row (`<component>#<variant>`) become one change of the component's shape;
+   * moving a variant row moves the whole component by the same amount.
+   */
+  private translate(operation: DesignOperation): DesignOperation | undefined {
+    if (!operation.changes.some(change => splitVariantRow(change.targetName))) return operation;
+    const shapes = new Map<string, { before: ComponentShape; after: ComponentShape }>();
+    const changes: DesignChange[] = [];
+    for (const change of operation.changes) {
+      const row = splitVariantRow(change.targetName);
+      if (!row) { changes.push(change); continue; }
+      if (change.field === "position") {
+        const at = this.positions.get(row.component);
+        if (!at) return;
+        changes.push({ targetName: row.component, field: "position", before: at,
+          after: { x: at.x + change.after.x - change.before.x, y: at.y + change.after.y - change.before.y } });
+        continue;
+      }
+      if (fieldOf(change) !== "root") return;
+      const current = shapes.get(row.component) ?? { before: this.shapes.get(row.component)!, after: this.shapes.get(row.component)! };
+      const variant = current.after?.variants?.find(item => item.id === row.variant);
+      if (!variant || !sameValue(variant.root, change.before)) return;
+      current.after = { ...current.after, variants: current.after.variants!.map(item =>
+        item.id === row.variant ? { ...item, root: change.after as DesignNode } : item) };
+      shapes.set(row.component, current);
+    }
+    for (const [targetName, { before, after }] of shapes) changes.push({ targetName, field: "component", before, after });
+    return { ...operation, changes };
+  }
+  apply(input: DesignOperation, now = Date.now()) {
+    if (!this.editable || !input.changes.length) return false;
+    const operation = this.translate(input);
+    if (!operation) return false;
     const names = new Set<string>();
     for (const change of operation.changes) {
       const key = `${change.targetName}:${fieldOf(change)}`;
@@ -130,7 +174,16 @@ export class DesignStore {
       if (change.field === "position") this.positions.set(change.targetName, value as BoardPosition);
       else if (change.field === "pages") this.pageLists.set(change.targetName, value as DesignPage[]);
       else if (change.field === "page") this.boardPages.set(change.targetName, value as string | undefined);
-      else this.roots.set(change.targetName, value as DesignNode);
+      else if (change.field === "component") {
+        // The shape and the plain root stay one truth for root-only components.
+        const shape = value as ComponentShape;
+        this.shapes.set(change.targetName, shape);
+        if (shape.root) this.roots.set(change.targetName, shape.root); else this.roots.delete(change.targetName);
+      } else {
+        this.roots.set(change.targetName, value as DesignNode);
+        const shape = this.shapes.get(change.targetName);
+        if (shape) this.shapes.set(change.targetName, { ...shape, root: value as DesignNode });
+      }
       this.dirty.set(change.targetName, ++this.revision);
       const fields = this.dirtyFields.get(change.targetName) ?? new Set();
       fields.add(fieldOf(change));
@@ -151,6 +204,7 @@ export class DesignStore {
     this.positions.clear();
     this.pageLists.clear();
     this.boardPages.clear();
+    this.shapes.clear();
     this.reload(); // Reload the whole canvas, including partially saved multi-file operations.
   }
   private async save() {
@@ -163,8 +217,12 @@ export class DesignStore {
       const fields = this.dirtyFields.get(name) ?? new Set(["root" as const]);
       const position = this.positions.get(name);
       // Only what changed is written: a moved board does not rewrite its node tree.
+      const shape = this.shapes.get(name);
+      // A changed shape writes all three keys (null removes one: a component has root or variants).
       const writes = [
-        ...(fields.has("root") ? [{ path: ["root"], value: structuredClone(this.roots.get(name)!) }] : []),
+        ...(fields.has("component") && shape ? (["root", "variants", "properties"] as const).map(key =>
+          ({ path: [key], value: shape[key] === undefined ? null : structuredClone(shape[key]) })) : []),
+        ...(fields.has("root") && !fields.has("component") ? [{ path: ["root"], value: structuredClone(this.roots.get(name)!) }] : []),
         ...(fields.has("position") && position ? [{ path: ["x"], value: position.x }, { path: ["y"], value: position.y }] : []),
         ...(fields.has("pages") ? [{ path: ["pages"], value: structuredClone(this.pageLists.get(name) ?? []) }] : []),
         // A board back on "the first page" loses its key (null deletes it).

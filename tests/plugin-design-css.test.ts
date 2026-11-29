@@ -215,17 +215,19 @@ describe("resolution", () => {
     expect(resolveNode({ id: "i", type: "instance", component: "c", styles: ["instance"], radius: 9 },
       { components: { c: component }, styles: { base: { opacity: 0.1 }, instance: { opacity: 0.8 } } })).toMatchObject({ opacity: 0.8, radius: 9 });
   });
-  it("reports missing/cyclic resources and variants, leaving a renderable unresolved instance", () => {
+  it("reports missing/cyclic resources and variants; a missing combination shows the default variant", () => {
     const diagnostics: unknown[] = [], ctx: ResolveContext = { onDiagnostic: d => diagnostics.push(d), components: {
       loop: { canvas: "app", root: { id: "cycle", type: "instance", component: "loop" } }, button,
     } };
     expect(resolveNode({ id: "i", type: "instance", component: "loop" }, ctx).type).toBe("instance");
     resolveNode({ id: "i", type: "instance", component: "missing" }, ctx);
-    resolveNode({ id: "i", type: "instance", component: "button", variant: { size: "unknown" } }, ctx);
+    // Not the nearest: the default variant (and its own nested instance is then resolved too).
+    expect(resolveNode({ id: "i", type: "instance", component: "button", variant: { size: "unknown" } }, ctx).type).toBe("frame");
     resolveStyles(rect({ styles: ["unknown"] }), ctx);
     expect(diagnostics).toEqual([
       { code: "cyclic-component", reference: "loop" }, { code: "missing-component", reference: "missing" },
-      { code: "missing-variant", reference: "button" }, { code: "missing-style", reference: "unknown" },
+      { code: "missing-variant", reference: "button" }, { code: "missing-component", reference: "icon" },
+      { code: "missing-style", reference: "unknown" },
     ]);
   });
 });

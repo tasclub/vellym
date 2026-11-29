@@ -3,7 +3,8 @@ import type { DesignNode, TextNode, TextSpan } from "../model/types.js";
 import { DESIGN_BOARD_KIND } from "../model/index.js";
 import { boardResourceName, folderOf } from "../model/names.js";
 import { indexBoard } from "../edit/selection.js";
-import { isInside, writeOverride } from "../edit/components.js";
+import { isInside, removeVariant, writeOverride } from "../edit/components.js";
+import { splitVariantRow } from "../edit/operations.js";
 import { removeNode, updateNodes } from "../edit/transform.js";
 import { createNode, DEFAULT_BOARD, DEFAULT_SIZE, drawBounds, flows, imageNode, insertChild, newNodeId,
   parentFrame, toParent, type DrawTool, type Point, type Rect, type Tool } from "../tools/shape-tools.js";
@@ -126,10 +127,19 @@ export function useDrawing(m: CanvasModel, tool: Tool, setTool: (tool: Tool) => 
       setBusy(false);
     }
   };
-  const deleteBoards = async (names: string[]) => {
+  const deleteBoards = async (rows: string[]) => {
     setConfirmDelete(undefined);
+    const names: string[] = [];
+    for (const name of rows) {
+      // A variant row: remove that variant while others remain, else the whole component.
+      const variant = splitVariantRow(name);
+      if (!variant) { names.push(name); continue; }
+      const shape = store.shape(variant.component), after = shape && removeVariant(shape, variant.variant);
+      if (shape && after) store.apply({ changes: [{ targetName: variant.component, field: "component", before: shape, after }] });
+      else if (!names.includes(variant.component)) names.push(variant.component);
+    }
     for (const name of names) {
-      const row = m.saved.find(board => board.name === name);
+      const row = m.saved.find(board => board.name === name) ?? m.data.components.find(item => item.name === name);
       if (!row?.hash || !context.deleteResource) continue;
       store.forget(name);
       const result = await context.deleteResource(name, { baseHash: row.hash });

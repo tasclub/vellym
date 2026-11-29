@@ -1,6 +1,8 @@
 import type { DesignNode, InstanceNode } from "../model/types.js";
 import { designText } from "../i18n.js";
-import { splitInside } from "../edit/components.js";
+import { instanceChoice, splitInside } from "../edit/components.js";
+import { pickVariant } from "../render/resolve.js";
+import { TextInput } from "./component-properties.js";
 import { registerSection, type InspectorContext, type InspectorTarget } from "./sections.js";
 
 const t = (context: InspectorContext, key: keyof typeof designText) => designText[key][context.locale];
@@ -23,6 +25,18 @@ registerSection({
     const overrides = found.node.overrides ?? {};
     const paths = Object.keys(overrides).filter(path => found.path === undefined || path === found.path || path.startsWith(`${found.path}/`));
     const title = api.title(found.node.component) ?? found.node.component;
+    // The top-level instance picks its variant and properties; a missing combination shows the default.
+    const spec = found.path === undefined ? context.component?.spec(found.node.component) : undefined;
+    const props = Object.entries(spec?.properties ?? {});
+    const chosen = (key: string) => {
+      const property = spec!.properties![key]!;
+      return property.type === "variant" ? found.node.variant?.[key] ?? property.default : found.node.properties?.[key] ?? property.default;
+    };
+    const variants = Object.fromEntries(props.filter(([, property]) => property.type === "variant").map(([key]) => [key, String(chosen(key))]));
+    const exact = spec ? pickVariant(spec, variants)?.exact !== false : true;
+    const pick = (key: string, value: string | boolean) => context.update(current =>
+      instanceChoice(spec!, current.node as InstanceNode, key, value) as Partial<DesignNode>);
+    const swaps = (context.component?.list ?? []).filter(item => item.name !== found.node.component);
     return <section className="design-inspector-section" aria-labelledby="design-section-instance">
       <h2 id="design-section-instance">{t(context, "sectionInstance")}</h2>
       <p className="design-inspector-note" data-testid="design-instance-component">
@@ -33,6 +47,26 @@ registerSection({
           onClick={() => api.reset(target.board, found.id, found.path === undefined ? undefined : [found.path])}>
           {t(context, found.path === undefined ? "resetAllOverrides" : "resetOverride")}</button>}
       </div>
+      {spec && props.length > 0 && <div className="design-field-grid" data-testid="design-instance-properties">
+        {props.map(([key, property]) => property.type === "boolean"
+          ? <div key={key} className="design-checks"><label><input type="checkbox" data-testid={`design-instance-prop-${key}`}
+            checked={chosen(key) === true} disabled={!context.editable} onChange={event => pick(key, event.target.checked)} />{key}</label></div>
+          : property.type === "text"
+            ? <TextInput key={key} label={key} value={String(chosen(key))} testId={`design-instance-prop-${key}`} disabled={!context.editable}
+              onCommit={value => pick(key, value)} />
+            : <div key={key} className="design-field">
+              <label htmlFor={`design-instance-prop-${key}`}>{key}</label>
+              <select id={`design-instance-prop-${key}`} data-testid={`design-instance-prop-${key}`} disabled={!context.editable}
+                value={String(chosen(key))} onChange={event => pick(key, event.target.value)}>
+                {[...new Set([String(chosen(key)), ...(property.type === "variant" ? property.options : swaps.map(item => item.name))])].map(option =>
+                  <option key={option} value={option}>{property.type === "variant" ? option : swaps.find(item => item.name === option)?.title ?? option}</option>)}
+              </select>
+            </div>)}
+      </div>}
+      {!exact && <p role="status" className="design-inspector-note" data-testid="design-instance-missing-variant">{t(context, "missingVariant")}</p>}
+      {found.path === undefined && context.editable && <div className="design-checks">
+        <button type="button" data-testid="design-instance-detach" onClick={() => api.detach(target.board, found.id)}>{t(context, "detachInstance")}</button>
+      </div>}
       {found.path !== undefined && <div className="design-checks">
         <label><input type="checkbox" data-testid="design-instance-visible" disabled={!context.editable}
           checked={target.node.visible !== false}

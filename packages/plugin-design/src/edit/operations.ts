@@ -1,4 +1,4 @@
-import type { DesignNode } from "../model/types.js";
+import type { ComponentProperty, ComponentVariant, DesignNode } from "../model/types.js";
 
 /** A board's place on the canvas (`DesignBoard.spec.x`/`y`), outside the node tree. */
 export interface BoardPosition { x: number; y: number }
@@ -30,7 +30,25 @@ export interface PageChange {
   before: string | undefined;
   after: string | undefined;
 }
-export type DesignChange = RootChange | PositionChange | PagesChange | PageChange;
+/** A component's own shape: its root or its variants, and its properties (Figma's component set). */
+export interface ComponentShape {
+  root?: DesignNode;
+  variants?: ComponentVariant[];
+  properties?: Record<string, ComponentProperty>;
+}
+export interface ComponentChange {
+  targetName: string;
+  field: "component";
+  before: ComponentShape;
+  after: ComponentShape;
+}
+export type DesignChange = RootChange | PositionChange | PagesChange | PageChange | ComponentChange;
+/** A variant drawn on the canvas is a row of its own: `<component>#<variant id>`. */
+export const variantRowName = (component: string, variant: string) => `${component}#${variant}`;
+export function splitVariantRow(name: string): { component: string; variant: string } | undefined {
+  const at = name.indexOf("#");
+  return at < 0 ? undefined : { component: name.slice(0, at), variant: name.slice(at + 1) };
+}
 export interface DesignOperation {
   changes: DesignChange[];
   /** Only repeated nudges use a key. Drags and input commits are separate operations. */

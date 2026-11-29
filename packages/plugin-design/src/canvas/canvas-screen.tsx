@@ -33,6 +33,7 @@ import { useAutoLayout } from "./use-autolayout.js";
 import { useComponents } from "./use-components.js";
 import { ComponentsPanel, COMPONENT_DRAG_TYPE } from "../panels/components-panel.js";
 import { indexWithInstances } from "../edit/components.js";
+import { splitVariantRow, variantRowName } from "../edit/operations.js";
 import type { BoardRow } from "./model.js";
 import { isAutoLayout } from "../edit/autolayout.js";
 
@@ -84,9 +85,20 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
   const active = pages.some(item => item.id === page) ? page : pages[0]?.id ?? "";
   const onPageContent = (item: { page?: string }) => (item.page ?? pages[0]?.id ?? "") === active;
   // Components with a place on the canvas are drawn and edited like boards (their main component).
-  const placedComponents = data.components.filter(row => row.spec?.root && typeof row.spec.x === "number" && typeof row.spec.y === "number")
-    .map(row => row as unknown as BoardRow);
-  const componentNames = new Set(data.components.map(row => row.name));
+  // A component with variants draws each variant as a row of its own (`<component>#<variant>`), side by side.
+  const placedComponents = data.components.filter(row => typeof row.spec?.x === "number" && typeof row.spec.y === "number")
+    .flatMap((row): BoardRow[] => {
+      if (row.spec.root) return [row as unknown as BoardRow];
+      let x = row.spec.x!;
+      return (row.spec.variants ?? []).map(variant => {
+        const at = x;
+        x += (variant.root.width ?? 0) + 40;
+        return { name: variantRowName(row.name, variant.id), relativePath: row.relativePath, hash: row.hash,
+          title: `${row.title ?? row.name} / ${Object.entries(variant.values).map(([key, value]) => `${key}=${value}`).join(", ")}`,
+          spec: { canvas: row.spec.canvas, ...(row.spec.page ? { page: row.spec.page } : {}), x: at, y: row.spec.y!, root: variant.root } };
+      });
+    });
+  const componentNames = { has: (name: string) => data.components.some(row => row.name === (splitVariantRow(name)?.component ?? name)) };
   const saved = [...data.boards, ...placedComponents].filter(board => board.spec?.root && onPageContent(board.spec));
   // While dragging, the touched boards draw the previewed root (no hash, so they re-render).
   const boards = preview || previewPositions ? saved.map(board => {
@@ -138,8 +150,8 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
   const inspector = inspectorContext(m, { tokens: resolution.context.tokens ?? {}, editable: store.editable && !transform.transform.current,
     activeGradient, setActiveGradient, textRange: drawn.textRange, clearTextRange: () => drawn.setTextRange(undefined),
     arrange: clip.arrange, beforeChange: drawn.finishEditing, autoLayout: { add: auto.add, remove: auto.remove },
-    components: { isComponent: parts.isComponent, goTo: parts.goTo,
-      title: name => data.components.find(row => row.name === name)?.title } });
+    components: { isComponent: parts.isComponent, goTo: parts.goTo, detach: parts.detachInstance, change: parts.change,
+      duplicate: parts.duplicate, title: name => data.components.find(row => row.name === name)?.title } });
   // The one selected auto layout frame shows its padding and gap handles.
   const spacingFrame = store.editable && selected.length === 1 && !transform.transform.current?.reorder
     ? geometry.find(row => row.name === selected[0]!.board)?.index.get(selected[0]!.id)?.node : undefined;
@@ -200,7 +212,10 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
         onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); drawn.setConfirmDelete(undefined); navigation.viewport.current?.focus(); } }}>
         <p id="design-confirm-text">{(() => {
           // A component in use says how many instances would lose it.
-          const used = drawn.confirmDelete.filter(name => componentNames.has(name)).reduce((sum, name) => sum + parts.usage(name), 0);
+          // A variant row that is not the last variant removes only that variant.
+          const whole = [...new Set(drawn.confirmDelete.filter(name => componentNames.has(name) && !parts.variantOnly(name))
+            .map(name => splitVariantRow(name)?.component ?? name))];
+          const used = whole.reduce((sum, name) => sum + parts.usage(name), 0);
           return used ? t("deleteComponentInUse").replace("{count}", String(used)) + " " : "";
         })()}{drawn.confirmDelete.length === 1
           ? t("deleteBoardConfirm").replace("{name}", saved.find(board => board.name === drawn.confirmDelete![0])?.title ?? drawn.confirmDelete[0]!)
