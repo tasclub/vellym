@@ -252,6 +252,11 @@
 .design-constraint-centerX span { width: 3px; height: 12px; }
 .design-constraint-centerY { left: 22px; top: 40px; width: 14px; height: 14px; }
 .design-constraint-centerY span { width: 12px; height: 3px; }
+.design-component-row { display: flex; align-items: center; gap: var(--space-2); }
+.design-component-row > button:first-child { flex: 1; text-align: start; }
+.design-component-label { color: #6d28d9 !important; }
+.design-override-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-1, 4px); }
+.design-override-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .design-checks { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0; }
 .design-checks label { display: inline-flex; align-items: center; gap: 4px; }
 .design-align-grid { display: grid; grid-template-columns: repeat(3, 24px); gap: 2px; margin-top: 4px; }

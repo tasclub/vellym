@@ -39,7 +39,7 @@ export function Presentation({ data, start, context, fontsCss, locale, onClose }
         index.set(node.id, node);
         if ("children" in node && Array.isArray(node.children)) node.children.forEach(visit);
       };
-      visit(resolveNode(board.spec.root, context));
+      visit(resolveNode(board.spec.root, context, { instancePaths: true }));
       result.set(board.name, index);
     }
     return result;

@@ -40,7 +40,8 @@ export function movable(index: BoardIndex, ids: readonly string[]): string[] {
   const chosen = new Set(ids);
   return [...chosen].filter(id => {
     const item = index.get(id);
-    if (!item || item.parentId === undefined) return false;
+    // Nodes inside an instance keep the component's place (only their look can be overridden).
+    if (!item || item.parentId === undefined || id.includes("/")) return false;
     for (let current: string | undefined = item.parentId; current !== undefined; current = index.get(current)?.parentId)
       if (chosen.has(current) && index.get(current)?.parentId !== undefined) return false;
     const parent = index.get(item.parentId)!.node;

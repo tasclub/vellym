@@ -80,8 +80,8 @@ test("board geometry, SVG, resolved styles and Shadow DOM isolation @DESIGN-A01"
   const host = page.getByTestId("design-board-fixture-board");
   await expect(host).toBeVisible();
   const node = (id: string) => host.getByTestId(`design-node-${id}`);
-  await expect(node("caption")).toHaveText("Bound label");
-  await expect(node("caption")).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(node("part/caption")).toHaveText("Bound label");
+  await expect(node("part/caption")).toHaveCSS("color", "rgb(255, 255, 255)");
   await expect(node("rect")).toHaveCSS("border-radius", "6px");
   await expect(node("rect")).toHaveCSS("background-image", /color\(srgb 0 0.5 0\)/);
   await expect(node("flex")).toHaveCSS("gap", "12px");
@@ -122,7 +122,7 @@ test("board geometry, SVG, resolved styles and Shadow DOM isolation @DESIGN-A01"
   await page.addStyleTag({ content: "div { padding: 17px !important; border: 9px solid pink !important; font-size: 80px !important; } span { color: red !important; }" });
   await expect(node("rect")).toHaveCSS("padding", "0px");
   await expect(node("rect")).toHaveCSS("border-width", "0px");
-  await expect(node("caption")).toHaveCSS("color", "rgb(255, 255, 255)");
+  await expect(node("part/caption")).toHaveCSS("color", "rgb(255, 255, 255)");
   const after = await node("rect").boundingBox();
   expect(after!.width).toEqual(before!.width);
   expect(after!.height).toEqual(before!.height);
@@ -134,7 +134,7 @@ test("board geometry, SVG, resolved styles and Shadow DOM isolation @DESIGN-A01"
   await page.evaluate(() => { for (const style of document.querySelectorAll("style")) if (style.textContent?.includes("solid pink")) style.remove(); });
   await testInfo.attach("board", { body: await host.screenshot(), contentType: "image/png" });
   await page.reload();
-  await expect(page.getByTestId("design-board-fixture-board").getByTestId("design-node-caption")).toHaveText("Bound label");
+  await expect(page.getByTestId("design-board-fixture-board").getByTestId("design-node-part/caption")).toHaveText("Bound label");
 });
 
 test("board hashes and shared dependencies update without reopening @DESIGN-A01", async ({ page, project, server }) => {
@@ -162,5 +162,5 @@ test("board hashes and shared dependencies update without reopening @DESIGN-A01"
   const component = parse(await readFile(componentFile, "utf8"));
   component.spec.root.children[0].fontSize = 22;
   await writeFile(componentFile, stringify(component));
-  await expect(page.getByTestId("design-node-caption")).toHaveCSS("font-size", "22px");
+  await expect(page.getByTestId("design-node-part/caption")).toHaveCSS("font-size", "22px");
 });

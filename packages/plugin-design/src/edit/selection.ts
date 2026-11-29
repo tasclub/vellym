@@ -43,8 +43,11 @@ export function pickAt(index: BoardIndex, chain: readonly string[], selection: r
 export function children(index: BoardIndex, selection: readonly string[]): string[] {
   return prune(index, selection.flatMap(id => {
     const node = index.get(id)?.node;
+    // An instance has no saved children: the nodes drawn inside it (when indexed) are its children.
+    const inner = node?.type === "instance" ? [...index].filter(([, item]) => item.parentId === id).map(([key]) => key) : [];
     const eligible = node && (node.type === "frame" || node.type === "group" || node.type === "boolean")
-      ? node.children.filter(child => selectable(index, child.id)).map(child => child.id) : [];
+      ? node.children.filter(child => selectable(index, child.id)).map(child => child.id)
+      : inner.filter(key => selectable(index, key));
     return eligible.length ? eligible : [id];
   }));
 }

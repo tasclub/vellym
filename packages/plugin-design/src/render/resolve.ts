@@ -68,16 +68,18 @@ function applyOverride(node: DesignNode, override: NodeOverride | undefined): De
 
 /**
  * Expand instances without mutating the saved tree. IDs inside an instance remain
- * component-local; renderers should key them by their instance path.
+ * component-local, unless `instancePaths` is set: then a node inside an instance gets the id
+ * `<instance id>/<path>` (the path is the one `overrides` uses), unique on the board.
  * A missing/cyclic component remains an instance for the renderer's error box.
  */
-export function resolveNode(node: DesignNode, ctx: ResolveContext = {}): DesignNode {
+export function resolveNode(node: DesignNode, ctx: ResolveContext = {}, options: { instancePaths?: boolean } = {}): DesignNode {
   function visit(
     input: DesignNode,
     stack: readonly string[],
     properties: Readonly<Record<string, string | boolean>> = {},
     overrides: Readonly<Record<string, NodeOverride>> = {},
     path = "",
+    prefix = "",
   ): DesignNode {
     let bound = { ...input } as DesignNode;
     if (input.bind?.text && bound.type === "text" && typeof properties[input.bind.text] === "string") {
@@ -89,6 +91,7 @@ export function resolveNode(node: DesignNode, ctx: ResolveContext = {}): DesignN
       bound.component = properties[input.bind.component] as string;
     }
     let current = resolveStyles(applyOverride(bound, overrides[path]), ctx);
+    if (prefix && path) current = { ...current, id: `${prefix}${path}` } as DesignNode;
     if (current.type === "instance") {
       const instance = current;
       const component = ctx.components?.[instance.component];
@@ -118,7 +121,8 @@ export function resolveNode(node: DesignNode, ctx: ResolveContext = {}): DesignN
           nestedOverrides[local] = { ...nestedOverrides[local], ...value };
         }
       }
-      let expanded = visit(root, [...stack, instance.component], values, nestedOverrides, "");
+      let expanded = visit(root, [...stack, instance.component], values, nestedOverrides, "",
+        options.instancePaths ? `${current.id}/` : "");
       const { type: _type, component: _component, variant: _variant, properties: _properties,
         overrides: _overrides, styles: _styles, bind: _bind, ...instanceFields } = instance;
       expanded = merge(expanded, instanceFields);
@@ -126,7 +130,7 @@ export function resolveNode(node: DesignNode, ctx: ResolveContext = {}): DesignN
     }
     if ("children" in current && Array.isArray(current.children)) {
       current = { ...current, children: current.children.map(child =>
-        visit(child, stack, properties, overrides, path ? `${path}/${child.id}` : child.id)) } as DesignNode;
+        visit(child, stack, properties, overrides, path ? `${path}/${child.id}` : child.id, prefix)) } as DesignNode;
     }
     return current;
   }

@@ -38,6 +38,13 @@ export interface InspectorContext {
   measure?(board: string, id: string): LayoutBox | undefined;
   /** Add or remove a frame's auto layout (its children move too, so it is not a plain `update`). */
   autoLayout?: { add(board: string, id: string): void; remove(board: string, id: string): void };
+  /** Instances: the component's title, going to the main component, and putting overrides back. */
+  instance?: {
+    title(component: string): string | undefined;
+    goTo(component: string): void;
+    /** The given override paths of one instance (and what is under them), or all of them. */
+    reset(board: string, instance: string, paths?: string[]): void;
+  };
   /** Change every target; one call is one operation. `mergeKey` joins quick repeats. */
   update(patch: (target: InspectorTarget) => Partial<DesignNode> | undefined, mergeKey?: string): void;
   selectBoard(name: string): void;

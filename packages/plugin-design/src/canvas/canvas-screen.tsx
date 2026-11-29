@@ -30,6 +30,10 @@ import { usePages } from "./use-pages.js";
 import { distances, type Distance } from "../edit/snap.js";
 import { enclosing, measureNode } from "./overlay.js";
 import { useAutoLayout } from "./use-autolayout.js";
+import { useComponents } from "./use-components.js";
+import { ComponentsPanel, COMPONENT_DRAG_TYPE } from "../panels/components-panel.js";
+import { indexWithInstances } from "../edit/components.js";
+import type { BoardRow } from "./model.js";
 import { isAutoLayout } from "../edit/autolayout.js";
 
 export function CanvasScreen({ context }: PluginViewProps) {
@@ -59,6 +63,7 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
   const [measures, setMeasures] = useState<Distance[]>([]);
   useLayoutEffect(() => setActiveGradient(undefined), [selected]);
   const space = useRef(false);
+  const dropped = useRef<Event>(undefined);
   const presentButton = useRef<HTMLButtonElement>(null);
   const screen = useRef<HTMLElement>(null);
   const hand = tool === "hand", drawing = tool !== "select" && tool !== "hand";
@@ -78,7 +83,11 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
   const pages = data.canvas?.spec.pages ?? [];
   const active = pages.some(item => item.id === page) ? page : pages[0]?.id ?? "";
   const onPageContent = (item: { page?: string }) => (item.page ?? pages[0]?.id ?? "") === active;
-  const saved = data.boards.filter(board => board.spec?.root && onPageContent(board.spec));
+  // Components with a place on the canvas are drawn and edited like boards (their main component).
+  const placedComponents = data.components.filter(row => row.spec?.root && typeof row.spec.x === "number" && typeof row.spec.y === "number")
+    .map(row => row as unknown as BoardRow);
+  const componentNames = new Set(data.components.map(row => row.name));
+  const saved = [...data.boards, ...placedComponents].filter(board => board.spec?.root && onPageContent(board.spec));
   // While dragging, the touched boards draw the previewed root (no hash, so they re-render).
   const boards = preview || previewPositions ? saved.map(board => {
     const root = preview?.get(board.name), position = previewPositions?.get(board.name);
@@ -89,8 +98,10 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
   const dependencyKey = JSON.stringify([data.canvas && identity(data.canvas),
     data.components.map(identity), data.styles.map(identity), data.tokenFiles.map(identity), modes]);
   const resolution = useMemo(() => canvasResolution(data, modes), [dependencyKey, store.getSnapshot()]);
+  // Nodes drawn inside instances are indexed too (as `<instance>/<path>`), so they can be picked.
   const geometry = useMemo(() => boards.map(board => ({ name: board.name, x: board.spec.x, y: board.spec.y,
-    index: indexBoard(board.spec.root) })), [incoming.boards, active, store.getSnapshot(), preview, previewPositions]);
+    index: indexWithInstances(board.spec.root, resolution.context) })),
+  [incoming.boards, incoming.components, active, store.getSnapshot(), preview, previewPositions, resolution]);
   useLayoutEffect(() => {
     setSelected(previous => {
       const next = previous.filter(item => {
@@ -121,11 +132,14 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
   const onPage = (id: string) => { setPage(id); setSelected([]); setHover(undefined); selection.cancel(); };
   const pageOps = usePages(m, onPage);
   const auto = useAutoLayout(m);
+  const parts = useComponents(m, onPage, () => navigation.fit(true));
   const gradientItem = activeGradient && selected.length === 1 ? selected[0] : undefined;
   const gradientPaint = gradientItem && geometry.find(row => row.name === gradientItem.board)?.index.get(gradientItem.id)?.node[activeGradient!.list]?.[activeGradient!.paint];
   const inspector = inspectorContext(m, { tokens: resolution.context.tokens ?? {}, editable: store.editable && !transform.transform.current,
     activeGradient, setActiveGradient, textRange: drawn.textRange, clearTextRange: () => drawn.setTextRange(undefined),
-    arrange: clip.arrange, beforeChange: drawn.finishEditing, autoLayout: { add: auto.add, remove: auto.remove } });
+    arrange: clip.arrange, beforeChange: drawn.finishEditing, autoLayout: { add: auto.add, remove: auto.remove },
+    components: { isComponent: parts.isComponent, goTo: parts.goTo,
+      title: name => data.components.find(row => row.name === name)?.title } });
   // The one selected auto layout frame shows its padding and gap handles.
   const spacingFrame = store.editable && selected.length === 1 && !transform.transform.current?.reorder
     ? geometry.find(row => row.name === selected[0]!.board)?.index.get(selected[0]!.id)?.node : undefined;
@@ -162,7 +176,8 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
       <output ref={navigation.zoomLabel} aria-label={t("zoom")} data-testid="design-zoom">100%</output>
       <button type="button" data-testid="design-rulers-toggle" aria-pressed={rulers} onClick={() => setRulers(value => !value)}>{t("rulers")}</button>
       <button ref={presentButton} type="button" data-testid="design-present" onClick={() => {
-        const start = boards.find(board => board.spec.startingPoint) ?? boards[0];
+        const playable = boards.filter(board => !componentNames.has(board.name));
+        const start = playable.find(board => board.spec.startingPoint) ?? playable[0];
         if (start) setPresenting(start.name);
         else setStatus(t("noStartingBoard"));
       }}>{t("present")}</button>
@@ -183,7 +198,11 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
       {drawn.confirmDelete && <div className="design-confirm" role="alertdialog" aria-modal="false"
         aria-labelledby="design-confirm-text" data-testid="design-confirm-delete"
         onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); drawn.setConfirmDelete(undefined); navigation.viewport.current?.focus(); } }}>
-        <p id="design-confirm-text">{drawn.confirmDelete.length === 1
+        <p id="design-confirm-text">{(() => {
+          // A component in use says how many instances would lose it.
+          const used = drawn.confirmDelete.filter(name => componentNames.has(name)).reduce((sum, name) => sum + parts.usage(name), 0);
+          return used ? t("deleteComponentInUse").replace("{count}", String(used)) + " " : "";
+        })()}{drawn.confirmDelete.length === 1
           ? t("deleteBoardConfirm").replace("{name}", saved.find(board => board.name === drawn.confirmDelete![0])?.title ?? drawn.confirmDelete[0]!)
           : t("deleteBoardsConfirm").replace("{count}", String(drawn.confirmDelete.length))}</p>
         <div>
@@ -200,6 +219,9 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
     </div>
     <div className="design-canvas-frame">
       <LeftPanel locale={locale} initial={pages.length ? "pages" : "layers"}
+        components={<ComponentsPanel locale={locale} editable={store.editable}
+          components={data.components.map(row => ({ name: row.name, title: row.title ?? row.name }))}
+          onPlace={name => parts.place(name)} onGoTo={parts.goTo} />}
         pages={<Pages pages={pages} active={active} onChange={onPage} locale={locale} editable={store.editable}
           onAdd={pageOps.add} onRename={pageOps.rename} onMove={pageOps.move}
           onDelete={id => { void pageOps.remove(id); }} boardCount={pageOps.boardCount} />}
@@ -225,7 +247,7 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
           {t(context.isStatic ? "emptyCanvasStatic" : "emptyCanvas")}
         </p>}
         <div ref={navigation.viewport} data-testid="design-viewport" role="region" aria-label={t("canvasNavigation")}
-          tabIndex={0} aria-keyshortcuts="H V F R O L T Shift+R Shift+A Delete Control+C Control+X Control+V Control+D Shift+0 Shift+1 Shift+2 Enter Shift+Enter Escape ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown"
+          tabIndex={0} aria-keyshortcuts="H V F R O L T Shift+R Shift+A Delete Control+C Control+X Control+V Control+D Control+Alt+K Shift+0 Shift+1 Shift+2 Enter Shift+Enter Escape ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown"
           onPointerDown={event => {
             // Portal events can reach React before the viewport's native pan listener.
             if (event.defaultPrevented || hand || space.current || event.button !== 0 || event.pointerType === "touch" || editableTarget(event)) return;
@@ -276,8 +298,20 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
           onLostPointerCapture={() => { if (drawn.draw.current) return; selection.cancel(); transform.end(false); }}
           onPointerLeave={() => { setHover(undefined); setMeasures([]); }}
           {...clip.events}
-          onDragOver={event => { if (store.editable && context.uploadAsset && event.dataTransfer.types.includes("Files")) event.preventDefault(); }}
+          onDragOver={event => {
+            if (store.editable && event.dataTransfer.types.includes(COMPONENT_DRAG_TYPE)) { event.preventDefault(); return; }
+            if (store.editable && context.uploadAsset && event.dataTransfer.types.includes("Files")) event.preventDefault();
+          }}
           onDrop={event => {
+            // A drop over a board reaches React twice (through the board's portal and the page): act once.
+            if (dropped.current === event.nativeEvent) { event.preventDefault(); return; }
+            dropped.current = event.nativeEvent;
+            const component = event.dataTransfer.getData(COMPONENT_DRAG_TYPE);
+            if (component && store.editable) {
+              event.preventDefault();
+              parts.place(component, { x: event.clientX, y: event.clientY });
+              return;
+            }
             if (!store.editable || !context.uploadAsset || !event.dataTransfer.files.length) return;
             event.preventDefault();
             void drawn.placeImages(event.dataTransfer.files, { x: event.clientX, y: event.clientY });
@@ -290,6 +324,12 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
             if (item) m.merge([item], event.shiftKey);
           }}
           onKeyDown={event => {
+            if (!editableTarget(event) && (event.ctrlKey || event.metaKey) && event.altKey && event.code === "KeyK" && store.editable) {
+              event.preventDefault();
+              drawn.finishEditing();
+              void parts.create();
+              return;
+            }
             if (!editableTarget(event) && (event.ctrlKey || event.metaKey) && !event.altKey && event.key.toLowerCase() === "d" && store.editable) {
               event.preventDefault();
               clip.duplicateSelection();
@@ -352,6 +392,7 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
             {boards.map(board => {
               const root = { board: board.name, id: board.spec.root.id };
               return <button key={board.name} type="button" data-testid={`design-board-label-${board.name}`}
+                className={componentNames.has(board.name) ? "design-component-label" : undefined}
                 aria-pressed={m.isSelected(root)} style={{
                   position: "absolute", left: board.spec.x, top: board.spec.y - 28, height: 24, minHeight: 24,
                   padding: "0 4px", fontSize: 12, whiteSpace: "nowrap", color: "#1f2937", background: "#fff",
@@ -367,7 +408,7 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
                 }} onClick={() => {
                   if (selectable(geometry.find(item => item.name === board.name)!.index, board.spec.root.id)) setSelected([root]);
                   navigation.viewport.current?.focus({ preventScroll: true });
-                }}>{board.title ?? board.name}</button>;
+                }}>{componentNames.has(board.name) && <span aria-hidden="true">◆ </span>}{board.title ?? board.name}</button>;
             })}
             <Notes notes={notes} />
             <Overlay world={navigation.world} boards={geometry} selection={selected} hover={hover} marquee={marquee}

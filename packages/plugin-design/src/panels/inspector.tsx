@@ -6,6 +6,7 @@ import { inspectorSections, type InspectorContext, type InspectorTab } from "./s
 import "./align.js";
 import "./layout.js";
 import "./constraints.js";
+import "./instance.js";
 import "./layout-grids.js";
 import "./text.js";
 import "./paint.js";

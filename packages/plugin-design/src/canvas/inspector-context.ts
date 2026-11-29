@@ -3,6 +3,7 @@ import { updateNodes } from "../edit/transform.js";
 import type { InspectorContext, PaintList } from "../panels/sections.js";
 import { byBoard, type CanvasModel } from "./model.js";
 import { measureLayout } from "./overlay.js";
+import { isInside, resetOverrides, writeOverride } from "../edit/components.js";
 
 const lengthLike = (value: unknown) => typeof value === "number" || /^-?\d*\.?\d+(?:px|rem|em)?$/.test(String(value));
 const colorLike = (value: unknown) => typeof value === "string" && /^(?:#|rgba?\(|hsla?\(|color\(|oklch\(|oklab\(|lab\(|lch\()/i.test(value);
@@ -19,6 +20,7 @@ export function inspectorContext(m: CanvasModel, extra: {
   /** Called before a change so a text being edited is committed first. */
   beforeChange(): void;
   autoLayout?: InspectorContext["autoLayout"];
+  components?: { isComponent(name: string): boolean; goTo(name: string): void; title(name: string): string | undefined };
 }): InspectorContext {
   const { store, selected, geometry, context, t } = m;
   const pick = (test: (value: unknown) => boolean) => Object.entries(extra.tokens).filter(([, value]) => test(value))
@@ -28,7 +30,7 @@ export function inspectorContext(m: CanvasModel, extra: {
       const board = geometry.find(row => row.name === item.board), node = board?.index.get(item.id)?.node;
       return board && node ? [{ board: item.board, node, index: board.index }] : [];
     }),
-    boards: m.boards.map(board => ({ name: board.name, title: board.title ?? board.name,
+    boards: m.boards.filter(board => !extra.components?.isComponent(board.name)).map(board => ({ name: board.name, title: board.title ?? board.name,
       width: board.spec.root.width, height: board.spec.root.height })),
     locale: m.locale, editable: extra.editable, lengthTokens: pick(lengthLike), colorTokens: pick(colorLike),
     resolveColor: value => {
@@ -57,16 +59,30 @@ export function inspectorContext(m: CanvasModel, extra: {
         const before = m.currentRoot(name), board = geometry.find(row => row.name === name);
         if (!before || !board) return [];
         const fresh = indexBoard(before);
-        const map = new Map(inspector.targets.filter(target => target.board === name).flatMap(target => {
+        const own = inspector.targets.filter(target => target.board === name);
+        const map = new Map(own.filter(target => !isInside(target.node.id)).flatMap(target => {
           const node = fresh.get(target.node.id)?.node;
           const value = node && patch({ ...target, node, index: fresh });
           return value ? [[target.node.id, value] as const] : [];
         }));
-        const after = map.size ? updateNodes(before, map) : before;
+        let after = map.size ? updateNodes(before, map) : before;
+        // Inside an instance, the look, text and visibility go into the instance's overrides.
+        for (const target of own.filter(item => isInside(item.node.id))) {
+          const value = patch(target);
+          if (value) after = writeOverride(after, target.node.id, value);
+        }
         return after !== before ? [{ targetName: name, before, after }] : [];
       });
       if (changes.length) store.apply({ changes, ...(mergeKey ? { mergeKey } : {}) });
     },
+    ...(extra.components ? { instance: {
+      title: extra.components.title, goTo: extra.components.goTo,
+      reset(board, instance, paths) {
+        extra.beforeChange();
+        const before = m.currentRoot(board), after = before && resetOverrides(before, instance, paths);
+        if (before && after && after !== before) store.apply({ changes: [{ targetName: board, before, after }] });
+      }
+    } } : {}),
     selectBoard(name) {
       const board = geometry.find(row => row.name === name);
       const root = board && [...board.index.values()].find(item => item.depth === 0)?.node.id;

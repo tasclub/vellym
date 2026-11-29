@@ -3,6 +3,7 @@ import type { DesignNode, TextNode, TextSpan } from "../model/types.js";
 import { DESIGN_BOARD_KIND } from "../model/index.js";
 import { boardResourceName, folderOf } from "../model/names.js";
 import { indexBoard } from "../edit/selection.js";
+import { isInside, writeOverride } from "../edit/components.js";
 import { removeNode, updateNodes } from "../edit/transform.js";
 import { createNode, DEFAULT_BOARD, DEFAULT_SIZE, drawBounds, flows, imageNode, insertChild, newNodeId,
   parentFrame, toParent, type DrawTool, type Point, type Rect, type Tool } from "../tools/shape-tools.js";
@@ -63,7 +64,18 @@ export function useDrawing(m: CanvasModel, tool: Tool, setTool: (tool: Tool) => 
     m.viewport.current?.focus({ preventScroll: true });
     if (!edit) return;
     // Read the store's root at commit time: the editor's closure is from when the edit began.
-    const before = m.currentRoot(edit.board), node = before && indexBoard(before).get(edit.id)?.node;
+    const before = m.currentRoot(edit.board);
+    if (before && isInside(edit.id)) {
+      // A text inside an instance is an override (an empty one changes nothing).
+      const drawn = geometry.find(row => row.name === edit.board)?.index.get(edit.id)?.node;
+      if (drawn?.type !== "text") return;
+      const next = withSpans(drawn, spans);
+      if (!textOf(next).trim()) return;
+      const after = writeOverride(before, edit.id, { text: next.text, spans: next.spans } as Partial<DesignNode>);
+      if (after !== before) store.apply({ changes: [{ targetName: edit.board, before, after }] });
+      return;
+    }
+    const node = before && indexBoard(before).get(edit.id)?.node;
     if (!before || node?.type !== "text") return;
     const next = withSpans(node, spans);
     if (!textOf(next).trim()) {

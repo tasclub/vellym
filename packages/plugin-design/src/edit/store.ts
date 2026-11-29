@@ -76,7 +76,8 @@ export class DesignStore {
     for (const row of [...data.boards, ...data.components]) {
       if (row.spec.root && !this.dirty.has(row.name)) this.roots.set(row.name, row.spec.root);
     }
-    for (const row of data.boards) {
+    // Components placed on the canvas (with x/y) move and change pages like boards.
+    for (const row of [...data.boards, ...data.components]) {
       if (this.dirty.has(row.name)) continue;
       if (typeof row.spec.x === "number" && typeof row.spec.y === "number") this.positions.set(row.name, { x: row.spec.x, y: row.spec.y });
       this.boardPages.set(row.name, typeof row.spec.page === "string" ? row.spec.page : undefined);

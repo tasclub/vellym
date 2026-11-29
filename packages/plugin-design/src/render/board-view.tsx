@@ -206,7 +206,7 @@ export const BoardView = memo(function BoardView({ board, context, fontsCss, loc
   useLayoutEffect(() => {
     if (host.current) setShadow(host.current.shadowRoot ?? host.current.attachShadow({ mode: "open" }));
   }, []);
-  const root = useMemo(() => resolveNode(board.spec.root, context), [board.hash, board.spec.root, context]);
+  const root = useMemo(() => resolveNode(board.spec.root, context, { instancePaths: true }), [board.hash, board.spec.root, context]);
   useEffect(() => {
     if (!shadow || !onNodeEvent) return;
     const ids = new Set<string>();
