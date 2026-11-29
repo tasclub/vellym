@@ -14,6 +14,17 @@ for workspace in @vellym/plugin-api @vellym/tickets @vellym/kanban @vellym/wbs; 
   PLUGIN_FILE="$(printf '%s' "$PLUGIN_JSON" | node -e 'const fs=require("node:fs"); process.stdout.write(JSON.parse(fs.readFileSync(0,"utf8"))[0].filename)')"
   PLUGIN_FILES="$PLUGIN_FILES $VELLYM_SMOKE_ROOT/$PLUGIN_FILE"
 done
+# The design plugin embeds third-party code: its tarball carries the notices.
+DESIGN_JSON="$(npm pack --workspace @vellym/design --pack-destination "$VELLYM_SMOKE_ROOT" --json)"
+DESIGN_FILE="$(printf '%s' "$DESIGN_JSON" | node -e 'const fs=require("node:fs"); process.stdout.write(JSON.parse(fs.readFileSync(0,"utf8"))[0].filename)')"
+tar -xzf "$VELLYM_SMOKE_ROOT/$DESIGN_FILE" -C "$VELLYM_SMOKE_ROOT" package/THIRD-PARTY-NOTICES.md
+for name in paper react-colorful jspdf svg2pdf.js; do
+  grep -q "^## $name " "$VELLYM_SMOKE_ROOT/package/THIRD-PARTY-NOTICES.md"
+done
+if tar -tzf "$VELLYM_SMOKE_ROOT/$DESIGN_FILE" | grep -q '\.build/'; then
+  echo "the design tarball must not carry the build metafiles" >&2
+  exit 1
+fi
 mkdir -p "$VELLYM_SMOKE_ROOT/consumer"
 cd "$VELLYM_SMOKE_ROOT/consumer"
 npm init -y >/dev/null
