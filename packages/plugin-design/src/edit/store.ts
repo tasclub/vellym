@@ -193,6 +193,12 @@ export class DesignStore {
     // Keep replaced hashes for the lifetime of this store: notifications can arrive out of order.
     // Newly created resources have no previous model/hash to invalidate. In
     // particular, the host's "New board" flow must not look like an external edit.
+    // Remember their absent state too: a pre-creation refresh can arrive after this one.
+    // External deletion is then detected by the next save's conflict, just like an
+    // external rollback to a replaced hash, rather than by an ambiguous stale view.
+    for (const name of incoming.keys()) if (!this.known.has(name)) {
+      this.replaced.set(name, new Set([...this.replaced.get(name) ?? [], undefined]));
+    }
     this.known = incoming;
     this.adoptRoots(data);
   }

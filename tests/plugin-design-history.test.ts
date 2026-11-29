@@ -263,6 +263,47 @@ describe("autosave and external changes", () => {
     expect(store.root("new-board")?.x).toBe(0);
     store.dispose();
   });
+  it("ignores pre-creation views after adopting styles and preserves following edits", async () => {
+    vi.useFakeTimers();
+    const { store, save, reload } = setup();
+    const updated = data();
+    updated.styles.push({ name: "styles", hash: "s0", relativePath: "styles.yaml",
+      spec: { styles: { brand: { fontSize: 20 } } } });
+    store.observe(updated);
+    expect(reload).not.toHaveBeenCalled();
+    expect(store.styles("styles")).toEqual({ brand: { fontSize: 20 } });
+    expect(store.apply(op())).toBe(true);
+    store.observe(data());
+    expect(reload).not.toHaveBeenCalled();
+    expect(store.root("board")?.x).toBe(1);
+    expect(store.history.undoCount).toBe(1);
+    expect(store.hasChanges()).toBe(true);
+    await vi.advanceTimersByTimeAsync(800);
+    expect(save).toHaveBeenCalledWith([{ path: ["root"], value: root(1) }],
+      { targetName: "board", baseHash: "h0" });
+    expect(store.hasChanges()).toBe(false);
+    store.dispose();
+  });
+  it("still detects unknown hashes alongside a stale missing newly added resource", () => {
+    const { store, reload } = setup();
+    const updated = data();
+    updated.boards.push({ ...updated.boards[0]!, name: "external-board", hash: "new0" });
+    store.observe(updated);
+    expect(reload).not.toHaveBeenCalled();
+    expect(store.root("external-board")).toEqual(root());
+    store.observe(data("external", 50));
+    expect(reload).toHaveBeenCalledOnce();
+    expect(store.editable).toBe(false);
+  });
+  it("detects an unknown hash on a newly adopted resource", () => {
+    const { store, reload } = setup();
+    const updated = data();
+    updated.boards.push({ ...updated.boards[0]!, name: "external-board", hash: "new0" });
+    store.observe(updated);
+    store.observe({ ...updated, boards: updated.boards.map(board =>
+      board.name === "external-board" ? { ...board, hash: "new-external" } : board) });
+    expect(reload).toHaveBeenCalledOnce();
+  });
   it("reloads all resources after a conflict partway through a multi-file operation", async () => {
     vi.useFakeTimers();
     const initial = data();

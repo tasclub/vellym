@@ -56,10 +56,6 @@ async function edit(page: Page, text: string) {
 const orders = ["just-committed", "patch-in-flight", "view-before-post-response", "stale-view-after-post-response"] as const;
 for (const order of orders) {
   test(`first text style: ${order}`, async ({ page, server, project }, info) => {
-    // Keep the integrity expectations below intact. The parent owns the fix;
-    // opt in to rerun the failing reproducer, never count its normal skip as PASS.
-    test.fixme(order === "stale-view-after-post-response" && !process.env.VELLYM_RUN_STYLE_RACE_REPRO,
-      "ticket-01m86duxstylesave00000000: stale pre-creation view reloads and loses following text (no 409)");
     test.setTimeout(60_000);
     const events: unknown[] = [];
     const mark = (event: string, detail: object = {}) => events.push({ sequence: events.length, event, ...detail });
@@ -184,7 +180,11 @@ for (const order of orders) {
           requestAnimationFrame(() => requestAnimationFrame(() => resolve()))));
         mark("old-view-after-post-confirmed");
         await expect(page.getByTestId("design-node-title")).toBeVisible();
-      } else await expect(page.getByTestId("design-save-status")).toHaveAttribute("data-state", "saved");
+        await expect(page.getByTestId("design-node-title")).toHaveText("Following");
+      }
+      // The stale view arrives while Following is dirty. Let its normal debounce
+      // persist it before explicitly reloading, as in the other delivery orders.
+      await expect(page.getByTestId("design-save-status")).toHaveAttribute("data-state", "saved");
       beforeReload = await yaml();
       const automaticReloads = reloads;
       mark("before-explicit-reload", { automaticReloads });
