@@ -157,6 +157,17 @@ function Vector({ node, ctx, path }: { node: DesignNode; ctx: ResolveContext; pa
   </svg>;
 }
 
+/** A mask's outline in its parent's coordinates: its own path (a box for non-vector nodes). */
+function maskPath(node: DesignNode): string {
+  try {
+    return isVector(node) ? vectorPath(node).d : vectorPath({ ...node, type: "rectangle" } as VectorNode).d;
+  } catch { return ""; }
+}
+function maskTransform(node: DesignNode): string {
+  const cx = (node.width ?? 0) / 2, cy = (node.height ?? 0) / 2;
+  return `translate(${node.x ?? 0} ${node.y ?? 0})${node.rotation ? ` rotate(${node.rotation} ${cx} ${cy})` : ""}`;
+}
+
 function NodeView({ node, parent, ctx, path }: { node: DesignNode; parent?: ParentLayout; ctx: ResolveContext; path: string }) {
   const locale = useContext(LocaleContext);
   const editing = useTextEditing();
@@ -175,7 +186,22 @@ function NodeView({ node, parent, ctx, path }: { node: DesignNode; parent?: Pare
       visibility: node.fit === "tile" ? "hidden" : undefined }} />;
   else if (node.type === "frame" || node.type === "group") {
     const parentLayout = { ...(node.type === "frame" ? node.layout : {}), width: node.width, height: node.height };
-    content = node.children.map(child => <NodeView key={child.id} node={child} parent={parentLayout} ctx={ctx} path={`${path}-${child.id.length}-${child.id}`} />);
+    const view = (child: DesignNode) => <NodeView key={child.id} node={child} parent={parentLayout} ctx={ctx} path={`${path}-${child.id.length}-${child.id}`} />;
+    // A mask (free placement only) clips the siblings above it; the mask itself is not painted.
+    const flow = node.type === "frame" && (node.layout?.display === "flex" || node.layout?.display === "grid");
+    const at = flow ? -1 : node.children.findIndex(child => child.mask && child.visible !== false);
+    if (at < 0) content = node.children.map(view);
+    else {
+      const mask = node.children[at]!, clip = `${path}-mask-${mask.id.length}-${mask.id}`;
+      content = <>
+        {node.children.slice(0, at).map(view)}
+        {view({ ...mask, opacity: 0 } as DesignNode)}
+        <svg aria-hidden="true" width="0" height="0" style={{ position: "absolute" }}>
+          <clipPath id={clip} clipPathUnits="userSpaceOnUse"><path d={maskPath(mask)} transform={maskTransform(mask)} /></clipPath>
+        </svg>
+        <div data-mask={mask.id} className="design-mask" style={{ position: "absolute", inset: 0, clipPath: `url(#${clip})` }}>{node.children.slice(at + 1).map(view)}</div>
+      </>;
+    }
   } else if (node.type === "instance") content = <span role="alert">{designText.componentMissing[locale === "ja" ? "ja" : "en"]}</span>;
   // Middle/bottom text sits in one column so its runs stay on shared lines.
   if (node.type === "text" && (node.verticalAlign === "middle" || node.verticalAlign === "bottom")) content = <div style={{ minWidth: 0 }}>{content}</div>;

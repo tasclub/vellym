@@ -19,6 +19,11 @@
   align-items: center;
   gap: var(--space-3);
 }
+.design-canvas-status {
+  flex: 0 0 18em; min-width: 0; height: 34px; display: flex; align-items: center; gap: var(--space-3);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.design-canvas-status > * { overflow: hidden; text-overflow: ellipsis; }
 .design-canvas-tools button {
   display: inline-flex;
   align-items: center;
@@ -312,3 +317,6 @@
 .design-page-tab[data-drop="true"]:hover { box-shadow: inset 0 -2px 0 #1d4ed8; }
 .design-page-delete { margin-top: var(--space-3); }
 .design-page-confirm { position: static; translate: none; margin-top: var(--space-3); }
+/* A mask's clipped siblings: the wrapper itself is not a target (the masked layers and the mask are). */
+.design-mask { pointer-events: none; }
+.design-mask > * { pointer-events: auto; }

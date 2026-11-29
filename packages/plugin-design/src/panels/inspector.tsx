@@ -9,6 +9,7 @@ import "./constraints.js";
 import "./instance.js";
 import "./component-properties.js";
 import "./styles.js";
+import "./structure.js";
 import "./layout-grids.js";
 import "./text.js";
 import "./paint.js";

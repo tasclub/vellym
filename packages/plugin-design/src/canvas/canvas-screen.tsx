@@ -32,6 +32,7 @@ import { enclosing, measureNode } from "./overlay.js";
 import { useAutoLayout } from "./use-autolayout.js";
 import { useComponents } from "./use-components.js";
 import { useStyles } from "./use-styles.js";
+import { useStructure } from "./use-structure.js";
 import { StylesDialog } from "../dialogs/styles-dialog.js";
 import { TokensDialog } from "../dialogs/tokens-dialog.js";
 import { useTokens } from "./use-tokens.js";
@@ -165,12 +166,16 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
   const auto = useAutoLayout(m);
   const parts = useComponents(m, onPage, () => navigation.fit(true));
   const shared = useStyles(m);
+  const structure = useStructure(m);
   const stylesButton = useRef<HTMLButtonElement>(null), tokensButton = useRef<HTMLButtonElement>(null);
   const gradientItem = activeGradient && selected.length === 1 ? selected[0] : undefined;
   const gradientPaint = gradientItem && geometry.find(row => row.name === gradientItem.board)?.index.get(gradientItem.id)?.node[activeGradient!.list]?.[activeGradient!.paint];
   const inspector = inspectorContext(m, { tokens: resolution.context.tokens ?? {}, editable: store.editable && !transform.transform.current,
     activeGradient, setActiveGradient, textRange: drawn.textRange, clearTextRange: () => drawn.setTextRange(undefined),
     arrange: clip.arrange, beforeChange: drawn.finishEditing, autoLayout: { add: auto.add, remove: auto.remove, addGrid: auto.addGrid },
+    structure: { group: () => { structure.group(); }, frame: () => { structure.frame(); }, ungroup: () => { structure.ungroup(); },
+      mask: () => { structure.mask(); }, boolean: operation => { structure.boolean(operation); },
+      setOperation: structure.setOperation, clearMask: structure.clearMask },
     styles: { names: shared.names, creatable: shared.editable, create: shared.create, update: shared.update, open: () => shared.setOpen(true) },
     components: { isComponent: parts.isComponent, goTo: parts.goTo, detach: parts.detachInstance, change: parts.change,
       duplicate: parts.duplicate, title: name => data.components.find(row => row.name === name)?.title } });
@@ -212,7 +217,8 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
     <div className="design-canvas-tools" role="group" aria-label={t("navigation")}>
       {/* Drawing needs a saved canvas: an unsaved draft cannot hold boards yet (no createResourceNow). */}
       <Toolbar tool={tool} onTool={next => { setTool(next); setHover(undefined); }} locale={locale}
-        editable={store.editable && !!context.createResourceNow} onImage={context.uploadAsset ? files => { void drawn.placeImages(files); } : undefined} />
+        editable={store.editable && !!context.createResourceNow}
+        onBoolean={selected.length > 1 && store.editable ? operation => { structure.boolean(operation); } : undefined} onImage={context.uploadAsset ? files => { void drawn.placeImages(files); } : undefined} />
       <button type="button" data-testid="design-zoom-reset" onClick={navigation.reset}>{t("actualSize")}</button>
       <button type="button" data-testid="design-zoom-fit" onClick={() => navigation.fit()}>{t("fitAll")}</button>
       <button type="button" data-testid="design-zoom-selection" disabled={!selected.length} onClick={() => navigation.fit(true)}>{t("fitSelection")}</button>
@@ -252,11 +258,14 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
           <button type="button" data-testid="design-confirm-ok" onClick={() => { void drawn.deleteBoards(drawn.confirmDelete!); }}>{t("deleteConfirm")}</button>
         </div>
       </div>}
-      <span role="status">{status}</span>
-      <span role="status" data-testid="design-selection-status">{selected.length ? t("selectedCount").replace("{count}", String(selected.length)) : ""}</span>
-      {store.editable && <span role="status" data-testid="design-save-status" data-state={store.status}>
-        {store.status ? t(store.status) : ""}{store.error ? `: ${store.error}` : ""}
-      </span>}
+      {/* A fixed slot: status text coming and going never re-wraps the toolbar (the canvas would move). */}
+      <span className="design-canvas-status">
+        <span role="status">{status}</span>
+        <span role="status" data-testid="design-selection-status">{selected.length ? t("selectedCount").replace("{count}", String(selected.length)) : ""}</span>
+        {store.editable && <span role="status" data-testid="design-save-status" data-state={store.status}>
+          {store.status ? t(store.status) : ""}{store.error ? `: ${store.error}` : ""}
+        </span>}
+      </span>
     </div>
     <div className="design-canvas-frame">
       <LeftPanel locale={locale} initial={pages.length ? "pages" : "layers"}
@@ -288,7 +297,7 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
           {t(context.isStatic ? "emptyCanvasStatic" : "emptyCanvas")}
         </p>}
         <div ref={navigation.viewport} data-testid="design-viewport" role="region" aria-label={t("canvasNavigation")}
-          tabIndex={0} aria-keyshortcuts="H V F R O L T Shift+R Shift+A Delete Control+C Control+X Control+V Control+D Control+Alt+K Shift+0 Shift+1 Shift+2 Enter Shift+Enter Escape ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown"
+          tabIndex={0} aria-keyshortcuts="H V F R O L T Shift+R Shift+A Delete Control+C Control+X Control+V Control+D Control+Alt+K Control+G Shift+Control+G Control+Alt+G Control+Alt+M Shift+0 Shift+1 Shift+2 Enter Shift+Enter Escape ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown"
           onPointerDown={event => {
             // Portal events can reach React before the viewport's native pan listener.
             if (event.defaultPrevented || hand || space.current || event.button !== 0 || event.pointerType === "touch" || editableTarget(event)) return;
@@ -365,6 +374,17 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
             if (item) m.merge([item], event.shiftKey);
           }}
           onKeyDown={event => {
+            // Ctrl/Cmd+G group, Shift+Ctrl/Cmd+G ungroup, Ctrl/Cmd+Alt+G frame, Ctrl/Cmd+Alt+M mask.
+            if (!editableTarget(event) && (event.ctrlKey || event.metaKey) && (event.code === "KeyG" || (event.altKey && event.code === "KeyM"))
+              && store.editable && selected.length) {
+              event.preventDefault();
+              drawn.finishEditing();
+              if (event.code === "KeyM") structure.mask();
+              else if (event.shiftKey) structure.ungroup();
+              else if (event.altKey) structure.frame();
+              else structure.group();
+              return;
+            }
             if (!editableTarget(event) && (event.ctrlKey || event.metaKey) && event.altKey && event.code === "KeyK" && store.editable) {
               event.preventDefault();
               drawn.finishEditing();

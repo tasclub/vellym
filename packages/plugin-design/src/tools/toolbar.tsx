@@ -1,6 +1,8 @@
 import { useRef } from "react";
 import { designText } from "../i18n.js";
 import type { Tool } from "./shape-tools.js";
+import { BOOLEAN_OPERATIONS, type BooleanOperation } from "../edit/structure-ops.js";
+import { OPERATION_LABEL } from "../panels/structure.js";
 
 type Text = keyof typeof designText;
 const MAIN: readonly [Tool, Text, string][] = [
@@ -9,8 +11,10 @@ const MAIN: readonly [Tool, Text, string][] = [
 ];
 
 /** Drawing tools. The host's own buttons are not used (plugins do not import ui-react). */
-export function Toolbar({ tool, onTool, onImage, locale, editable }: {
+export function Toolbar({ tool, onTool, onImage, onBoolean, locale, editable }: {
   tool: Tool; onTool: (tool: Tool) => void; onImage?: (files: FileList) => void;
+  /** Boolean operations on the selection (absent when fewer than two nodes are selected). */
+  onBoolean?: (operation: BooleanOperation) => void;
   locale: "ja" | "en"; editable: boolean;
 }) {
   const t = (key: Text) => designText[key][locale];
@@ -27,6 +31,14 @@ export function Toolbar({ tool, onTool, onImage, locale, editable }: {
         <option value="">{t("moreShapes")}</option>
         <option value="polygon">{t("toolPolygon")}</option>
         <option value="star">{t("toolStar")}</option>
+      </select>
+    </label>}
+    {editable && <label className="design-more-shapes">
+      <span className="design-visually-hidden">{t("booleanMenu")}</span>
+      <select data-testid="design-tool-boolean" value="" disabled={!onBoolean}
+        onChange={event => { if (event.target.value) onBoolean?.(event.target.value as BooleanOperation); }}>
+        <option value="">{t("booleanMenu")}</option>
+        {BOOLEAN_OPERATIONS.map(operation => <option key={operation} value={operation}>{t(OPERATION_LABEL[operation])}</option>)}
       </select>
     </label>}
     {editable && onImage && <>

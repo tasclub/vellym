@@ -66,6 +66,13 @@ export interface InspectorContext {
     update(board: string, id: string, name: string): void;
     open(): void;
   };
+  /** Group, frame, boolean and mask wrappers of the selection; a boolean's operation; removing a mask. */
+  structure?: {
+    group(): void; frame(): void; ungroup(): void; mask(): void;
+    boolean(operation: import("../edit/structure-ops.js").BooleanOperation): void;
+    setOperation(board: string, id: string, operation: import("../edit/structure-ops.js").BooleanOperation): void;
+    clearMask(board: string, id: string): void;
+  };
   /** Change every target; one call is one operation. `mergeKey` joins quick repeats. */
   update(patch: (target: InspectorTarget) => Partial<DesignNode> | undefined, mergeKey?: string): void;
   selectBoard(name: string): void;
