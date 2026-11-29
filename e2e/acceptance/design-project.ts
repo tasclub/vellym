@@ -19,7 +19,7 @@ export const vellym = (cwd: string, ...args: string[]) => {
 export const designTest = base.extend<{ files: Record<string, unknown> }>({
   // The default here, not `test.use` in this module: that applies only to the first spec file a
   // worker loads.
-  plugins: [["design"], { option: true }],
+  plugins: async ({}, use) => { await use(["design"]); },
   files: [{}, { option: true }],
   project: async ({ project, files }, use) => {
     await unlink(project.config);
