@@ -219,3 +219,62 @@ test.describe("external token conflict", () => {
     await expect.poll(() => json(project.content, "tokens-canvas.tokens.json")).toEqual(external);
   });
 });
+
+test("the add form: Enter or the button, the forms each type takes, and why a value is refused @DESIGN-C02", async ({ page, server, project }) => {
+  await openCanvas(page, server);
+  await page.getByTestId("design-tokens-open").click();
+  const name = page.getByTestId("design-token-new-path"), kind = page.getByTestId("design-token-new-type"), value = page.getByTestId("design-token-new-value");
+  // Name, Enter (goes on to the value; never disabled), value, Enter adds.
+  await expect(value).toBeEnabled();
+  await name.fill("color.accent");
+  await name.press("Enter");
+  await expect(value).toBeFocused();
+  await value.fill("oklch(0.45 0.062 252)");
+  await value.press("Enter");
+  await expect(page.getByTestId("design-token-row-color.accent")).toBeVisible();
+  await expect(name).toBeFocused();
+  await expect(name).toHaveValue("");
+  // The button adds too; units, numbers and font lists as Vellym's CSS writes them.
+  const add = async (path: string, type: string, text: string) => {
+    await name.fill(path); await kind.selectOption(type); await value.fill(text);
+    await page.getByTestId("design-token-add").click();
+    await expect(page.getByTestId(`design-token-row-${path}`)).toBeVisible();
+  };
+  await add("space.4", "dimension", "16px");
+  await add("size.ui", "dimension", "1.5rem");
+  await add("leading.body", "number", "1.95");
+  await add("font.heading", "fontFamily", "Hiragino Mincho ProN, \"Yu Mincho\", serif");
+  await add("color.short", "color", "#fff");
+  await settle(page);
+  await expect.poll(async () => {
+    const doc = await json(project.content, "tokens-canvas.tokens.json");
+    return [doc?.color?.accent?.$value, doc?.space?.["4"]?.$value, doc?.size?.ui?.$value, doc?.leading?.body?.$value, doc?.font?.heading?.$value, doc?.color?.short?.$value?.hex];
+  }).toEqual([{ colorSpace: "oklch", components: [0.45, 0.062, 252] }, { value: 16, unit: "px" }, { value: 1.5, unit: "rem" }, 1.95,
+    ["Hiragino Mincho ProN", "Yu Mincho", "serif"], "#ffffff"]);
+  // Refused: a value the type does not take, a name that is taken, a broken name. Nothing is added.
+  await name.fill("color.bad"); await kind.selectOption("color"); await value.fill("red");
+  await page.getByTestId("design-token-add").click();
+  await expect(page.getByTestId("design-token-add-error")).toContainText("#rgb");
+  await expect(value).toBeFocused();
+  await expect(page.getByTestId("design-token-row-color.bad")).toHaveCount(0);
+  await name.fill("color.accent"); await value.fill("#000000");
+  await page.getByTestId("design-token-add").click();
+  await expect(page.getByTestId("design-token-add-error")).toContainText("already exists");
+  await name.fill("color..x");
+  await page.getByTestId("design-token-add").click();
+  await expect(page.getByTestId("design-token-add-error")).toContainText("dotted name");
+  // A wrong value in the list says why and keeps the token.
+  await page.getByTestId("design-token-value-space.4").fill("16em");
+  await page.getByTestId("design-token-value-space.4").press("Enter");
+  await expect(page.getByTestId("design-token-value-space.4-error")).toContainText("16px");
+  // An OKLCH token shows as it was typed, and opening and closing keeps it.
+  await expect(page.getByTestId("design-token-value-color.accent")).toHaveValue("oklch(0.45 0.062 252)");
+  await page.getByTestId("design-token-value-color.accent").focus();
+  await page.getByTestId("design-token-value-color.accent").blur();
+  await settle(page);
+  expect((await json(project.content, "tokens-canvas.tokens.json")).color.accent.$value).toEqual({ colorSpace: "oklch", components: [0.45, 0.062, 252] });
+  // The import field is the app's own button and file name.
+  await expect(page.getByTestId("design-tokens-import-pick")).toHaveText("Choose a DTCG file");
+  await expect(page.getByTestId("design-tokens-import-name")).toHaveText("No file chosen");
+  await expect(page.getByTestId("design-tokens-import-file")).toBeHidden();
+});

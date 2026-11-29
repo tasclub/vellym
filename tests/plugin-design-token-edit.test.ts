@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { resolveResolver } from "../packages/plugin-design/src/tokens/resolver.js";
 import {
   addContext, colorFromHex, countAlias, getToken, hexFromColor, modesOf, modeValue, newResolver, removeToken, renameInResolver,
-  renameToken, replaceAlias, setModeValue, setToken, textOf, validPath, valueOf
+  checkValue, renameToken, replaceAlias, setModeValue, setToken, textOf, validPath, valueOf
 } from "../packages/plugin-design/src/tokens/edit.js";
 
 describe("token documents", () => {
@@ -46,5 +46,34 @@ describe("modes (a Resolver over the token file)", () => {
     const renamed = renameInResolver(resolver, "color.bg", "color.surface");
     expect(modeValue(renamed, "theme", "dark", "color.surface")).toBeDefined();
     expect(setModeValue(resolver, "theme", "dark", "color.bg", undefined)!.modifiers).toMatchObject({ theme: { contexts: { dark: [{}] } } });
+  });
+});
+
+describe("typed token values", () => {
+  it("reads each type's forms, and says why when a value does not fit", () => {
+    expect(checkValue("color", "#fbfaf7")).toEqual({ value: { colorSpace: "srgb", components: [0.984, 0.98, 0.969], hex: "#fbfaf7" } });
+    expect(checkValue("color", "#fff")).toEqual({ value: { colorSpace: "srgb", components: [1, 1, 1], hex: "#ffffff" } });
+    expect(checkValue("color", "oklch(0.45 0.062 252)")).toEqual({ value: { colorSpace: "oklch", components: [0.45, 0.062, 252] } });
+    expect(checkValue("color", "oklch(45% 0.062 252)")).toEqual({ value: { colorSpace: "oklch", components: [0.45, 0.062, 252] } });
+    expect(checkValue("color", "oklch(1.5 0 0)")).toEqual({ error: "tokenValueColor" });
+    expect(checkValue("color", "red")).toEqual({ error: "tokenValueColor" });
+    expect(checkValue("dimension", "16")).toEqual({ value: { value: 16, unit: "px" } });
+    expect(checkValue("dimension", "16px")).toEqual({ value: { value: 16, unit: "px" } });
+    expect(checkValue("dimension", "1.5rem")).toEqual({ value: { value: 1.5, unit: "rem" } });
+    expect(checkValue("dimension", "16", "rem")).toEqual({ value: { value: 16, unit: "rem" } });
+    expect(checkValue("dimension", "16em")).toEqual({ error: "tokenValueDimension" });
+    expect(checkValue("number", "1.95")).toEqual({ value: 1.95 });
+    expect(checkValue("number", "1.95x")).toEqual({ error: "tokenValueNumber" });
+    expect(checkValue("fontFamily", "Hiragino Mincho ProN, \"Yu Mincho\", serif")).toEqual({ value: ["Hiragino Mincho ProN", "Yu Mincho", "serif"] });
+    expect(checkValue("fontFamily", "Inter")).toEqual({ value: "Inter" });
+    expect(checkValue("fontFamily", " , ")).toEqual({ error: "tokenValueFontFamily" });
+    expect(checkValue("fontWeight", "700")).toEqual({ value: 700 });
+    expect(checkValue("fontWeight", "Bold")).toEqual({ value: "bold" });
+    expect(checkValue("fontWeight", "1200")).toEqual({ error: "tokenValueFontWeight" });
+  });
+  it("shows OKLCH colours and font lists as they are typed", () => {
+    expect(textOf("color", { colorSpace: "oklch", components: [0.45, 0.062, 252] })).toBe("oklch(0.45 0.062 252)");
+    expect(textOf("color", { colorSpace: "srgb", components: [1, 1, 1], hex: "#ffffff" })).toBe("#ffffff");
+    expect(textOf("fontFamily", ["Georgia", "serif"])).toBe("Georgia, serif");
   });
 });

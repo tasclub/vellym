@@ -1,4 +1,5 @@
 import { object, readTokens } from "./dtcg.js";
+import { fontWeights } from "./validate.js";
 
 /**
  * Editing DTCG 2025.10 documents (token files and the Resolver for modes). Every function returns
@@ -75,11 +76,12 @@ export function countAlias(value: unknown, path: string): number {
   return 0;
 }
 
-/** `#rrggbb` ↔ the DTCG color object (sRGB components 0–1, with the hex fallback). */
+/** `#rgb` or `#rrggbb` ↔ the DTCG color object (sRGB components 0–1, with the hex fallback). */
 export function colorFromHex(hex: string): Doc | undefined {
-  const match = /^#?([0-9a-f]{6})$/i.exec(hex.trim());
+  const match = /^#?([0-9a-f]{6}|[0-9a-f]{3})$/i.exec(hex.trim());
   if (!match) return;
-  const value = match[1]!.toLowerCase();
+  const short = match[1]!.toLowerCase();
+  const value = short.length === 3 ? [...short].map(c => c + c).join("") : short;
   const components = [0, 2, 4].map(i => Math.round(parseInt(value.slice(i, i + 2), 16) / 255 * 1000) / 1000);
   return { colorSpace: "srgb", components, hex: `#${value}` };
 }
@@ -89,19 +91,49 @@ export function hexFromColor(value: unknown): string | undefined {
   if (value.colorSpace !== "srgb" || !Array.isArray(value.components)) return;
   return `#${value.components.map(c => Math.round(Number(c) * 255).toString(16).padStart(2, "0")).join("")}`;
 }
+/** `oklch(L C H)` (L 0–1 or a percentage, C ≥ 0, H 0–360) ↔ the DTCG color object in that space. */
+export function colorFromOklch(text: string): Doc | undefined {
+  const match = /^oklch\(\s*(-?\d*\.?\d+)(%?)\s+(-?\d*\.?\d+)\s+(-?\d*\.?\d+)(?:deg)?\s*\)$/i.exec(text.trim());
+  if (!match) return;
+  const lightness = Number(match[1]) / (match[2] ? 100 : 1), chroma = Number(match[3]), hue = Number(match[4]);
+  if (!(lightness >= 0 && lightness <= 1) || !(chroma >= 0) || !(hue >= 0 && hue < 360)) return;
+  return { colorSpace: "oklch", components: [lightness, chroma, hue] };
+}
+const NUMBER = /^-?\d*\.?\d+$/;
+/** Why a typed value does not fit a type (an i18n key), or the value. */
+export type ValueCheck = { value: unknown } | { error: "tokenValueColor" | "tokenValueDimension" | "tokenValueNumber" | "tokenValueFontFamily" | "tokenValueFontWeight" };
+export function checkValue(type: EditableType, text: string, unit = "px"): ValueCheck {
+  const value = text.trim();
+  if (type === "color") {
+    const color = colorFromHex(value) ?? colorFromOklch(value);
+    return color ? { value: color } : { error: "tokenValueColor" };
+  }
+  if (type === "dimension") {
+    const match = /^(-?\d*\.?\d+)(px|rem)?$/.exec(value);
+    return match ? { value: { value: Number(match[1]), unit: match[2] ?? unit } } : { error: "tokenValueDimension" };
+  }
+  if (type === "number") return NUMBER.test(value) ? { value: Number(value) } : { error: "tokenValueNumber" };
+  if (type === "fontWeight") {
+    if (/^\d+$/.test(value) && Number(value) >= 1 && Number(value) <= 1000) return { value: Number(value) };
+    return Object.hasOwn(fontWeights, value.toLowerCase()) ? { value: value.toLowerCase() } : { error: "tokenValueFontWeight" };
+  }
+  // fontFamily: names separated by commas, without their quotes; one name stays a string.
+  const names = value.split(",").map(name => name.trim().replace(/^(["'])(.*)\1$/, "$2").trim()).filter(Boolean);
+  return !names.length ? { error: "tokenValueFontFamily" } : { value: names.length === 1 ? names[0] : names };
+}
 /** A token value from what was typed for a type (undefined when it does not fit). */
 export function valueOf(type: EditableType, text: string, unit = "px"): unknown {
-  const value = text.trim();
-  if (type === "color") return colorFromHex(value);
-  if (type === "dimension") return /^-?\d+(\.\d+)?$/.test(value) ? { value: Number(value), unit } : undefined;
-  if (type === "number") return /^-?\d+(\.\d+)?$/.test(value) ? Number(value) : undefined;
-  if (type === "fontWeight") return /^\d+$/.test(value) ? Number(value) : value || undefined;
-  return value || undefined;
+  const checked = checkValue(type, text, unit);
+  return "value" in checked ? checked.value : undefined;
 }
 /** The text an input shows for a token value. */
 export function textOf(type: string | undefined, value: unknown): string {
-  if (type === "color") return hexFromColor(value) ?? "";
+  if (type === "color") {
+    if (object(value) && value.colorSpace === "oklch" && Array.isArray(value.components)) return `oklch(${value.components.join(" ")})`;
+    return hexFromColor(value) ?? "";
+  }
   if (type === "dimension" && object(value)) return String(value.value ?? "");
+  if (type === "fontFamily" && Array.isArray(value)) return value.join(", ");
   if (typeof value === "string" || typeof value === "number") return String(value);
   return JSON.stringify(value);
 }

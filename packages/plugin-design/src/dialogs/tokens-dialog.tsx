@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { designText } from "../i18n.js";
 import { readTokens } from "../tokens/dtcg.js";
-import { EDITABLE_TYPES, getToken, hexFromColor, modeValue, textOf, validPath, valueOf, type Doc, type EditableType } from "../tokens/edit.js";
+import { EDITABLE_TYPES, checkValue, getToken, hexFromColor, modeValue, textOf, validPath, type Doc, type EditableType } from "../tokens/edit.js";
 import { TextInput } from "../panels/component-properties.js";
 import type { TokensApi } from "../canvas/use-tokens.js";
 import { applyImport, checkImport, tokensCss, type ImportCheck, type ImportChoice } from "../export/tokens.js";
@@ -24,12 +24,20 @@ function ValueInput({ t, type, value, testId, label, editable, onCommit }: {
 }) {
   const editableType = EDITABLE_TYPES.includes(type as EditableType) ? type as EditableType : undefined;
   const unit = type === "dimension" && value && typeof value === "object" ? String((value as Doc).unit ?? "px") : "px";
-  const hex = type === "color" ? hexFromColor(value) : undefined;
+  // The swatch: sRGB by its hex, other colour spaces (oklch) by their CSS.
+  const swatch = type === "color" ? hexFromColor(value) ?? (textOf(type, value) || undefined) : undefined;
+  const [error, setError] = useState<keyof typeof designText>();
   if (!editableType) return <span className="design-token-value">{JSON.stringify(value)}</span>;
   return <span className="design-token-input">
-    {hex && <span className="design-style-swatch" aria-hidden="true" style={{ background: hex }} />}
+    {swatch && <span className="design-style-swatch" aria-hidden="true" style={{ background: swatch }} />}
     <TextInput label={label} value={value === undefined ? "" : textOf(type, value)} testId={testId} disabled={!editable}
-      onCommit={text => { const next = valueOf(editableType, text, unit); if (next !== undefined) onCommit(next); }} />
+      onCommit={text => {
+        const checked = checkValue(editableType, text, unit);
+        if ("error" in checked) { setError(checked.error); return; }
+        setError(undefined);
+        onCommit(checked.value);
+      }} />
+    {error && <span role="alert" className="design-field-error" data-testid={`${testId}-error`}>{t(error)}</span>}
     {type === "dimension" && <select aria-label={t("tokenUnit")} data-testid={`${testId}-unit`} value={unit} disabled={!editable || value === undefined}
       onChange={event => onCommit({ ...(value as Doc), unit: event.target.value })}>
       {UNITS.map(option => <option key={option} value={option}>{option}</option>)}
@@ -48,6 +56,24 @@ export function TokensDialog({ locale, api, resolve, onClose }: {
   const t: Text = key => designText[key][locale];
   const [type, setType] = useState<EditableType>("color");
   const [newPath, setNewPath] = useState("");
+  const [newValue, setNewValue] = useState("");
+  const [addError, setAddError] = useState<keyof typeof designText>();
+  const [fileName, setFileName] = useState("");
+  const nameField = useRef<HTMLInputElement>(null), valueField = useRef<HTMLInputElement>(null), fileField = useRef<HTMLInputElement>(null);
+  /** Add from the form: the name, then the value for the type; why not, when it does not fit. */
+  const addToken = () => {
+    const path = newPath.trim();
+    if (!validPath(path)) { setAddError("tokenNameInvalid"); nameField.current?.focus(); return; }
+    if (getToken(api.tokenDoc, path)) { setAddError("tokenNameTaken"); nameField.current?.focus(); return; }
+    const checked = checkValue(type, newValue);
+    if ("error" in checked) { setAddError(checked.error); valueField.current?.focus(); return; }
+    setAddError(undefined);
+    void api.add(path, { $type: type, $value: checked.value }).then(ok => {
+      if (!ok) return;
+      setNewPath(""); setNewValue("");
+      nameField.current?.focus();
+    });
+  };
   const [confirm, setConfirm] = useState<string>();
   const [axis, setAxis] = useState("theme");
   const [importing, setImporting] = useState<ImportCheck>();
@@ -95,21 +121,35 @@ export function TokensDialog({ locale, api, resolve, onClose }: {
         <h2 id="design-tokens-title">{t("tokensList")}</h2>
         <button ref={close} type="button" data-testid="design-tokens-close" onClick={onClose}>{t("closeDialog")}</button>
       </div>
-      {editable && <div className="design-field-grid">
-        <TextInput label={t("tokenNewPath")} value={newPath} testId="design-token-new-path" onCommit={setNewPath} />
+      {editable && <form className="design-field-grid design-token-add" data-testid="design-token-add-form" noValidate
+        onSubmit={event => { event.preventDefault(); addToken(); }}>
+        <div className="design-field">
+          <label htmlFor="design-token-new-path">{t("tokenNewPath")}</label>
+          <input ref={nameField} id="design-token-new-path" data-testid="design-token-new-path" type="text" value={newPath}
+            aria-invalid={addError === "tokenNameInvalid" || addError === "tokenNameTaken"} aria-describedby={addError ? "design-token-add-error" : undefined}
+            onChange={event => setNewPath(event.target.value)}
+            onKeyDown={event => {
+              // Enter with no value yet goes on to the value.
+              if (event.key === "Enter" && !newValue.trim()) { event.preventDefault(); valueField.current?.focus(); }
+            }} />
+        </div>
         <div className="design-field">
           <label htmlFor="design-token-new-type">{t("tokenType")}</label>
           <select id="design-token-new-type" data-testid="design-token-new-type" value={type} onChange={event => setType(event.target.value as EditableType)}>
             {EDITABLE_TYPES.map(option => <option key={option} value={option}>{option}</option>)}
           </select>
         </div>
-        <TextInput label={t("tokenNewValue")} value="" keepAfter={false} testId="design-token-new-value" disabled={!validPath(newPath) || !!getToken(api.tokenDoc, newPath)}
-          onCommit={text => {
-            const value = valueOf(type, text);
-            if (value === undefined || !validPath(newPath)) return;
-            void api.add(newPath, { $type: type, $value: value }).then(ok => { if (ok) setNewPath(""); });
-          }} />
-      </div>}
+        <div className="design-field">
+          <label htmlFor="design-token-new-value">{t("tokenNewValue")}</label>
+          <input ref={valueField} id="design-token-new-value" data-testid="design-token-new-value" type="text" value={newValue}
+            aria-invalid={!!addError && addError.startsWith("tokenValue")} aria-describedby={addError ? "design-token-add-error" : undefined}
+            onChange={event => setNewValue(event.target.value)} />
+        </div>
+        <div className="design-field design-token-add-actions">
+          <button type="submit" data-testid="design-token-add">{t("tokenAdd")}</button>
+        </div>
+        {addError && <p id="design-token-add-error" role="alert" className="design-field-error" data-testid="design-token-add-error">{t(addError)}</p>}
+      </form>}
       {tokens.length ? tree([]) : <p className="design-inspector-note">{t("noTokensYet")}</p>}
       <h3 className="design-subheading">{t("tokensImportExport")}</h3>
       <div className="design-checks">
@@ -121,11 +161,17 @@ export function TokensDialog({ locale, api, resolve, onClose }: {
           onClick={() => download("tokens.css", `${tokensCss(api.tokenDoc, api.resolverDoc, api.files, api.resolverPath)}\n`, "text/css")}>{t("tokensExportCss")}</button>
       </div>
       {editable && <div className="design-field">
-        <label htmlFor="design-tokens-import-file">{t("tokensImport")}</label>
-        <input id="design-tokens-import-file" type="file" accept=".json,application/json" data-testid="design-tokens-import-file"
+        <span className="design-field-label">{t("tokensImport")}</span>
+        <span className="design-token-file">
+          <button type="button" data-testid="design-tokens-import-pick" onClick={() => fileField.current?.click()}>{t("tokensImportPick")}</button>
+          <span data-testid="design-tokens-import-name">{fileName || t("tokensImportNone")}</span>
+        </span>
+        <input ref={fileField} id="design-tokens-import-file" type="file" accept=".json,application/json" data-testid="design-tokens-import-file" hidden
+          aria-label={t("tokensImport")}
           onChange={event => {
             const file = event.target.files?.[0];
             event.target.value = "";
+            setFileName(file?.name ?? "");
             if (file) void file.text().then(text => setImporting(checkImport(text, api.tokenDoc ?? {})));
           }} />
       </div>}

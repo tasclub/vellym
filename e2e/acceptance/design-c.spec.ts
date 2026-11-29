@@ -32,9 +32,13 @@ test.describe("DESIGN-C01", () => {
       .filter(child => child.type === "instance");
 
     // Ctrl+Alt+K on the button.
-    const button = (await board("home").getByTestId("design-node-button").boundingBox())!;
-    await page.mouse.click(button.x + 4, button.y + 4);
-    await expect(page.getByTestId("design-selection")).toHaveAttribute("data-node", "home/button");
+    // Right after opening, the canvas can redraw as its data arrives and drop a press: press again until selected.
+    let button = (await board("home").getByTestId("design-node-button").boundingBox())!;
+    await expect(async () => {
+      button = (await board("home").getByTestId("design-node-button").boundingBox())!;
+      await page.mouse.click(button.x + 4, button.y + 4);
+      await expect(page.getByTestId("design-selection")).toHaveAttribute("data-node", "home/button", { timeout: 1000 });
+    }).toPass({ timeout: 10_000 });
     await page.keyboard.press("Control+Alt+KeyK");
     // Making a component writes three files; under a full parallel run it can take more than 5s.
     await expect.poll(async () => (await componentFile().catch(() => undefined))?.kind, { timeout: 15_000 }).toBe("DesignComponent");
