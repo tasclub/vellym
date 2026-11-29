@@ -10,6 +10,16 @@ beta版のあいだは、文書形式・CLI・Plugin APIに破壊的変更が入
 
 ## [Unreleased]
 
+### 追加
+
+- プラグインの画面から画像をプロジェクトのassetsへ取り込める（`PluginRenderContext.uploadAsset`。静的版には無い）。
+- 詳細のビューも`paperWidth`で紙面の幅（`wide`・`full`）を選べる。
+- プラグインのimport mapの`react`が既定のexportも渡し、`import React from "react"`で読める。
+
+### 変更
+
+- 開いているのが保存前の下書きのとき、`PluginRenderContext.createResourceNow`を渡さない（保存した後に作成できる）。
+
 ## [0.5.1-beta] - 2026-11-23
 
 ### 追加
