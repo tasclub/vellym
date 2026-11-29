@@ -52,7 +52,23 @@ function StylesSection({ context }: { context: InspectorContext }) {
           onChange={event => {
             const name = event.target.value;
             setChoice("");
-            if (name) setStyles(list => list.includes(name) ? list : [...list, name]);
+            // Like Figma: what the style sets replaces the node's own values (they would win over it).
+            if (name) context.update(target => {
+              const list = target.node.styles ?? [];
+              if (list.includes(name)) return undefined;
+              const own = extractStyle(target.node);
+              const style = api.values[name] ?? {};
+              const patch: Record<string, unknown> = { styles: [...list, name] };
+              for (const key of Object.keys(style)) {
+                if (key === "layout") {
+                  if (target.node.type !== "frame" || !target.node.layout) continue;
+                  const layout = { ...target.node.layout } as Record<string, unknown>;
+                  for (const inner of Object.keys(style.layout ?? {})) delete layout[inner];
+                  patch.layout = layout;
+                } else if (key in own.style) patch[key] = undefined;
+              }
+              return patch as Partial<DesignNode>;
+            });
           }}>
           <option value="">{t(context, "styleChoose")}</option>
           {api.names.filter(name => !used.includes(name)).map(name => <option key={name} value={name}>{name}</option>)}

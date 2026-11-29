@@ -73,6 +73,8 @@ test("variants, properties, nested overrides and detaching @DESIGN-C01", async (
 
   // Properties: a text and a boolean, bound to the medium variant's text and icon.
   await page.getByTestId("design-board-label-button#medium").click();
+  // A value on the axis that no variant has yet (for the missing combination below).
+  await type(page.getByTestId("design-axis-size-add"), "large");
   await page.getByTestId("design-property-type").selectOption("text");
   await type(page.getByTestId("design-property-name"), "label");
   await type(page.getByTestId("design-property-label-default"), "Go");
@@ -80,7 +82,7 @@ test("variants, properties, nested overrides and detaching @DESIGN-C01", async (
   await type(page.getByTestId("design-property-name"), "showIcon");
   await settle(page);
   await expect.poll(async () => (await button(project.content)).properties).toEqual({
-    size: { type: "variant", options: ["medium", "medium-2", "small"], default: "medium" },
+    size: { type: "variant", options: ["medium", "small", "large"], default: "medium" },
     label: { type: "text", default: "Go" }, showIcon: { type: "boolean", default: true } });
   await click(page, host(page, "button#medium").getByTestId("design-node-label"), "Control");
   await page.getByTestId("design-bind-text").selectOption("label");
@@ -101,7 +103,7 @@ test("variants, properties, nested overrides and detaching @DESIGN-C01", async (
   await settle(page);
   await expect.poll(async () => (await btn(project.content)).variant).toEqual({ size: "small" });
   await expect(host(page, "board").getByTestId("design-node-btn")).toHaveCSS("width", "80px");
-  await page.getByTestId("design-instance-prop-size").selectOption("medium-2");
+  await page.getByTestId("design-instance-prop-size").selectOption("large");
   await expect(page.getByTestId("design-instance-missing-variant")).toBeVisible();
   await expect(host(page, "board").getByTestId("design-node-btn")).toHaveCSS("width", "120px");
   await page.getByTestId("design-instance-prop-size").selectOption("medium");

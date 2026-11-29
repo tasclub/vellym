@@ -172,7 +172,12 @@ export function setVariantValue(shape: ComponentShape, id: string, axis: string,
   const property = shape.properties?.[axis];
   if (property?.type !== "variant" || !value || !shape.variants?.some(variant => variant.id === id)) return;
   const next = property.options.includes(value) ? shape : addOption(shape, axis, value)!;
-  return { ...next, variants: next.variants!.map(variant => variant.id === id ? { ...variant, values: { ...variant.values, [axis]: value } } : variant) };
+  const previous = shape.variants!.find(variant => variant.id === id)!.values[axis];
+  const variants = next.variants!.map(variant => variant.id === id ? { ...variant, values: { ...variant.values, [axis]: value } } : variant);
+  // The value it had goes from the axis when no variant uses it any more (a duplicate's stand-in).
+  const axisNow = next.properties![axis] as Extract<ComponentProperty, { type: "variant" }>;
+  const unused = previous !== undefined && previous !== value && previous !== axisNow.default && !variants.some(variant => variant.values[axis] === previous);
+  return { ...next, variants, ...(unused ? { properties: { ...next.properties, [axis]: { ...axisNow, options: axisNow.options.filter(option => option !== previous) } } } : {}) };
 }
 /**
  * Duplicate a variant next to it. The copy gets a new value on the first axis (`<value>-2`…),

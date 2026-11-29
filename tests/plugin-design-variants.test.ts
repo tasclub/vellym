@@ -21,7 +21,8 @@ describe("variants", () => {
     expect((copy.shape.properties!.size as { options: string[] }).options).toEqual(["medium", "medium-2"]);
     const small = setVariantValue(copy.shape, copy.id, "size", "small")!;
     expect(small.variants![1]!.values.size).toBe("small");
-    expect((small.properties!.size as { options: string[] }).options).toEqual(["medium", "medium-2", "small"]);
+    // The duplicate's stand-in value goes once no variant uses it.
+    expect((small.properties!.size as { options: string[] }).options).toEqual(["medium", "small"]);
     expect(addOption(small, "size", "small")).toBeUndefined();
     expect(removeVariant(small, copy.id)!.variants).toHaveLength(1);
     expect(removeVariant(removeVariant(small, copy.id)!, "medium-default")).toBeUndefined();

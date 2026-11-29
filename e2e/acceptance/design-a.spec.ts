@@ -98,7 +98,7 @@ test.describe("DESIGN-A02", () => {
     await page.getByTestId("design-fill-0-kind").selectOption("linearGradient");
     await draw(() => page.getByTestId("design-tool-ellipse").click(), 180, 20, 100, 80);
     await page.getByTestId("design-shadow-add").click();
-    await draw(() => page.getByTestId("design-tool-more").selectOption("star"), 320, 20, 90, 90);
+    await draw(async () => { await page.getByTestId("design-tool-more").selectOption("star"); }, 320, 20, 90, 90);
     await page.getByTestId("design-stroke-add").click();
     await page.getByTestId("design-field-stroke-align").selectOption("inside");
 

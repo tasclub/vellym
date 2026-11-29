@@ -17,6 +17,9 @@ export const vellym = (cwd: string, ...args: string[]) => {
   return { status: result.status, output: `${result.stdout}${result.stderr}` };
 };
 export const designTest = base.extend<{ files: Record<string, unknown> }>({
+  // The default here, not `test.use` in this module: that applies only to the first spec file a
+  // worker loads.
+  plugins: [["design"], { option: true }],
   files: [{}, { option: true }],
   project: async ({ project, files }, use) => {
     await unlink(project.config);
@@ -34,7 +37,6 @@ export const designTest = base.extend<{ files: Record<string, unknown> }>({
     await use({ ...project, config: configFile, content: docs });
   }
 });
-designTest.use({ plugins: ["design"] });
 export { expect };
 
 export const resource = (kind: string, name: string, spec: unknown) => ({ apiVersion: "vellym.tasclub.com/v1", kind, metadata: { name, title: name }, spec });

@@ -52,15 +52,20 @@ test("create, apply, update from a node, rename and delete shared styles @DESIGN
   await expect.poll(() => node(project.content, "a")).toEqual({ id: "a", type: "rectangle", x: 20, y: 20, width: 60, height: 40, styles: ["brand"] });
   await expect.poll(() => paint(page, "a")).toContain("rgb(204, 51, 51)");
 
-  // b takes the style; its own fill still wins, the radius comes from the style.
+  // b takes the style: what the style sets replaces b's own values (Figma's way), so b shows the style.
   await select(page, "b");
   await page.getByTestId("design-style-apply").selectOption("brand");
   await settle(page);
   await expect.poll(async () => (await node(project.content, "b")).styles).toEqual(["brand"]);
+  expect(await node(project.content, "b")).not.toHaveProperty("fills");
   await expect(drawn(page, "b")).toHaveCSS("border-radius", "6px");
-  expect(await paint(page, "b")).toContain("rgb(51, 204, 51)");
+  await expect.poll(() => paint(page, "b")).toContain("rgb(204, 51, 51)");
 
-  // b's own fill goes into the style: every user shows it.
+  // b's own fill (set again) goes into the style: every user shows it.
+  await page.getByTestId("design-fill-add").click();
+  await type(page.getByTestId("design-fill-0-color"), "#33cc33");
+  await settle(page);
+  await expect.poll(() => paint(page, "b")).toContain("rgb(51, 204, 51)");
   await page.getByTestId("design-style-update-brand").click();
   await settle(page);
   await expect.poll(async () => (await yaml(project.content, "styles-canvas-styles")).spec.styles.brand.fills).toEqual([{ color: "#33cc33" }]);

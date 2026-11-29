@@ -61,6 +61,8 @@ export interface InspectorContext {
   /** The canvas's shared styles: their names, making one from a node, updating one from a node, the list. */
   styles?: {
     names: readonly string[];
+    /** The values of each style (applying one clears the node's own values for what it sets). */
+    values: Readonly<Record<string, import("../model/types.js").SharedStyle>>;
     creatable: boolean;
     create(board: string, id: string, name: string): Promise<void>;
     update(board: string, id: string, name: string): void;

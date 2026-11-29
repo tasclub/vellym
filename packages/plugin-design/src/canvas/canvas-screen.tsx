@@ -216,7 +216,7 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
     },
     prototype: { boards: boards.filter(board => !componentNames.has(board.name)).map(board => ({ name: board.name, title: board.title ?? board.name })),
       start: proto.start, setStart: proto.setStart },
-    styles: { names: shared.names, creatable: shared.editable, create: shared.create, update: shared.update, open: () => shared.setOpen(true) },
+    styles: { names: shared.names, values: shared.styles, creatable: shared.editable, create: shared.create, update: shared.update, open: () => shared.setOpen(true) },
     components: { isComponent: parts.isComponent, goTo: parts.goTo, detach: parts.detachInstance, change: parts.change,
       duplicate: parts.duplicate, title: name => data.components.find(row => row.name === name)?.title } });
   // The one selected auto layout frame shows its padding and gap handles.
@@ -286,8 +286,8 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
         onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); drawn.setConfirmDelete(undefined); navigation.viewport.current?.focus(); } }}>
         <p id="design-confirm-text">{(() => {
           // A component in use says how many instances would lose it.
-          // A variant row that is not the last variant removes only that variant.
-          const whole = [...new Set(drawn.confirmDelete.filter(name => componentNames.has(name) && !parts.variantOnly(name))
+          // A component (or one of its variants) in use: how many instances use the component.
+          const whole = [...new Set(drawn.confirmDelete.filter(name => componentNames.has(name))
             .map(name => splitVariantRow(name)?.component ?? name))];
           const used = whole.reduce((sum, name) => sum + parts.usage(name), 0);
           return used ? t("deleteComponentInUse").replace("{count}", String(used)) + " " : "";
