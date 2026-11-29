@@ -361,3 +361,9 @@
 .design-mask { pointer-events: none; }
 .design-mask > * { pointer-events: auto; }
 .design-field-help { grid-column: 1 / -1; margin: 0; font-size: var(--size-caption); color: var(--text-muted); }
+/* Where a new node goes while drawing: dashed, unlike the selection; the label keeps its screen size. */
+.design-draw-target { position: absolute; box-sizing: border-box; pointer-events: none;
+  outline: calc(1px / var(--design-scale, 1)) dashed #1d4ed8; outline-offset: calc(-1px / var(--design-scale, 1)); }
+.design-draw-target-label { position: absolute; left: 0; bottom: 100%; white-space: nowrap;
+  transform: scale(calc(1 / var(--design-scale, 1))); transform-origin: 0 100%;
+  padding: 1px 4px; font-size: 11px; line-height: 1.4; color: #fff; background: #1d4ed8; }

@@ -324,6 +324,7 @@ export const designText = {
   fontSize: { ja: "大きさ", en: "Size" },
   fontWeight: { ja: "太さ", en: "Weight" },
   lineHeight: { ja: "行間", en: "Line height" },
+  drawInto: { ja: "{name}の中へ", en: "Into {name}" },
   lineHeightHelp: { ja: "数はpx、%は文字の大きさに対する割合、数の型のトークンは倍率", en: "A number is px, % is of the font size, a number token is a ratio" },
   letterSpacing: { ja: "字間", en: "Letter spacing" },
   textAlign: { ja: "揃え", en: "Align" },

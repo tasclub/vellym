@@ -92,11 +92,17 @@ function findNode(node: DesignNode, id: string): DesignNode | undefined {
 }
 
 /** The parent a new node goes into: the deepest frame under the point (the board root at least). */
-export function parentFrame(index: BoardIndex, chain: readonly string[]): string | undefined {
-  return chain.find(id => {
+/**
+ * The frame a new node goes into: the deepest unlocked frame under the point (`chain` runs from
+ * the deepest node up to the root). With `up`, the next unlocked frame above that one (the root
+ * stays the root): for drawing beside a child that covers its parent.
+ */
+export function parentFrame(index: BoardIndex, chain: readonly string[], options: { up?: boolean } = {}): string | undefined {
+  const frames = chain.filter(id => {
     const node = index.get(id)?.node;
     return node?.type === "frame" && node.locked !== true;
   });
+  return options.up ? frames[1] ?? frames[0] : frames[0];
 }
 
 /** A frame flowing its children (flex/grid) places them itself: the new child gets no x/y. */

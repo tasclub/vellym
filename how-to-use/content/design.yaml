@@ -61,6 +61,7 @@ spec:
         | `V`・`F`・`R`・`O`・`L`・`P`・`T`・`H` | 選択・フレーム・矩形・楕円・線・ペン・文字・手のひら |
         | ダブルクリック・`Enter`／`Shift+Enter` | 子へ入る／親へ戻る。文字はダブルクリックで編集 |
         | `Ctrl`／`Cmd`+クリック | 重なった要素のうち最も深いものを選ぶ |
+        | 描くツールで`Ctrl`／`Cmd`を押しながら描く | 点線で示した入る先の1つ上の枠に描く（親いっぱいの子に覆われた親へ描くとき） |
         | 矢印／`Shift`+矢印 | 1px／10px移動 |
         | `Ctrl`／`Cmd`+`D`、`Alt`+ドラッグ | 複製 |
         | `Ctrl`／`Cmd`+`C`・`V`・`X`、`Delete` | コピー・貼り付け・切り取り・削除 |
@@ -158,6 +159,7 @@ spec:
             | `V`, `F`, `R`, `O`, `L`, `P`, `T`, `H` | Select, frame, rectangle, ellipse, line, pen, text, hand |
             | Double-click, `Enter` / `Shift+Enter` | Enter a child / move to its parent. Double-click text to edit |
             | `Ctrl` / `Cmd`+click | Select the deepest overlapping element |
+            | Hold `Ctrl` / `Cmd` while drawing with a drawing tool | Draw into the frame one above the dashed target (for a parent covered by a child that fills it) |
             | Arrows / `Shift`+arrows | Move by 1px / 10px |
             | `Ctrl` / `Cmd`+`D`, `Alt`+drag | Duplicate |
             | `Ctrl` / `Cmd`+`C`, `V`, `X`, `Delete` | Copy, paste, cut, delete |

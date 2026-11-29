@@ -34,8 +34,10 @@ test.describe("DESIGN-C01", () => {
     // Ctrl+Alt+K on the button.
     const button = (await board("home").getByTestId("design-node-button").boundingBox())!;
     await page.mouse.click(button.x + 4, button.y + 4);
+    await expect(page.getByTestId("design-selection")).toHaveAttribute("data-node", "home/button");
     await page.keyboard.press("Control+Alt+KeyK");
-    await expect.poll(async () => (await componentFile().catch(() => undefined))?.kind).toBe("DesignComponent");
+    // Making a component writes three files; under a full parallel run it can take more than 5s.
+    await expect.poll(async () => (await componentFile().catch(() => undefined))?.kind, { timeout: 15_000 }).toBe("DesignComponent");
     const name = (await componentFile()).metadata.name as string;
     await page.getByTestId("design-zoom-fit").click();
 

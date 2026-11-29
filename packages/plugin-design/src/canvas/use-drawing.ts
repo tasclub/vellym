@@ -14,13 +14,16 @@ import type { TextEditing } from "../render/text-edit.js";
 import { boardElement, measureNode } from "./overlay.js";
 import type { CanvasModel, Hit } from "./model.js";
 
-interface DrawGesture { pointer: number; tool: DrawTool | "text"; start: Point; client: Point; hit?: Hit; moved: boolean }
+interface DrawGesture { pointer: number; tool: DrawTool | "text"; start: Point; client: Point; hit?: Hit; moved: boolean; up: boolean }
 
 /** Drawing tools, text placed and edited in place, images, and creating or deleting boards. */
 export function useDrawing(m: CanvasModel, tool: Tool, setTool: (tool: Tool) => void) {
   const { store, context, geometry, selected, t } = m;
   const draw = useRef<DrawGesture | undefined>(undefined);
-  const keys = useRef({ shift: false, alt: false });
+  const keys = useRef({ shift: false, alt: false, up: false });
+  /** Where a new node would go (shown on the canvas while a drawing tool is on), and its name. */
+  const [target, setTarget] = useState<{ item: { board: string; id: string }; name: string }>();
+  const lastPoint = useRef<{ x: number; y: number }>(undefined);
   const [busy, setBusy] = useState(false);
   /** A board made with "New board", until it arrives in the canvas's data (then selected and shown). */
   const [added, setAdded] = useState<string>();
@@ -34,9 +37,9 @@ export function useDrawing(m: CanvasModel, tool: Tool, setTool: (tool: Tool) => 
   useLayoutEffect(() => { if (confirmDelete) cancelDelete.current?.focus(); }, [confirmDelete]);
 
   /** The frame under a point (the board root at least) and its world box. */
-  const parentAt = (hit: Hit) => {
+  const parentAt = (hit: Hit, up = false) => {
     const board = geometry.find(item => item.name === hit.board), world = m.world.current;
-    const parentId = board && parentFrame(board.index, hit.chain);
+    const parentId = board && parentFrame(board.index, hit.chain, { up });
     const box = board && parentId !== undefined && world ? measureNode(world, board, parentId) : undefined;
     if (!board || parentId === undefined || !box) return;
     return { board, parentId, box: { cx: box.x + box.width / 2, cy: box.y + box.height / 2,
@@ -153,9 +156,23 @@ export function useDrawing(m: CanvasModel, tool: Tool, setTool: (tool: Tool) => 
   };
 
   const beginDraw = (pointer: number, start: Point, client: Point) => {
-    draw.current = { pointer, tool: tool as DrawTool | "text", start, client, hit: m.hitAt(client.x, client.y), moved: false };
+    draw.current = { pointer, tool: tool as DrawTool | "text", start, client, hit: m.hitAt(client.x, client.y), moved: false, up: keys.current.up };
     m.setHover(undefined);
   };
+  /** The frame a node drawn from this point would go into (nothing off the boards). */
+  const aim = (client: { x: number; y: number } | undefined = lastPoint.current, up = keys.current.up) => {
+    lastPoint.current = client;
+    const drag = draw.current;
+    const hit = drag ? drag.hit : client && m.hitAt(client.x, client.y);
+    const parent = hit && parentAt(hit, drag ? drag.up : up);
+    if (!parent) { setTarget(undefined); return; }
+    const node = parent.board.index.get(parent.parentId)?.node;
+    const board = m.boards.find(row => row.name === parent.board.name);
+    const name = parent.parentId === board?.spec.root.id ? board.title ?? board.name : node?.name ?? parent.parentId;
+    setTarget(current => current?.item.board === parent.board.name && current.item.id === parent.parentId && current.name === name
+      ? current : { item: { board: parent.board.name, id: parent.parentId }, name });
+  };
+  const clearTarget = () => { lastPoint.current = undefined; setTarget(undefined); };
   const moveDraw = (event: { pointerId: number; clientX: number; clientY: number; shiftKey: boolean; altKey: boolean }) => {
     const drag = draw.current;
     if (!drag || drag.pointer !== event.pointerId) return;
@@ -170,12 +187,13 @@ export function useDrawing(m: CanvasModel, tool: Tool, setTool: (tool: Tool) => 
     const drag = draw.current;
     draw.current = undefined;
     m.setMarquee(undefined);
+    clearTarget();
     if (!drag) return;
     setTool("select"); // Like Figma: back to the select tool after each shape.
     const size = drag.tool === "text" ? { width: 0, height: 0 } : DEFAULT_SIZE[drag.tool];
     const rect = drag.moved ? drawBounds(drag.tool === "text" ? "rectangle" : drag.tool, drag.start, end, { square: keys.current.shift, fromCenter: keys.current.alt })
       : { x: drag.start.x, y: drag.start.y, ...size };
-    const parent = drag.hit && parentAt(drag.hit);
+    const parent = drag.hit && parentAt(drag.hit, drag.up);
     if (!parent) {
       if (drag.tool === "frame") void addBoard(drag.moved ? rect : { x: drag.start.x, y: drag.start.y, ...DEFAULT_BOARD });
       else m.setStatus(t("drawOnBoard"));
@@ -193,7 +211,7 @@ export function useDrawing(m: CanvasModel, tool: Tool, setTool: (tool: Tool) => 
     }
     insert(parent.board.name, parent.parentId, createNode(drag.tool, newNodeId(parent.board.index, drag.tool), local, placed));
   };
-  const cancelDraw = () => { draw.current = undefined; m.setMarquee(undefined); };
+  const cancelDraw = () => { draw.current = undefined; m.setMarquee(undefined); clearTarget(); };
 
   const placeImages = async (files: FileList | File[], client?: Point) => {
     if (!context.uploadAsset || !store.editable) return;
@@ -221,6 +239,7 @@ export function useDrawing(m: CanvasModel, tool: Tool, setTool: (tool: Tool) => 
 
   return {
     draw, keys, busy, confirmDelete, setConfirmDelete, cancelDelete, added, clearAdded: () => setAdded(undefined),
+    target, aim, clearTarget,
     editingText, textRange, setTextRange, textEditing, startEditing, finishEditing,
     addBoard, deleteBoards, beginDraw, moveDraw, finishDraw, cancelDraw, placeImages
   };

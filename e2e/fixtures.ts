@@ -186,6 +186,8 @@ export async function openTreeRow(page: import("@playwright/test").Page, options
     if (await back.isVisible()) await back.click({ timeout: 5_000 }).catch(() => undefined);
     try {
       await page.getByRole("treegrid").getByRole("row", options).first().click({ timeout: 5_000 });
+      // The opened page finishes loading before the test measures or clicks in it.
+      await page.waitForLoadState("networkidle");
       return;
     } catch (error) {
       if (attempt >= 3) throw error;

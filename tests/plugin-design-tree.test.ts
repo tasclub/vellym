@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { DesignNode } from "../packages/plugin-design/src/model/types.js";
 import { indexBoard } from "../packages/plugin-design/src/edit/selection.js";
 import { dropTarget, moveInto, moveOut, moveTo, reorder } from "../packages/plugin-design/src/edit/tree.js";
+import { parentFrame } from "../packages/plugin-design/src/tools/shape-tools.js";
 
 const root: DesignNode = { id: "root", type: "frame", width: 400, height: 400, children: [
   { id: "a", type: "rectangle", x: 10, y: 10, width: 10, height: 10 },
@@ -39,5 +40,22 @@ describe("layer moves", () => {
     expect(dropTarget(index, "card", "inside")).toEqual({ parentId: "card", position: 1 });
     expect(dropTarget(index, "a", "inside")).toBeUndefined();
     expect(order(moveTo(root, "a", "root", 3))).toEqual(["card", "b", "a"]);
+  });
+});
+
+describe("the frame a new node goes into", () => {
+  const root: DesignNode = { id: "root", type: "frame", width: 400, height: 300, children: [
+    { id: "main", type: "frame", width: 400, height: 300, children: [
+      { id: "card", type: "frame", width: 100, height: 100, children: [{ id: "dot", type: "ellipse", width: 10, height: 10 }] },
+      { id: "locked", type: "frame", locked: true, width: 100, height: 100, children: [] }] }] } as DesignNode;
+  const index = indexBoard(root);
+  it("is the deepest unlocked frame, or with up the next one above it", () => {
+    expect(parentFrame(index, ["dot", "card", "main", "root"])).toBe("card");
+    expect(parentFrame(index, ["dot", "card", "main", "root"], { up: true })).toBe("main");
+    expect(parentFrame(index, ["main", "root"], { up: true })).toBe("root");
+    // A locked frame is passed over; the root stays the root.
+    expect(parentFrame(index, ["locked", "main", "root"])).toBe("main");
+    expect(parentFrame(index, ["locked", "main", "root"], { up: true })).toBe("root");
+    expect(parentFrame(index, ["root"], { up: true })).toBe("root");
   });
 });

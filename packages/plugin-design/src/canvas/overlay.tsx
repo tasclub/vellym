@@ -161,7 +161,9 @@ export function spacingHandles(world: HTMLElement, board: BoardGeometry, frame: 
 }
 
 export function Overlay({ world, boards, selection, hover, marquee, revision, onBounds, handles = [], rotatable = false, gradient,
-  guides = [], gaps = [], measures = [], spacing, insertion, ghosts = [], gridFrame, cellTarget, pen, proto }: {
+  guides = [], gaps = [], measures = [], spacing, insertion, ghosts = [], gridFrame, cellTarget, pen, proto, drawTarget }: {
+  /** While a drawing tool is on: the frame a new node would go into, and its label. */
+  drawTarget?: { item: Selection; label: string };
   world: RefObject<HTMLDivElement | null>; boards: BoardGeometry[]; selection: Selection[];
   hover?: Selection; marquee?: Bounds; revision: unknown; onBounds: (bounds?: Bounds) => void;
   /** Resize handles to offer around the selection (none while editing is unavailable). */
@@ -314,6 +316,13 @@ export function Overlay({ world, boards, selection, hover, marquee, revision, on
       style={{ left: cellTarget.x, top: cellTarget.y, width: cellTarget.width, height: cellTarget.height }} />}
     {ghosts.map((ghost, i) => <div key={`ghost${i}`} className="design-ghost" data-testid="design-drag-ghost"
       style={{ left: ghost.x, top: ghost.y, width: ghost.width, height: ghost.height }} />)}
+    {drawTarget && (() => {
+      const board = boards.find(row => row.name === drawTarget.item.board), box = board && world.current ? measureNode(world.current, board, drawTarget.item.id) : undefined;
+      return box ? <div className="design-draw-target" data-testid="design-draw-target" data-node={`${drawTarget.item.board}/${drawTarget.item.id}`}
+        style={{ left: box.x, top: box.y, width: box.width, height: box.height, transform: `rotate(${box.rotation}deg)` }}>
+        <span className="design-draw-target-label" data-testid="design-draw-target-label">{drawTarget.label}</span>
+      </div> : null;
+    })()}
     {insertion && <div className="design-insertion" data-testid="design-insertion"
       style={{ left: insertion.x, top: insertion.y, width: insertion.width, height: insertion.height }} />}
     {pen && <PenLayer pen={pen} />}

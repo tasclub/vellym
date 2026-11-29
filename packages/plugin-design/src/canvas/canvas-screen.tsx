@@ -206,6 +206,20 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
     transform.update(event);
   });
   const drawn = useDrawing(m, tool, setTool);
+  // Ctrl/Cmd while a drawing tool is on: the new node goes one frame up, shown at once. Watched on
+  // the window: after picking the tool, the focus is on the toolbar, not on the canvas.
+  useEffect(() => {
+    if (!drawing || tool === "pen") return;
+    const modifier = (event: KeyboardEvent) => {
+      if (event.key !== "Control" && event.key !== "Meta") return;
+      const up = event.type === "keydown";
+      drawn.keys.current.up = up;
+      if (!drawn.draw.current) drawn.aim(undefined, up);
+    };
+    window.addEventListener("keydown", modifier);
+    window.addEventListener("keyup", modifier);
+    return () => { window.removeEventListener("keydown", modifier); window.removeEventListener("keyup", modifier); };
+  });
   // A board made with "New board": selected and shown once its data has arrived (whichever of the
   // creation's answer and the refreshed data comes first), once.
   useLayoutEffect(() => {
@@ -422,7 +436,7 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
             event.preventDefault();
             event.currentTarget.setPointerCapture(event.pointerId);
             const start = m.worldPoint(event.clientX, event.clientY);
-            drawn.keys.current = { shift: event.shiftKey, alt: event.altKey };
+            drawn.keys.current = { shift: event.shiftKey, alt: event.altKey, up: event.ctrlKey || event.metaKey };
             // The prototype's connection dot: drag it to a board.
             if ((event.target as Element).closest?.("[data-proto-handle]") && store.editable && selected.length === 1) {
               proto.begin(event.pointerId, selected[0]!, start);
@@ -431,7 +445,11 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
             // The pen: its edit handles first, then drawing with the pen tool.
             if (pen.editing && pen.pressEdit(event.target as Element, event.pointerId, start, event.altKey)) return;
             if (tool === "pen" && store.editable) { pen.press(start, { x: event.clientX, y: event.clientY }); return; }
-            if (drawing && store.editable) { drawn.beginDraw(event.pointerId, start, { x: event.clientX, y: event.clientY }); return; }
+            if (drawing && store.editable) {
+              drawn.beginDraw(event.pointerId, start, { x: event.clientX, y: event.clientY });
+              drawn.aim({ x: event.clientX, y: event.clientY });
+              return;
+            }
             const stop = (event.target as Element).closest?.("[data-gradient-stop]")?.getAttribute("data-gradient-stop");
             if (stop !== null && stop !== undefined && store.editable && activeGradient && selected.length === 1) {
               transform.beginStop(event.pointerId, start, activeGradient, Number(stop));
@@ -451,12 +469,13 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
             selection.press(event, start);
           }}
           onPointerMove={event => {
-            drawn.keys.current = { shift: event.shiftKey, alt: event.altKey };
+            drawn.keys.current = { shift: event.shiftKey, alt: event.altKey, up: event.ctrlKey || event.metaKey };
             if (proto.move(event.pointerId, m.worldPoint(event.clientX, event.clientY))) return;
             if (pen.editing && pen.moveEdit(event.pointerId, m.worldPoint(event.clientX, event.clientY))) return;
             if (tool === "pen") { pen.moveDrawing(m.worldPoint(event.clientX, event.clientY), event.buttons); return; }
             if (drawn.draw.current) { drawn.moveDraw(event); return; }
-            if (drawing) return;
+            // A drawing tool shows where the new node would go.
+            if (drawing) { if (store.editable && !event.buttons) drawn.aim({ x: event.clientX, y: event.clientY }); return; }
             if (transform.transform.current) {
               if (transform.transform.current.pointer === event.pointerId) transform.update(event);
               return;
@@ -477,7 +496,7 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
           }}
           onPointerCancel={() => { drawn.cancelDraw(); selection.cancel(); transform.end(false); }}
           onLostPointerCapture={() => { if (drawn.draw.current) return; selection.cancel(); transform.end(false); }}
-          onPointerLeave={() => { setHover(undefined); setMeasures([]); }}
+          onPointerLeave={() => { setHover(undefined); setMeasures([]); if (!drawn.draw.current) drawn.clearTarget(); }}
           {...clip.events}
           onDragOver={event => {
             if (store.editable && event.dataTransfer.types.includes(COMPONENT_DRAG_TYPE)) { event.preventDefault(); return; }
@@ -588,7 +607,10 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
               setHover(undefined);
             }
           }}
-          onKeyUp={event => { if (event.code === "Space") space.current = false; if (event.key === "Alt") setMeasures([]); }}
+          onKeyUp={event => {
+            if (event.code === "Space") space.current = false;
+            if (event.key === "Alt") setMeasures([]);
+          }}
           onBlur={() => { space.current = false; }}
           style={{ position: "absolute", inset: 0, overflow: "hidden", touchAction: "none", background: "#e5e7eb",
             color: "#1f2937", cursor: hand ? "grab" : drawing ? "crosshair" : "default" }}>
@@ -632,6 +654,7 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
             <Overlay world={navigation.world} boards={geometry} selection={selected} hover={hover} marquee={marquee}
               revision={preview ?? store.getSnapshot()} onBounds={setSelectionBounds} handles={transform.handles} rotatable={transform.rotatable}
               gradient={gradientItem && isGradient(gradientPaint) ? { item: gradientItem, paint: gradientPaint } : undefined}
+              drawTarget={drawing && drawn.target ? { item: drawn.target.item, label: t("drawInto").replace("{name}", drawn.target.name) } : undefined}
               guides={previews.marks?.guides} gaps={previews.marks?.gaps} measures={measures}
               spacing={spacing} insertion={previews.marks?.insertion} ghosts={previews.marks?.ghosts}
               gridFrame={gridFrame} cellTarget={previews.marks?.cellTarget} pen={pen.shown}
