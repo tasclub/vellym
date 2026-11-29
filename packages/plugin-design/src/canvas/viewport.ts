@@ -56,6 +56,20 @@ export function useViewport({ hand, onHand, bounds, selected, pageKey }: {
     view.current = fitBounds(selection ? [opts.selected!] : opts.bounds, el.clientWidth, el.clientHeight);
     apply();
   };
+  /**
+   * Bring one box (a board with its label) into view: moved to the middle at the current zoom when
+   * it fits there, else zoomed out just enough. Never zoomed in.
+   */
+  const show = (box: Bounds) => {
+    const el = viewport.current;
+    if (!el) return;
+    const width = el.clientWidth, height = el.clientHeight, fitted = fitBounds([box], width, height);
+    if (fitted.scale >= view.current.scale) {
+      const scale = view.current.scale, top = box.y - 28;
+      view.current = { scale, x: width / 2 - (box.x + box.width / 2) * scale, y: height / 2 - (top + (box.height + 28) / 2) * scale };
+    } else view.current = fitted;
+    apply();
+  };
   const reset = () => {
     const el = viewport.current;
     if (el) view.current = zoomAt(view.current, 1, el.clientWidth / 2, el.clientHeight / 2);
@@ -165,5 +179,5 @@ export function useViewport({ hand, onHand, bounds, selected, pageKey }: {
       el.removeEventListener("blur", blur);
     };
   }, []);
-  return { viewport, world, zoomLabel, fit, reset };
+  return { viewport, world, zoomLabel, fit, reset, show };
 }

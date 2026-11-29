@@ -277,3 +277,59 @@ test("static build preserves boards, notes and navigation without editing @DESIG
   await page.getByTestId("design-page-empty").click();
   await expect(page.getByTestId("design-empty")).toHaveText("There are no boards on this page.");
 });
+
+test.describe("New board", () => {
+// The failed creation's 500 is what the last part is about.
+test.use({ allowedErrors: [/status of 500 \(Internal Server Error\) \(http:\/\/127\.0\.0\.1:\d+\/api\/v1\/plugins\/resources\)/] });
+test("a board from New board is selected and brought into view, once, whatever arrives first @DESIGN-A01", async ({ page, server }) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await openCanvas(page, server);
+  await page.getByTestId("design-zoom-reset").click();
+  const area = (await page.getByTestId("design-viewport").boundingBox())!;
+  const inView = async (name: string) => {
+    for (const id of [`design-board-label-${name}`, `design-board-${name}`]) {
+      const b = (await page.getByTestId(id).boundingBox())!;
+      if (b.x < area.x - 1 || b.y < area.y - 1 || b.x + b.width > area.x + area.width + 1 || b.y + b.height > area.y + area.height + 1) return false;
+    }
+    return true;
+  };
+  // The new board goes right of the far board, outside the view; its creation answer comes late.
+  await page.route("**/api/v1/plugins/resources", async route => {
+    await new Promise(resolve => setTimeout(resolve, 400));
+    await route.continue();
+  });
+  await page.getByTestId("design-add-board").click();
+  await expect(page.getByTestId("design-selection")).toHaveAttribute("data-node", /\/root$/);
+  const name = (await page.getByTestId("design-selection").getAttribute("data-node"))!.split("/")[0]!;
+  expect(name).not.toBe("first-board");
+  expect(await inView(name)).toBe(true);
+  // Zoomed out only as much as needed (a 390×844 board fits the view below 100%).
+  expect((await view(page)).scale).toBeLessThanOrEqual(1);
+  // Later data does not move the view back to it.
+  await page.getByTestId("design-zoom-fit").click();
+  const fitted = await view(page);
+  await page.waitForTimeout(800);
+  expect(await view(page)).toEqual(fitted);
+  await page.unroute("**/api/v1/plugins/resources");
+
+  // A failed creation keeps the selection and the view.
+  await page.getByTestId("design-board-label-first-board").click();
+  const before = await view(page);
+  await page.route("**/api/v1/plugins/resources", route => route.fulfill({ status: 500, contentType: "application/json",
+    body: JSON.stringify({ apiSchemaVersion: "1.0", data: null, diagnostics: [{ code: "TEST", severity: "error", message: "failed" }] }) }));
+  await page.getByTestId("design-add-board").click();
+  await expect(page.getByTestId("design-add-board")).toBeEnabled();
+  await expect(page.getByTestId("design-selection")).toHaveAttribute("data-node", "first-board/root");
+  expect(await view(page)).toEqual(before);
+  await page.unroute("**/api/v1/plugins/resources");
+
+  // A board drawn with the frame tool keeps the zoom (it is drawn where it is seen).
+  const zoom = (await view(page)).scale;
+  await page.getByTestId("design-tool-frame").click();
+  const empty = { x: area.x + area.width - 120, y: area.y + area.height - 120 };
+  await page.mouse.move(empty.x, empty.y); await page.mouse.down();
+  await page.mouse.move(empty.x + 40, empty.y + 40, { steps: 3 }); await page.mouse.move(empty.x + 80, empty.y + 80, { steps: 3 }); await page.mouse.up();
+  await expect(page.getByTestId("design-selection")).toHaveAttribute("data-node", /\/root$/);
+  expect((await view(page)).scale).toBe(zoom);
+});
+});

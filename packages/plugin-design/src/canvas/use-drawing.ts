@@ -22,6 +22,8 @@ export function useDrawing(m: CanvasModel, tool: Tool, setTool: (tool: Tool) => 
   const draw = useRef<DrawGesture | undefined>(undefined);
   const keys = useRef({ shift: false, alt: false });
   const [busy, setBusy] = useState(false);
+  /** A board made with "New board", until it arrives in the canvas's data (then selected and shown). */
+  const [added, setAdded] = useState<string>();
   const [confirmDelete, setConfirmDelete] = useState<string[]>();
   const cancelDelete = useRef<HTMLButtonElement>(null);
   /** The text edited in place, and the characters last selected in it (for run formatting). */
@@ -121,6 +123,7 @@ export function useDrawing(m: CanvasModel, tool: Tool, setTool: (tool: Tool) => 
       });
       if (!result.ok) m.setStatus(result.message);
       else if (place) m.setSelected([{ board: result.name, id: "root" }]);
+      else setAdded(result.name);
     } catch {
       m.setStatus(t("createBoardFailed"));
     } finally {
@@ -217,7 +220,7 @@ export function useDrawing(m: CanvasModel, tool: Tool, setTool: (tool: Tool) => 
   };
 
   return {
-    draw, keys, busy, confirmDelete, setConfirmDelete, cancelDelete,
+    draw, keys, busy, confirmDelete, setConfirmDelete, cancelDelete, added, clearAdded: () => setAdded(undefined),
     editingText, textRange, setTextRange, textEditing, startEditing, finishEditing,
     addBoard, deleteBoards, beginDraw, moveDraw, finishDraw, cancelDraw, placeImages
   };

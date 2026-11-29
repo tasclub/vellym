@@ -204,6 +204,15 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
     transform.update(event);
   });
   const drawn = useDrawing(m, tool, setTool);
+  // A board made with "New board": selected and shown once its data has arrived (whichever of the
+  // creation's answer and the refreshed data comes first), once.
+  useLayoutEffect(() => {
+    const board = drawn.added && boards.find(row => row.name === drawn.added);
+    if (!board) return;
+    drawn.clearAdded();
+    setSelected([{ board: board.name, id: board.spec.root.id }]);
+    navigation.show({ x: board.spec.x, y: board.spec.y, width: board.spec.root.width ?? 0, height: board.spec.root.height ?? 0 });
+  }, [drawn.added, boards]);
   const clip = useClipboard(m);
   const onPage = (id: string) => { setPage(id); setSelected([]); setHover(undefined); selection.cancel(); };
   const pageOps = usePages(m, onPage);
