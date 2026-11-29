@@ -49,7 +49,8 @@ export function inspectorContext(m: CanvasModel, extra: {
     measure: (board, id) => m.world.current ? measureLayout(m.world.current, board, id) : undefined,
     ...(extra.autoLayout && extra.editable ? { autoLayout: {
       add(board, id) { extra.beforeChange(); extra.autoLayout!.add(board, id); },
-      remove(board, id) { extra.beforeChange(); extra.autoLayout!.remove(board, id); }
+      remove(board, id) { extra.beforeChange(); extra.autoLayout!.remove(board, id); },
+      addGrid(board, id) { extra.beforeChange(); extra.autoLayout!.addGrid(board, id); }
     } } : {}),
     activeGradient: extra.activeGradient, setActiveGradient: extra.setActiveGradient,
     textRange: extra.textRange, clearTextRange: extra.clearTextRange,

@@ -36,6 +36,7 @@ import { indexWithInstances } from "../edit/components.js";
 import { splitVariantRow, variantRowName } from "../edit/operations.js";
 import type { BoardRow } from "./model.js";
 import { isAutoLayout } from "../edit/autolayout.js";
+import { isGrid } from "../edit/grid.js";
 
 export function CanvasScreen({ context }: PluginViewProps) {
   const data = context.rendererData as unknown as CanvasRendererData;
@@ -149,12 +150,21 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
   const gradientPaint = gradientItem && geometry.find(row => row.name === gradientItem.board)?.index.get(gradientItem.id)?.node[activeGradient!.list]?.[activeGradient!.paint];
   const inspector = inspectorContext(m, { tokens: resolution.context.tokens ?? {}, editable: store.editable && !transform.transform.current,
     activeGradient, setActiveGradient, textRange: drawn.textRange, clearTextRange: () => drawn.setTextRange(undefined),
-    arrange: clip.arrange, beforeChange: drawn.finishEditing, autoLayout: { add: auto.add, remove: auto.remove },
+    arrange: clip.arrange, beforeChange: drawn.finishEditing, autoLayout: { add: auto.add, remove: auto.remove, addGrid: auto.addGrid },
     components: { isComponent: parts.isComponent, goTo: parts.goTo, detach: parts.detachInstance, change: parts.change,
       duplicate: parts.duplicate, title: name => data.components.find(row => row.name === name)?.title } });
   // The one selected auto layout frame shows its padding and gap handles.
   const spacingFrame = store.editable && selected.length === 1 && !transform.transform.current?.reorder
     ? geometry.find(row => row.name === selected[0]!.board)?.index.get(selected[0]!.id)?.node : undefined;
+  // The grid whose cells show: the one selected grid frame, or the grid parent of the one selected node.
+  const gridFrame = useMemo(() => {
+    const item = selected.length === 1 ? selected[0]! : undefined, index = item && geometry.find(row => row.name === item.board)?.index;
+    const entry = index?.get(item!.id);
+    if (!item || !entry) return undefined;
+    if (isGrid(entry.node)) return { board: item.board, id: item.id };
+    const parent = entry.parentId === undefined ? undefined : index!.get(entry.parentId)?.node;
+    return isGrid(parent) ? { board: item.board, id: parent.id } : undefined;
+  }, [selected, geometry]);
   const spacing = useMemo(() => isAutoLayout(spacingFrame) ? { board: selected[0]!.board, frame: spacingFrame } : undefined,
     [spacingFrame, selected]);
   const measureTo = (event: { clientX: number; clientY: number }) => {
@@ -430,7 +440,8 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
               revision={preview ?? store.getSnapshot()} onBounds={setSelectionBounds} handles={transform.handles} rotatable={transform.rotatable}
               gradient={gradientItem && isGradient(gradientPaint) ? { item: gradientItem, paint: gradientPaint } : undefined}
               guides={previews.marks?.guides} gaps={previews.marks?.gaps} measures={measures}
-              spacing={spacing} insertion={previews.marks?.insertion} ghosts={previews.marks?.ghosts} />
+              spacing={spacing} insertion={previews.marks?.insertion} ghosts={previews.marks?.ghosts}
+              gridFrame={gridFrame} cellTarget={previews.marks?.cellTarget} />
           </div>
         </div>
       </div>

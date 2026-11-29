@@ -38,7 +38,7 @@ export interface InspectorContext {
   /** Where the browser laid a node out in its parent (absent without a drawn canvas). */
   measure?(board: string, id: string): LayoutBox | undefined;
   /** Add or remove a frame's auto layout (its children move too, so it is not a plain `update`). */
-  autoLayout?: { add(board: string, id: string): void; remove(board: string, id: string): void };
+  autoLayout?: { add(board: string, id: string): void; remove(board: string, id: string): void; addGrid(board: string, id: string): void };
   /** Instances: the component's title, going to the main component, and putting overrides back. */
   instance?: {
     title(component: string): string | undefined;

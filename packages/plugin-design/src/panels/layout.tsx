@@ -1,6 +1,8 @@
 import type { DesignNode, FrameNode, Layout, Length } from "../model/types.js";
 import { designText } from "../i18n.js";
-import { alignmentCell, alignTo, inFlow, isAutoLayout, packPadding, paddingSides, SIDES } from "../edit/autolayout.js";
+import { alignmentCell, alignTo, flowsLayout, isAutoLayout, packPadding, paddingSides, SIDES } from "../edit/autolayout.js";
+import { isGrid, parseRepeat, repeatTemplate, trackSize } from "../edit/grid.js";
+import { TextInput } from "./component-properties.js";
 import { resizable } from "../edit/transform.js";
 import { MIXED, NumberField, type FieldValue } from "./fields/number-field.js";
 import { registerSection, type InspectorContext, type InspectorTarget } from "./sections.js";
@@ -111,16 +113,16 @@ function sizingOf(node: DesignNode, axis: "width" | "height"): Sizing {
 }
 function sizingOptions(target: InspectorTarget): Sizing[] {
   return ["fixed", ...(target.node.type === "text" || isAutoLayout(target.node) ? ["hug" as const] : []),
-    ...(inFlow(parentOf(target), target.node) ? ["fill" as const] : [])];
+    ...(flowsLayout(parentOf(target)) && target.node.position !== "absolute" ? ["fill" as const] : [])];
 }
 
 /** How a node takes its size (Fixed, Hug, Fill), and whether it leaves its parent's flow. */
 registerSection({
   id: "resizing", tab: "design",
-  when: context => context.targets.length === 1 && (sizingOptions(context.targets[0]!).length > 1 || isAutoLayout(parentOf(context.targets[0]!))),
+  when: context => context.targets.length === 1 && (sizingOptions(context.targets[0]!).length > 1 || flowsLayout(parentOf(context.targets[0]!))),
   render: context => {
     const target = context.targets[0]!, node = target.node, options = sizingOptions(target);
-    const parentFlows = isAutoLayout(parentOf(target)), absolute = node.position === "absolute";
+    const parentFlows = flowsLayout(parentOf(target)), absolute = node.position === "absolute";
     // A flow child has no size fields in "Position and size": show them here while fixed.
     const ownSize = !resizable(target.index, [node.id]).length;
     const choose = (axis: "width" | "height", value: Sizing) => context.update(current => {
@@ -163,6 +165,79 @@ registerSection({
             return { position: "absolute", x: box ? Math.round(box.x * 100) / 100 : 0, y: box ? Math.round(box.y * 100) / 100 : 0 };
           })} />{t(context, "layoutAbsolute")}</label>
       </div>}
+    </section>;
+  }
+}, { before: "layer" });
+
+/**
+ * A frame's grid layout (CSS grid): columns and rows as a count and a size (`repeat(3, 1fr)`), or
+ * any template written as CSS, and the gaps. Adding one to a frame without a layout.
+ */
+registerSection({
+  id: "gridLayout", tab: "design",
+  when: context => context.targets.length === 1 && context.targets[0]!.node.type === "frame"
+    && (context.targets[0]!.node as FrameNode).layout?.display !== "flex",
+  render: context => {
+    const target = context.targets[0]!, node = target.node as FrameNode, layout = node.layout, on = layout?.display === "grid";
+    const setLayout = (patch: Partial<Layout>, mergeKey?: string) => context.update(current =>
+      ({ layout: { ...(current.node as FrameNode).layout, ...patch } } as Partial<DesignNode>), mergeKey);
+    const axis = (key: "gridTemplateColumns" | "gridTemplateRows", name: "columns" | "rows", label: keyof typeof designText) => {
+      const parsed = parseRepeat(layout?.[key]);
+      return <div className="design-field-grid" key={key}>
+        <NumberField testId={`design-grid-${name}-count`} label={t(context, name === "columns" ? "gridColumnCount" : "gridRowCount")}
+          value={parsed?.count ?? (layout?.[key] ? MIXED : undefined)} min={1} mixedLabel={t(context, "gridCustom")} disabled={!context.editable}
+          onCommit={(value, step) => setLayout({ [key]: repeatTemplate(Number(value), parsed?.size ?? (name === "columns" ? "1fr" : "auto")) },
+            step ? `grid:${key}:${target.board}/${node.id}` : undefined)} />
+        <TextInput testId={`design-grid-${name}-size`} label={t(context, name === "columns" ? "gridColumnSize" : "gridRowSize")}
+          value={parsed?.size ?? ""} disabled={!context.editable} onCommit={value => {
+            const size = trackSize(value);
+            if (size) setLayout({ [key]: repeatTemplate(parsed?.count ?? 1, size) });
+          }} />
+        <TextInput testId={`design-grid-${name}`} label={t(context, label)} value={layout?.[key] ?? ""} disabled={!context.editable}
+          onCommit={value => setLayout({ [key]: value === "auto" && name === "rows" ? undefined : value })} />
+      </div>;
+    };
+    return <section className="design-inspector-section" aria-labelledby="design-section-grid">
+      <div className="design-section-head">
+        <h2 id="design-section-grid">{t(context, "sectionGrid")}</h2>
+        {context.editable && context.autoLayout && (on
+          ? <button type="button" data-testid="design-grid-remove" aria-label={t(context, "removeGrid")} title={t(context, "removeGrid")}
+            onClick={() => context.autoLayout!.remove(target.board, node.id)}>−</button>
+          : <button type="button" data-testid="design-grid-add-layout" aria-label={t(context, "addGridLayout")} title={t(context, "addGridLayout")}
+            onClick={() => context.autoLayout!.addGrid(target.board, node.id)}>＋</button>)}
+      </div>
+      {on && <>
+        {axis("gridTemplateColumns", "columns", "gridColumnTemplate")}
+        {axis("gridTemplateRows", "rows", "gridRowTemplate")}
+        <div className="design-field-grid">
+          <NumberField testId="design-field-column-gap" label={t(context, "gridColumnGap")} value={layout?.columnGap ?? layout?.gap ?? 0} min={0}
+            mixedLabel={t(context, "mixed")} disabled={!context.editable} tokens={context.lengthTokens}
+            onCommit={(value, step) => setLayout({ columnGap: typeof value === "number" ? Math.max(0, value) : value as Length },
+              step ? `grid:columnGap:${target.board}/${node.id}` : undefined)} />
+          <NumberField testId="design-field-grid-row-gap" label={t(context, "gridRowGap")} value={layout?.rowGap ?? layout?.gap ?? 0} min={0}
+            mixedLabel={t(context, "mixed")} disabled={!context.editable} tokens={context.lengthTokens}
+            onCommit={(value, step) => setLayout({ rowGap: typeof value === "number" ? Math.max(0, value) : value as Length },
+              step ? `grid:rowGap:${target.board}/${node.id}` : undefined)} />
+        </div>
+      </>}
+    </section>;
+  }
+}, { before: "layer" });
+
+/** Where a child of a grid sits: CSS `grid-column` and `grid-row` (`2`, `1 / 3`, `span 2`; `auto` clears). */
+registerSection({
+  id: "gridChild", tab: "design",
+  when: context => context.targets.length === 1 && isGrid(parentOf(context.targets[0]!)) && context.targets[0]!.node.position !== "absolute",
+  render: context => {
+    const node = context.targets[0]!.node;
+    const set = (key: "gridColumn" | "gridRow") => (value: string) =>
+      context.update(() => ({ [key]: value === "auto" ? undefined : value } as Partial<DesignNode>));
+    return <section className="design-inspector-section" aria-labelledby="design-section-grid-child">
+      <h2 id="design-section-grid-child">{t(context, "sectionGridChild")}</h2>
+      <div className="design-field-grid">
+        <TextInput testId="design-grid-column" label={t(context, "gridChildColumn")} value={node.gridColumn ?? "auto"} disabled={!context.editable} onCommit={set("gridColumn")} />
+        <TextInput testId="design-grid-row" label={t(context, "gridChildRow")} value={node.gridRow ?? "auto"} disabled={!context.editable} onCommit={set("gridRow")} />
+      </div>
     </section>;
   }
 }, { before: "layer" });

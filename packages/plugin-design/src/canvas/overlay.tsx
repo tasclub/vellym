@@ -6,6 +6,7 @@ import { stopOffset, type Gradient } from "../panels/gradient-axis.js";
 import { gridRects, type Distance, type Gap, type Guide } from "../edit/snap.js";
 import type { FrameNode, LayoutGrid } from "../model/types.js";
 import { inFlow, type LayoutBox, type Side } from "../edit/autolayout.js";
+import type { GridTracks } from "../edit/grid.js";
 
 export interface BoardGeometry { name: string; x: number; y: number; index: BoardIndex }
 export interface NodeBox extends Bounds { rotation: number }
@@ -76,6 +77,26 @@ const place: Record<Handle, [number, number]> = {
   nw: [0, 0], n: [50, 0], ne: [100, 0], e: [100, 50], se: [100, 100], s: [50, 100], sw: [0, 100], w: [0, 50]
 };
 
+/**
+ * The tracks of an unrotated grid frame in world units, from the browser: the computed
+ * `grid-template-columns`/`-rows` are the used track sizes in px, placed after the padding with
+ * the computed gaps between them.
+ */
+export function gridTracks(world: HTMLElement, board: BoardGeometry, frameId: string): GridTracks | undefined {
+  const box = measureNode(world, board, frameId), element = nodeElement(world, board.name, frameId);
+  if (!box || !element || Math.abs(box.rotation) > 0.01) return;
+  const style = getComputedStyle(element);
+  const sizes = (value: string) => value.replace(/\[[^\]]*\]/g, " ").split(/\s+/).filter(Boolean).map(part => parseFloat(part)).filter(Number.isFinite);
+  const place = (list: number[], from: number, gap: number) => {
+    let at = from;
+    return list.map(size => { const track = { start: at, size }; at += size + gap; return track; });
+  };
+  return {
+    columns: place(sizes(style.gridTemplateColumns), box.x + (parseFloat(style.paddingLeft) || 0), parseFloat(style.columnGap) || 0),
+    rows: place(sizes(style.gridTemplateRows), box.y + (parseFloat(style.paddingTop) || 0), parseFloat(style.rowGap) || 0)
+  };
+}
+
 /** One spacing handle of an auto layout frame: a padding side or the gap between two children. */
 export interface SpacingHandle { kind: Side | "gap"; x: number; y: number; axis: "x" | "y"; index: number }
 
@@ -116,7 +137,7 @@ export function spacingHandles(world: HTMLElement, board: BoardGeometry, frame: 
 }
 
 export function Overlay({ world, boards, selection, hover, marquee, revision, onBounds, handles = [], rotatable = false, gradient,
-  guides = [], gaps = [], measures = [], spacing, insertion, ghosts = [] }: {
+  guides = [], gaps = [], measures = [], spacing, insertion, ghosts = [], gridFrame, cellTarget }: {
   world: RefObject<HTMLDivElement | null>; boards: BoardGeometry[]; selection: Selection[];
   hover?: Selection; marquee?: Bounds; revision: unknown; onBounds: (bounds?: Bounds) => void;
   /** Resize handles to offer around the selection (none while editing is unavailable). */
@@ -129,7 +150,12 @@ export function Overlay({ world, boards, selection, hover, marquee, revision, on
   spacing?: { board: string; frame: FrameNode };
   /** While reordering in an auto layout: where the drop lands, and the dragged boxes. */
   insertion?: Bounds; ghosts?: readonly Bounds[];
+  /** The grid frame whose cells are drawn (the selected one, or the selection's grid parent). */
+  gridFrame?: { board: string; id: string };
+  /** While moving a grid child: the cells it would take. */
+  cellTarget?: Bounds;
 }) {
+  const [cells, setCells] = useState<Bounds[]>([]);
   const [pills, setPills] = useState<SpacingHandle[]>([]);
   const [boxes, setBoxes] = useState<{ item: Selection; box: NodeBox; hover: boolean }[]>([]);
   const [grids, setGrids] = useState<{ key: string; rect: Bounds; color?: string; pattern: LayoutGrid["pattern"] }[]>([]);
@@ -169,10 +195,17 @@ export function Overlay({ world, boards, selection, hover, marquee, revision, on
       setPills(world.current && board && spacing ? spacingHandles(world.current, board, spacing.frame) : []);
     };
     measureSpacing();
+    const measureCells = () => {
+      const board = gridFrame && boards.find(row => row.name === gridFrame.board);
+      const tracks = world.current && board && gridFrame ? gridTracks(world.current, board, gridFrame.id) : undefined;
+      setCells(tracks ? tracks.rows.flatMap(row => tracks.columns.map(column =>
+        ({ x: column.start, y: row.start, width: column.size, height: row.size }))) : []);
+    };
+    measureCells();
     // Board portals mount in their own layout effect; measure once after that commit too.
-    const frame = requestAnimationFrame(() => { measure(); measureSpacing(); });
+    const frame = requestAnimationFrame(() => { measure(); measureSpacing(); measureCells(); });
     return () => cancelAnimationFrame(frame);
-  }, [world, boards, selection, hover, revision, onBounds, spacing]);
+  }, [world, boards, selection, hover, revision, onBounds, spacing, gridFrame?.board, gridFrame?.id]);
   const frame = selectionFrame(boxes.filter(entry => !entry.hover).map(entry => entry.box));
   const target = gradient && boxes.find(entry => !entry.hover && entry.item.board === gradient.item.board && entry.item.id === gradient.item.id)?.box;
   const at = (t: number) => {
@@ -221,6 +254,10 @@ export function Overlay({ world, boards, selection, hover, marquee, revision, on
       data-layout-handle={pill.kind === "gap" ? "gap" : `padding-${pill.kind}`}
       data-testid={pill.kind === "gap" ? `design-spacing-gap-${pill.index}` : `design-spacing-${pill.kind}`}
       style={{ left: pill.x, top: pill.y }} />)}
+    {cells.map((cell, i) => <div key={`cell${i}`} className="design-grid-cell" data-testid="design-grid-cell"
+      style={{ left: cell.x, top: cell.y, width: cell.width, height: cell.height }} />)}
+    {cellTarget && <div className="design-grid-cell-target" data-testid="design-grid-cell-target"
+      style={{ left: cellTarget.x, top: cellTarget.y, width: cellTarget.width, height: cellTarget.height }} />}
     {ghosts.map((ghost, i) => <div key={`ghost${i}`} className="design-ghost" data-testid="design-drag-ghost"
       style={{ left: ghost.x, top: ghost.y, width: ghost.width, height: ghost.height }} />)}
     {insertion && <div className="design-insertion" data-testid="design-insertion"

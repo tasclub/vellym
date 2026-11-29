@@ -1,6 +1,7 @@
 import type { DesignNode } from "../model/types.js";
 import { addAutoLayout, removeAutoLayout, wrapInAutoLayout, type MeasureLayout } from "../edit/autolayout.js";
 import { byBoard, type CanvasModel } from "./model.js";
+import { addGrid } from "../edit/grid.js";
 import { measureLayout } from "./overlay.js";
 
 /** Shift+A and the panel's add/remove: auto layout changes measured from the drawn board. */
@@ -34,5 +35,6 @@ export function useAutoLayout(m: CanvasModel) {
   };
   const add = (board: string, id: string) => change(board, root => addAutoLayout(root, id, measure(board)));
   const remove = (board: string, id: string) => change(board, root => removeAutoLayout(root, id, measure(board)));
-  return { wrap, add, remove, measure };
+  const grid = (board: string, id: string) => change(board, root => addGrid(root, id));
+  return { wrap, add, remove, addGrid: grid, measure };
 }

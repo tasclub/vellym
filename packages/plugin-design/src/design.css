@@ -100,6 +100,8 @@
 .design-spacing-x { width: calc(4px / var(--design-scale, 1)); height: calc(16px / var(--design-scale, 1)); cursor: ew-resize; }
 .design-insertion { position: absolute; box-sizing: border-box; background: #1d4ed8;
   min-width: calc(2px / var(--design-scale, 1)); min-height: calc(2px / var(--design-scale, 1)); }
+.design-grid-cell { position: absolute; box-sizing: border-box; outline: calc(1px / var(--design-scale, 1)) dashed #db2777; outline-offset: calc(-1px / var(--design-scale, 1)); }
+.design-grid-cell-target { position: absolute; box-sizing: border-box; background: #db277726; box-shadow: inset 0 0 0 calc(2px / var(--design-scale, 1)) #db2777; }
 .design-ghost { position: absolute; box-sizing: border-box; background: #1d4ed81a;
   box-shadow: inset 0 0 0 calc(1px / var(--design-scale, 1)) #1d4ed8; }
 .design-handle, .design-rotate {

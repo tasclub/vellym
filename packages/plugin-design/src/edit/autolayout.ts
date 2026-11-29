@@ -117,7 +117,12 @@ export function addAutoLayout(root: DesignNode, frameId: string, measure: Measur
   return updateNodes(root, new Map([[frameId, { layout, children, padding } as Partial<DesignNode>]]));
 }
 
-const FLEX_KEYS = ["display", "flexDirection", "gap", "justifyContent", "alignItems", "flexWrap", "rowGap", "columnGap"] as const;
+const FLEX_KEYS = ["display", "flexDirection", "gap", "justifyContent", "alignItems", "flexWrap", "rowGap", "columnGap",
+  "gridTemplateColumns", "gridTemplateRows"] as const;
+/** A frame whose children the browser places (flex or grid). */
+export function flowsLayout(node: DesignNode | undefined): node is FrameNode {
+  return node?.type === "frame" && (node.layout?.display === "flex" || node.layout?.display === "grid");
+}
 /** A node keeps hugging only where it still can: text, or a frame that keeps its own auto layout. */
 const canHug = (node: DesignNode) => node.type === "text" || isAutoLayout(node);
 function fixedSizing(node: DesignNode, box: LayoutBox | undefined, hug: boolean): Partial<DesignNode> {
@@ -141,12 +146,13 @@ function fixedSizing(node: DesignNode, box: LayoutBox | undefined, hug: boolean)
  */
 export function removeAutoLayout(root: DesignNode, frameId: string, measure: MeasureLayout): DesignNode | undefined {
   const index = indexBoard(root), frame = index.get(frameId)?.node;
-  if (!isAutoLayout(frame)) return;
+  if (!flowsLayout(frame)) return;
   const changes = new Map<string, Partial<DesignNode>>();
   for (const child of frame.children) {
     const box = measure(child.id);
     if (!box && child.visible !== false && child.position !== "absolute") return;
-    const patch: Partial<DesignNode> = { ...fixedSizing(child, box, canHug(child)), position: undefined };
+    const patch: Partial<DesignNode> = { ...fixedSizing(child, box, canHug(child)), position: undefined,
+      ...(child.gridColumn !== undefined || child.gridRow !== undefined ? { gridColumn: undefined, gridRow: undefined } : {}) };
     if (child.position !== "absolute" && box) { patch.x = round(box.x); patch.y = round(box.y); }
     changes.set(child.id, patch);
   }

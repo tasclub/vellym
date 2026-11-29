@@ -7,7 +7,8 @@ import { angleOf, HANDLES, moveNodes, movable, resizable, resizeNodes, rotate, r
   type Handle, type WorldBox } from "../edit/transform.js";
 import { isGradient, positionAt, type Gradient } from "../panels/gradient-axis.js";
 import type { PaintList } from "../panels/sections.js";
-import { enclosing, measureNode, nodeElement } from "./overlay.js";
+import { enclosing, gridTracks, measureNode, nodeElement } from "./overlay.js";
+import { cellAt, cellBox, isGrid, placement, spanOf, type GridTracks } from "../edit/grid.js";
 import { inFlow, insertionIndex, insertionLine, isAutoLayout, packPadding, paddingSides, reorderInto, SIDES, type Side } from "../edit/autolayout.js";
 import { gridLines, handleEdges, snapBox, type Gap, type Guide, type SnapTargets } from "../edit/snap.js";
 import { resizeBox } from "../edit/transform.js";
@@ -16,7 +17,9 @@ import { byBoard, type CanvasModel } from "./model.js";
 
 /** A drag of the selection: the model changes only on release (one undo step). */
 export interface TransformGesture {
-  pointer: number; kind: "move" | "resize" | "rotate" | "gradient" | "reorder" | "spacing"; handle?: Handle;
+  pointer: number; kind: "move" | "resize" | "rotate" | "gradient" | "reorder" | "spacing" | "grid"; handle?: Handle;
+  /** Moving a grid child: the parent's tracks, the child's span, and the cell it would take. */
+  grid?: { board: string; id: string; tracks: GridTracks; span: { columns: number; rows: number }; box: Bounds; cell?: { column: number; row: number } };
   /** Dragging flow children of auto layouts: their boxes at the start, and where they would land. */
   reorder?: { board: string; ids: string[]; boxes: Bounds[]; target?: { parentId: string; at: number } };
   /** Dragging an auto layout frame's padding side or gap: the value at the start (px). */
@@ -38,7 +41,7 @@ export interface TransformGesture {
 export function usePreviews() {
   const [preview, setPreview] = useState<ReadonlyMap<string, DesignNode>>();
   const [previewPositions, setPreviewPositions] = useState<ReadonlyMap<string, BoardPosition>>();
-  const [marks, setMarks] = useState<{ guides: Guide[]; gaps: Gap[]; insertion?: Bounds; ghosts?: Bounds[] }>();
+  const [marks, setMarks] = useState<{ guides: Guide[]; gaps: Gap[]; insertion?: Bounds; ghosts?: Bounds[]; cellTarget?: Bounds }>();
   return { preview, setPreview, previewPositions, setPreviewPositions, marks, setMarks };
 }
 export type Previews = ReturnType<typeof usePreviews>;
@@ -62,7 +65,7 @@ export function useTransform(m: CanvasModel, previews: Previews) {
     start: { x: number; y: number }, handle?: Handle) => {
     const world = m.world.current;
     if (!world || !store.editable) return;
-    if (kind === "move" && beginReorder(pointer, items, start)) return;
+    if (kind === "move" && (beginGridMove(pointer, items, start) || beginReorder(pointer, items, start))) return;
     const ids = byBoard(items), roots = new Map<string, DesignNode>();
     const boxes = new Map<string, Map<string, WorldBox>>(), rotations = new Map<string, Map<string, number>>();
     const all: WorldBox[] = [];
@@ -123,6 +126,23 @@ export function useTransform(m: CanvasModel, previews: Previews) {
     m.setHover(undefined);
     return true;
   };
+  /** One child of a grid frame (not taken out with absolute) moves between the parent's cells. */
+  const beginGridMove = (pointer: number, items: readonly Selection[], start: { x: number; y: number }) => {
+    const item = items.length === 1 ? items[0]! : undefined, board = item && geometry.find(row => row.name === item.board);
+    const entry = board?.index.get(item!.id), world = m.world.current, root = item && m.savedRoot(item.board);
+    if (!item || !board || !entry || entry.parentId === undefined || !world || !root || item.id.includes("/")) return false;
+    if (!isGrid(board.index.get(entry.parentId)?.node) || entry.node.position === "absolute") return false;
+    const tracks = gridTracks(world, board, entry.parentId), measured = measureNode(world, board, item.id);
+    if (!tracks || !measured) return false;
+    const box = enclosing(measured);
+    transform.current = { pointer, kind: "grid", start, roots: new Map([[item.board, root]]), ids: new Map([[item.board, [item.id]]]),
+      boxes: new Map(), rotations: new Map(), positions: new Map(), angle: 0,
+      grid: { board: item.board, id: item.id, tracks, box,
+        span: { columns: spanOf(entry.node.gridColumn), rows: spanOf(entry.node.gridRow) } } };
+    m.setHover(undefined);
+    return true;
+  };
+
   /** The auto layout under the pointer (not one being dragged) and the place among its children. */
   const dropAt = (clientX: number, clientY: number, point: { x: number; y: number }, drag: NonNullable<TransformGesture["reorder"]>) => {
     const hit = m.hitAt(clientX, clientY), board = geometry.find(row => row.name === drag.board), world = m.world.current;
@@ -223,7 +243,7 @@ export function useTransform(m: CanvasModel, previews: Previews) {
   const copyOnDrag = (restore: Selection[]) => {
     const started = transform.current;
     // A reorder moves the originals (Figma's Alt+drag copy applies to free nodes only).
-    if (!started || started.kind === "reorder") return;
+    if (!started || started.kind === "reorder" || started.kind === "grid") return;
     const copies: Selection[] = [];
     started.origins = new Map(started.roots);
     for (const [name, root] of started.roots) {
@@ -242,6 +262,16 @@ export function useTransform(m: CanvasModel, previews: Previews) {
     if (!drag) return;
     const point = m.worldPoint(event.clientX, event.clientY);
     let dx = point.x - drag.start.x, dy = point.y - drag.start.y;
+    if (drag.kind === "grid" && drag.grid) {
+      const { tracks, span, box } = drag.grid, found = cellAt(tracks, point);
+      // The whole span stays inside the grid.
+      const cell = found && { column: Math.max(1, Math.min(found.column, tracks.columns.length - span.columns + 1)),
+        row: Math.max(1, Math.min(found.row, tracks.rows.length - span.rows + 1)) };
+      drag.grid.cell = cell;
+      previews.setMarks({ guides: [], gaps: [], cellTarget: cell && cellBox(tracks, cell.column, cell.row, span),
+        ghosts: [{ ...box, x: box.x + dx, y: box.y + dy }] });
+      return;
+    }
     if (drag.kind === "reorder" && drag.reorder) {
       const drop = dropAt(event.clientX, event.clientY, point, drag.reorder);
       drag.reorder.target = drop?.target;
@@ -314,6 +344,17 @@ export function useTransform(m: CanvasModel, previews: Previews) {
     const drag = transform.current;
     transform.current = undefined;
     if (!drag) return false;
+    if (drag.kind === "grid" && drag.grid) {
+      const { board, id, span, cell } = drag.grid, before = drag.roots.get(board)!;
+      if (commit && cell) {
+        const after = updateNodes(before, new Map([[id, { gridColumn: placement(cell.column, span.columns), gridRow: placement(cell.row, span.rows) }]]));
+        const node = indexBoard(before).get(id)?.node, moved = indexBoard(after).get(id)?.node;
+        if (node && moved && (node.gridColumn !== moved.gridColumn || node.gridRow !== moved.gridRow))
+          store.apply({ changes: [{ targetName: board, before, after }] });
+      }
+      previews.setMarks(undefined);
+      return true;
+    }
     if (drag.kind === "reorder" && drag.reorder) {
       const { board, ids, target } = drag.reorder, before = drag.roots.get(board)!;
       const after = commit && target ? reorderInto(before, ids, target.parentId, target.at) : undefined;
