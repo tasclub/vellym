@@ -39,7 +39,7 @@ export class DesignStore {
   private implementations = new Map<string, string[]>();
   private known: Snapshot;
   /** Hashes our own saves replaced: data still showing one of them is stale, not an external edit. */
-  private replaced = new Map<string, Set<string>>();
+  private replaced = new Map<string, Set<string | undefined>>();
   private dirty = new Map<string, number>();
   private revision = 0;
   private saving = false;
@@ -104,7 +104,7 @@ export class DesignStore {
       const result = await this.context.saveFile(path, value, { baseHash });
       if (result.ok && result.hash) {
         const old = this.known.get(path);
-        if (old) this.replaced.set(path, new Set([...this.replaced.get(path) ?? [], old]));
+        this.replaced.set(path, new Set([...this.replaced.get(path) ?? [], old]));
         this.known.set(path, result.hash);
       }
       return result;
@@ -161,10 +161,13 @@ export class DesignStore {
     const incoming = hashes(data);
     // A refresh taken between the files of one multi-file save still carries the hashes this save
     // replaced: it is out of date, so wait for the next one instead of reloading everything.
-    const stale = [...this.known].some(([name, hash]) => incoming.get(name) !== hash && this.replaced.get(name)?.has(incoming.get(name) ?? ""));
+    const changed = [...this.known].filter(([name, hash]) => incoming.get(name) !== hash);
+    // Unknown hashes remain real external changes even alongside stale self notifications.
+    if (changed.some(([name]) => !this.replaced.get(name)?.has(incoming.get(name)))) { this.externalChange(); return; }
+    const stale = changed.length > 0;
     if (stale) return;
     if (!unchangedHashes(this.known, incoming)) { this.externalChange(); return; }
-    this.replaced.clear();
+    // Keep replaced hashes for the lifetime of this store: notifications can arrive out of order.
     // Newly created resources have no previous model/hash to invalidate. In
     // particular, the host's "New board" flow must not look like an external edit.
     this.known = incoming;

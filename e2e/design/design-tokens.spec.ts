@@ -97,3 +97,125 @@ test("tokens: create, refer from a value, modes change the colour and are rememb
   expect((await json(project.content, "tokens-canvas.tokens.json")).color).toBeUndefined();
   expect(await paint(page)).toContain("0.8 0.2 0.2");
 });
+
+test("queued mode edits use the last successful hash despite delayed old notifications @DESIGN-C02", async ({ page, server, project }) => {
+  const tokens = Object.fromEntries(["a", "b", "c"].map(key => [key, { $type: "fontFamily", $value: key }]));
+  await writeFile(path.join(project.content, "design/base.tokens.json"), JSON.stringify(tokens));
+  await writeFile(path.join(project.content, "design/base.resolver.json"), JSON.stringify({
+    version: "2025.10", sets: { base: { sources: [{ $ref: "base.tokens.json" }] } },
+    modifiers: { theme: { contexts: { light: [], dark: [] }, default: "light" } },
+    resolutionOrder: [{ $ref: "#/sets/base" }, { $ref: "#/modifiers/theme" }]
+  }));
+  const document = parse(await readFile(path.join(project.content, "design/canvas.yaml"), "utf8"));
+  document.spec.tokens = { files: ["base.tokens.json"], resolver: "base.resolver.json" };
+  await writeFile(path.join(project.content, "design/canvas.yaml"), stringify(document));
+  let oldView: string | undefined;
+  let freeze = false;
+  let staleNotifications = 0;
+  await page.route("**/api/v1/plugins/views/**", async route => {
+    if (freeze && oldView) {
+      staleNotifications++;
+      return route.fulfill({ status: 200, contentType: "application/json", body: oldView });
+    }
+    const response = await route.fetch();
+    oldView = await response.text();
+    await route.fulfill({ response });
+  });
+  await openCanvas(page, server);
+  await page.getByTestId("design-tokens-open").click();
+  await expect(page.getByTestId("design-token-mode-a-dark")).toBeVisible();
+  let reloads = 0;
+  page.on("framenavigated", frame => { if (frame === page.mainFrame()) reloads++; });
+  freeze = true;
+  let release!: () => void;
+  const held = new Promise<void>(resolve => { release = resolve; });
+  const writes: { baseHash: string; value: unknown }[] = [];
+  const hashes: string[] = [];
+  await page.route("**/api/v1/plugins/files", async route => {
+    writes.push(route.request().postDataJSON());
+    const response = await route.fetch();
+    const body = await response.json();
+    expect(response.status(), JSON.stringify(body)).toBe(200);
+    hashes.push(body.data.hash);
+    if (writes.length === 1) await held;
+    await route.fulfill({ response });
+  });
+  try {
+    await page.getByTestId("design-token-mode-a-dark").fill("first");
+    await page.getByTestId("design-token-mode-b-dark").focus();
+    await expect.poll(() => writes.length).toBe(1);
+    await page.getByTestId("design-token-mode-b-dark").fill("second");
+    await page.getByTestId("design-token-mode-c-dark").focus();
+    await page.getByTestId("design-token-mode-c-dark").fill("third");
+    await page.getByTestId("design-tokens-close").focus();
+    expect(writes).toHaveLength(1);
+  } finally { release(); }
+  await expect.poll(() => hashes.length).toBe(3);
+  expect(writes.slice(1).map(write => write.baseHash)).toEqual(hashes.slice(0, 2));
+  const expected = [{ a: { $type: "fontFamily", $value: "first" }, b: { $type: "fontFamily", $value: "second" }, c: { $type: "fontFamily", $value: "third" } }];
+  await expect.poll(async () => (await json(project.content, "base.resolver.json")).modifiers.theme.contexts.dark).toEqual(expected);
+  await expect(page.getByTestId("design-reloaded")).toHaveCount(0);
+  expect(staleNotifications).toBeGreaterThanOrEqual(2);
+  expect(reloads).toBe(0);
+  freeze = false;
+  await page.reload();
+  await page.getByRole("treegrid").getByRole("row", { name: /tokens-canvas/ }).click();
+  await page.getByTestId("design-tokens-open").click();
+  for (const [key, value] of [["a", "first"], ["b", "second"], ["c", "third"]]) {
+    await expect(page.getByTestId(`design-token-mode-${key}-dark`)).toHaveValue(value!);
+  }
+});
+
+test("new tokens and modes are available before their notifications @DESIGN-C02", async ({ page, server, project }) => {
+  let snapshot: string | undefined;
+  await page.route("**/api/v1/plugins/views/**", async route => {
+    if (snapshot) return route.fulfill({ status: 200, contentType: "application/json", body: snapshot });
+    const response = await route.fetch();
+    snapshot = await response.text();
+    await route.fulfill({ response });
+  });
+  await openCanvas(page, server);
+  await page.getByTestId("design-tokens-open").click();
+  await type(page.getByTestId("design-token-new-path"), "color.new");
+  await type(page.getByTestId("design-token-new-value"), "#112233");
+  await expect(page.getByTestId("design-token-row-color.new")).toBeVisible();
+  await type(page.getByTestId("design-token-description-color.new"), "Immediately editable");
+  await type(page.getByTestId("design-mode-contexts"), "light, dark");
+  await expect(page.getByTestId("design-token-mode-color.new-dark")).toBeVisible();
+  await type(page.getByTestId("design-token-mode-color.new-dark"), "#445566");
+  await expect.poll(async () => (await json(project.content, "tokens-canvas.tokens.json"))?.color?.new?.$description).toBe("Immediately editable");
+  await expect.poll(async () => (await json(project.content, "tokens-canvas.resolver.json"))?.modifiers?.theme?.contexts?.dark?.[0]?.color?.new?.$value?.hex).toBe("#445566");
+  await expect.poll(async () => (await canvas(project.content)).tokens).toEqual({
+    files: ["tokens-canvas.tokens.json"], resolver: "tokens-canvas.resolver.json"
+  });
+  await expect(page.getByTestId("design-reloaded")).toHaveCount(0);
+});
+
+test.describe("external token conflict", () => {
+  test.use({ allowedErrors: [/Failed to load resource: the server responded with a status of 409/] });
+  test("a real external token update still rejects the stale PUT @DESIGN-C02", async ({ page, server, project }) => {
+    page.on("dialog", dialog => dialog.accept());
+    await openCanvas(page, server);
+    await page.getByTestId("design-tokens-open").click();
+    await type(page.getByTestId("design-token-new-path"), "color.brand");
+    await type(page.getByTestId("design-token-new-value"), "#112233");
+    await expect(page.getByTestId("design-token-row-color.brand")).toBeVisible();
+    let external: unknown;
+    await page.route("**/api/v1/plugins/files", async route => {
+      const body = route.request().postDataJSON();
+      external = { ...await json(project.content, "tokens-canvas.tokens.json"), external: { $type: "number", $value: 42 } };
+      await writeFile(path.join(project.content, body.relativePath), JSON.stringify(external));
+      // Send the actual captured baseHash to the real server after the external write.
+      const response = await route.fetch();
+      expect(response.status()).toBe(409);
+      await route.fulfill({ response });
+    });
+    const conflict = page.waitForResponse(response => response.url().endsWith("/api/v1/plugins/files") && response.status() === 409);
+    const reloaded = page.waitForEvent("load");
+    await page.getByTestId("design-token-description-color.brand").fill("Must not overwrite");
+    await page.getByTestId("design-tokens-close").focus();
+    await conflict;
+    await reloaded;
+    await expect.poll(() => json(project.content, "tokens-canvas.tokens.json")).toEqual(external);
+  });
+});

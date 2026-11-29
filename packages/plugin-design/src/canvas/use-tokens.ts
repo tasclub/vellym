@@ -11,6 +11,7 @@ import {
   addContext, countAlias, newResolver, removeToken, renameInResolver, renameToken, replaceAlias, setModeValue, setToken, type Doc
 } from "../tokens/edit.js";
 import { designText } from "../i18n.js";
+import { TokenFileState } from "./token-file-state.js";
 
 const join = (folder: string, file: string) => [folder, file].filter(Boolean).join("/");
 /** A path written in the canvas (relative to its file), as the registered file's path. */
@@ -33,27 +34,27 @@ function relativeTo(canvas: string, reference: string): string {
 export function useTokens({ context, data, store, locale, setStatus }: {
   context: PluginRenderContext; data: CanvasRendererData; store: DesignStore; locale: "ja" | "en"; setStatus(text: string): void;
 }) {
-  const t = (key: keyof typeof designText) => designText[key][locale];
-  /** What we saved, until the host's next refresh shows it (keyed by path). */
-  // A ref, so a save right after another (in the same handler) already builds on it; the state re-renders.
-  const saved = useRef<Record<string, { value: unknown; hash?: string; before: string | null }>>({});
+  const state = useRef(new TokenFileState()).current;
+  state.observe(data.tokenFiles ?? []);
+  // Queued callbacks must read the current renderer context, not the render that enqueued them.
+  const latest = useRef({ data, context, locale, setStatus });
+  latest.current = { data, context, locale, setStatus };
   const [, setVersion] = useState(0);
-  const local = saved.current;
   const [open, setOpen] = useState(false);
-  const canvas = data.canvas, settings = canvas?.spec.tokens as CanvasTokens | undefined;
-  const incoming = new Map((data.tokenFiles ?? []).map(file => [file.relativePath, file]));
-  /** Our saved copy wins while the host still shows the version it replaced. */
-  const current = (path: string): PluginFileRecord | undefined => {
-    const own = saved.current[path], file = incoming.get(path);
-    if (own && (!file || file.hash === own.before || file.hash === own.hash)) return { relativePath: path, value: own.value, hash: own.hash ?? file?.hash ?? "" } as PluginFileRecord;
-    return file;
+  const currentCanvas = () => latest.current.data.canvas;
+  const currentSettings = () => {
+    const canvas = currentCanvas();
+    return canvas ? store.tokensRef(canvas.name) ?? undefined : undefined;
   };
-  const files: PluginFileRecord[] = [...new Set([...incoming.keys(), ...Object.keys(local)])].flatMap(path => {
-    const file = current(path);
-    return file ? [file] : [];
-  });
-  const tokenPath = canvas && settings?.files?.[0] ? relativeTo(canvas.relativePath, settings.files[0]) : undefined;
-  const resolverPath = canvas && settings?.resolver ? relativeTo(canvas.relativePath, settings.resolver) : undefined;
+  const filePath = (kind: "token" | "resolver") => {
+    const canvas = currentCanvas(), settings = currentSettings();
+    const reference = kind === "token" ? settings?.files?.[0] : settings?.resolver;
+    return canvas && reference ? relativeTo(canvas.relativePath, reference) : undefined;
+  };
+  const current = (path: string) => state.get(path);
+  const canvas = data.canvas;
+  const files: PluginFileRecord[] = state.files();
+  const tokenPath = filePath("token"), resolverPath = filePath("resolver");
   const tokenDoc = (tokenPath ? current(tokenPath)?.value : undefined) as Doc | undefined;
   const resolverDoc = (resolverPath ? current(resolverPath)?.value : undefined) as Doc | undefined;
   const editable = store.editable && !!context.saveFile && !!canvas;
@@ -66,26 +67,33 @@ export function useTokens({ context, data, store, locale, setStatus }: {
     return run;
   };
   const save = async (path: string, value: unknown) => {
-    if (!context.saveFile) return false;
+    if (!latest.current.context.saveFile || !store.editable) return false;
     const baseHash = current(path)?.hash ?? null;
-    const result = await store.saveFile(path, value, baseHash || null);
+    let result;
+    try { result = await store.saveFile(path, value, baseHash || null); }
+    catch (error) { latest.current.setStatus(String(error)); return false; }
     if (!result.ok) {
-      if (result.reason === "conflict") { setStatus(t("tokensConflict")); window.location.reload(); }
-      else setStatus(result.message);
+      if (result.reason === "conflict") {
+        latest.current.setStatus(designText.tokensConflict[latest.current.locale]);
+        window.location.reload();
+      } else latest.current.setStatus(result.message);
       return false;
     }
-    saved.current = { ...saved.current, [path]: { value, hash: result.hash, before: baseHash || null } };
+    if (!result.hash) { latest.current.setStatus("Missing saved token file hash"); return false; }
+    state.acknowledge(path, value, result.hash);
     setVersion(version => version + 1);
     return true;
   };
   /** Link the canvas to its token files (one store change). */
   const link = (next: CanvasTokens) => {
+    const canvas = currentCanvas();
     if (!canvas) return;
     const before = store.tokensRef(canvas.name);
     store.apply({ changes: [{ targetName: canvas.name, field: "tokensRef", before: before ?? undefined, after: next }] });
   };
   /** The token file, made (empty) and linked when the canvas has none. */
   const ensureFile = async (): Promise<string | undefined> => {
+    const tokenPath = filePath("token"), canvas = currentCanvas(), settings = currentSettings();
     if (tokenPath) return tokenPath;
     if (!canvas) return;
     const name = `${canvas.name}.tokens.json`, path = join(folderOf(canvas.relativePath), name);
@@ -101,7 +109,7 @@ export function useTokens({ context, data, store, locale, setStatus }: {
   });
   /** The Resolver as saved last (read when the queued save runs). */
   const writeResolver = (change: (doc: Doc) => Doc | undefined) => serial(async () => {
-    const path = resolverPath, doc = path ? current(path)?.value as Doc | undefined : undefined;
+    const path = filePath("resolver"), doc = path ? current(path)?.value as Doc | undefined : undefined;
     const next = doc && change(doc);
     return !!path && !!next && await save(path, next);
   });
@@ -131,7 +139,7 @@ export function useTokens({ context, data, store, locale, setStatus }: {
   const rename = async (from: string, to: string) => {
     if (!await writeTokens(doc => renameToken(doc, from, to))) return false;
     // The modes' own values move with it.
-    if (resolverPath) await writeResolver(doc => renameInResolver(doc, from, to));
+    if (filePath("resolver")) await writeResolver(doc => renameInResolver(doc, from, to));
     references(from, `{${to}}`);
     return true;
   };
@@ -148,13 +156,14 @@ export function useTokens({ context, data, store, locale, setStatus }: {
   };
   /** The first mode axis: a Resolver over the token file, linked from the canvas. */
   const createModes = (modifier: string, contexts: string[]) => serial(async () => {
-    if (!canvas || resolverPath || !contexts.length) return;
+    const canvas = currentCanvas();
+    if (!canvas || filePath("resolver") || !contexts.length) return;
     const file = await ensureFile();
     if (!file) return;
     const name = `${canvas.name}.resolver.json`, path = join(folderOf(canvas.relativePath), name);
     // The Resolver sits next to the token file, so it refers to it by its name.
     if (!await save(path, newResolver(file.split("/").at(-1)!, modifier, contexts))) return;
-    link({ ...(store.tokensRef(canvas.name) ?? settings ?? { files: [file.split("/").at(-1)!] }), resolver: name });
+    link({ ...(currentSettings() ?? { files: [file.split("/").at(-1)!] }), resolver: name });
   });
   const addMode = (modifier: string, context: string) => writeResolver(doc => addContext(doc, modifier, context));
   const setModeToken = (modifier: string, context: string, path: string, token: Doc | undefined) =>
