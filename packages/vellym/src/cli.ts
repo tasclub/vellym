@@ -134,7 +134,7 @@ async function validateCommand(args: string[]): Promise<number> {
     packageNames: loaded.config.plugins,
     hostVersion: VELLYM_VERSION
   });
-  const repository = await loadRepository(loaded.contentRoot, undefined, pluginKinds(plugins));
+  const repository = await loadRepository(loaded.contentRoot, undefined, { ...pluginKinds(plugins), assetsRoot: loaded.assetsRoot });
   const diagnostics = [...repository.diagnostics, ...plugins.diagnostics, ...await diagnoseAssets(loaded, repository), ...await diagnoseFileLinks(loaded, repository)];
   const summary = messages.validateSummary(repository.pages.length, diagnostics.length);
   const text =

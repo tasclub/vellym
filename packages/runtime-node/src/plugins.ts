@@ -135,6 +135,7 @@ export function pluginKinds(registry: PluginRegistry): {
   kindSchemas: ReadonlyMap<string, PluginKindContribution["specSchema"]>;
   fileKinds?: ReadonlyMap<string, readonly PluginFileKindContribution[]>;
   fileSetValidators?: ReadonlyMap<string, ReadonlyMap<string, PluginFileSetValidator[]>>;
+  assetsRoot?: string;
 } {
   const treeKinds = new Set<string>();
   const projections = new Map<string, PluginRecordProjectorFactory>();

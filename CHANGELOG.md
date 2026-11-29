@@ -15,6 +15,7 @@ beta版のあいだは、文書形式・CLI・Plugin APIに破壊的変更が入
 - プラグインの画面から画像をプロジェクトのassetsへ取り込める（`PluginRenderContext.uploadAsset`。静的版には無い）。
 - 詳細のビューも`paperWidth`で紙面の幅（`wide`・`full`）を選べる。
 - プラグインのimport mapの`react`が既定のexportも渡し、`import React from "react"`で読める。
+- プラグインの検証の文脈（`PluginDefinitionContext`）が`assetExists(path)`を渡し、assetsにファイルがあるかを調べられる（`vellym validate`と開発サーバー）。
 
 ### 変更
 

@@ -1,4 +1,5 @@
 import { open, readFile, readdir, stat } from "node:fs/promises";
+import { realpathSync, statSync } from "node:fs";
 import path from "node:path";
 import { createHash } from "node:crypto";
 import {
@@ -352,8 +353,34 @@ export interface LoadRepositoryOptions {
    * 1回だけ実行し、返された診断は`file`・`path`・`code`で重複を除く。
    */
   recordSetValidators?: ReadonlyMap<string, PluginRecordSetValidator[]>;
+  /** The assets root: plugin validators may ask whether a file is there (`assetExists`). */
+  assetsRoot?: string;
   fileKinds?: ReadonlyMap<string, readonly PluginFileKindContribution[]>;
   fileSetValidators?: ReadonlyMap<string, ReadonlyMap<string, PluginFileSetValidator[]>>;
+}
+
+/**
+ * Whether an assets path names a file inside the assets root (answers kept for one load). Paths
+ * that are absolute, step outside or resolve through a link to outside are `false`.
+ */
+function assetChecker(root: string | undefined): ((path: string) => boolean) | undefined {
+  if (!root) return undefined;
+  const cache = new Map<string, boolean>();
+  let base: string | undefined;
+  try { base = realpathSync(root); } catch { base = undefined; }
+  return (relative: string) => {
+    const cached = cache.get(relative);
+    if (cached !== undefined) return cached;
+    let found = false;
+    if (base && relative && !path.isAbsolute(relative) && !relative.split(/[\\/]/).includes("..")) {
+      try {
+        const real = realpathSync(path.join(base, relative));
+        found = (real === base || real.startsWith(base + path.sep)) && statSync(real).isFile();
+      } catch { found = false; }
+    }
+    cache.set(relative, found);
+    return found;
+  };
 }
 
 async function loadPluginFiles(
@@ -369,9 +396,11 @@ async function loadPluginFiles(
     const key = diagnosticDedupKey(item);
     if (!seen.has(key)) { seen.add(key); diagnostics.push({ ...item }); }
   };
+  const assetExists = assetChecker(options.assetsRoot);
   const context: PluginDefinitionContext = {
     records: (kind) => definitions.filter((record) => record.kind === kind),
-    reportDiagnostic: report
+    reportDiagnostic: report,
+    ...(assetExists ? { assetExists } : {})
   };
   for (const [pluginId, kinds] of options.fileKinds ?? []) {
     const records = new Map<string, PluginFileRecord>();
@@ -669,11 +698,13 @@ export async function loadRepository(
   }
 
   if (options.projections?.size || options.recordSetValidators?.size) {
+    const assetExists = assetChecker(options.assetsRoot);
     const context: PluginDefinitionContext = {
       records: (kind: string): readonly PluginResourceRecord[] =>
         definitionRecords.filter((record) => record.kind === kind),
       reportDiagnostic: (diagnostic: PluginDiagnostic) =>
-        diagnostics.push({ ...diagnostic })
+        diagnostics.push({ ...diagnostic }),
+      ...(assetExists ? { assetExists } : {})
     };
     const projectors = new Map<string, ReturnType<PluginRecordProjectorFactory>>();
     for (const [kind, create] of options.projections ?? []) {

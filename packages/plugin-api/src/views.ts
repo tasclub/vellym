@@ -284,6 +284,12 @@ export interface PluginDefinitionContext {
    * 読む時点で1回だけ報告する。ビュー用の文脈では省略される。
    */
   reportDiagnostic?(diagnostic: PluginDiagnostic): void;
+  /**
+   * assetsの中にそのファイルがあるか。`path`はassetsのrootからのパス（画像やフォントの
+   * ノードが持つもの）。rootの外を指すパスは`false`。hostが渡さない文脈（静的版の
+   * 組み立てなど）では無いので、無いときは調べない。
+   */
+  assetExists?(path: string): boolean;
 }
 
 /** 登録されたJSONファイル。pathはcontent root相対、hashは元のバイト列のSHA-256。 */

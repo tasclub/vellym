@@ -231,6 +231,7 @@ export const designText = {
   exportScaleValue: { ja: "倍率（数）", en: "Scale (number)" },
   exportPdfNote: { ja: "PDFは1枚のボード（選んだ要素）を1ページにします。フォントはTTFのものだけを埋め込み、ほかはPDFの標準のフォントになります", en: "Each board (or selected layer) becomes one PDF page. Only TTF fonts are embedded; others use the PDF's standard font." },
   exportFailed: { ja: "書き出せませんでした", en: "Export failed" },
+  fontFileMissing: { ja: "フォントのファイルが見つかりません（{path}）。代わりのフォントで表示されます", en: "Font file not found ({path}); a fallback font is shown." },
   sectionConstraints: { ja: "制約", en: "Constraints" },
   constraintHorizontal: { ja: "横", en: "Horizontal" },
   constraintVertical: { ja: "縦", en: "Vertical" },

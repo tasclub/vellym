@@ -26,7 +26,7 @@ export function nodesOf(spec: Readonly<ObjectValue>): { node: ObjectValue; path:
   return result;
 }
 
-export function validateDesign(context: Pick<PluginDefinitionContext, "records">): PluginDiagnostic[] {
+export function validateDesign(context: Pick<PluginDefinitionContext, "records" | "assetExists">): PluginDiagnostic[] {
   const canvases = new Map(context.records(DESIGN_CANVAS_KIND).map((r) => [r.name, r]));
   const components = new Map(context.records(DESIGN_COMPONENT_KIND).map((r) => [r.name, r]));
   const boards = new Set(context.records(DESIGN_BOARD_KIND).map((r) => r.name));
@@ -34,6 +34,14 @@ export function validateDesign(context: Pick<PluginDefinitionContext, "records">
   const diagnostics: PluginDiagnostic[] = [];
   function report(record: PluginResourceRecord, path: string, code: string, key: keyof typeof text) {
     diagnostics.push({ file: record.relativePath, path, code, severity: "error", message: text[key] });
+  }
+  // A saved font file the assets no longer have (decision-design-fonts: drawn with a fallback, warned).
+  if (context.assetExists) for (const canvas of canvases.values()) {
+    array(canvas.spec.fonts).forEach((font, i) => {
+      const file = object(font).path;
+      if (typeof file === "string" && !context.assetExists!(file)) diagnostics.push({ file: canvas.relativePath, path: `/spec/fonts/${i}/path`,
+        code: "DESIGN_FONT_FILE_MISSING", severity: "warning", message: { ja: text.fontFileMissing.ja.replace("{path}", file), en: text.fontFileMissing.en.replace("{path}", file) } });
+    });
   }
   for (const canvas of canvases.values()) {
     if (typeof canvas.spec.styles === "string" && !styles.has(canvas.spec.styles)) {

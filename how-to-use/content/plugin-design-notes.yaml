@@ -215,6 +215,10 @@ spec:
 
         `uploadAsset`はhostが種類と大きさを確かめ、assetsのrootからのpathを返す（画像のノードはそのpathを持つ）。
 
+        ## 検証からassetsのファイルの有無を調べる
+
+        `registerRecordSetValidator`などの検証に渡る文脈（`PluginDefinitionContext`）は、`assetExists(path)`を持つことがある（0.6.0から。`vellym validate`と開発サーバー）。`path`はassetsのrootからのパスで、rootの外を指すパスは`false`になる。静的版の組み立てのように渡さないhostもあるので、**無いときは調べない**（警告を出さない）。画像やフォントのファイルが無いことを警告するのに使う。
+
         ## `react`は既定のexportも渡る
 
         hostのimport mapの`react`は、名前付きのexportに加えて既定のexportも渡す（0.6.0から）。`import React from "react"`と`import { useState } from "react"`のどちらでも読める。プラグインをbundleするときは、`react`・`react-dom`・`react/jsx-runtime`をexternalにし、自分で同梱しない（2つのReactが動くと画面が壊れる）。
@@ -454,6 +458,13 @@ spec:
 
             The host checks the type and size of an `uploadAsset` file and returns its path from the assets root
             (what an image node stores).
+
+            ## Checking assets from a validator
+
+            The context validators receive (`PluginDefinitionContext`, for example in `registerRecordSetValidator`) may
+            have `assetExists(path)` (since 0.6.0; `vellym validate` and the dev server). `path` is relative to the
+            assets root; a path outside it is `false`. Some hosts, such as the static build, do not pass it: **when it is
+            missing, do not check** (no warning). Use it to warn about missing image or font files.
 
             ## `react` also has a default export
 

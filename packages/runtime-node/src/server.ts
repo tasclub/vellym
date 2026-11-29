@@ -447,7 +447,7 @@ export async function startDevServer(options: {
           hostVersion: options.hostVersion
         })
       : undefined;
-    const nextKinds = registry
+    const nextKinds: ReturnType<typeof pluginKinds> = registry
       ? pluginKinds(registry)
       : {
           knownKinds: new Set<string>(),
@@ -456,6 +456,8 @@ export async function startDevServer(options: {
           recordSetValidators: new Map(),
           kindSchemas: new Map()
         };
+    // Plugin validators may ask whether an asset (a font file) is there.
+    nextKinds.assetsRoot = nextConfig.assetsRoot;
     const nextSnapshot = await loadRepository(
       nextConfig.contentRoot,
       undefined,
