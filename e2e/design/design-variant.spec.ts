@@ -47,8 +47,6 @@ async function type(locator: Locator, value: string) { await locator.fill(value)
 test("variants, properties, nested overrides and detaching @DESIGN-C01", async ({ page, server, project }) => {
   await page.setViewportSize({ width: 1700, height: 1100 });
   await page.goto(server);
-  // The host's "saved" notice moves the canvas while it comes and goes (ticket-01m86dsavenotice000000000).
-  await page.addStyleTag({ content: ".notice.success { display: none !important; }" });
   await page.getByRole("treegrid").getByRole("row", { name: /variant-canvas/ }).click();
   await expect(host(page, "board").getByTestId("design-node-btn")).toBeVisible();
   await page.getByTestId("design-zoom-fit").click();

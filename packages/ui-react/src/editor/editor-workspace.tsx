@@ -119,7 +119,7 @@ function Notices(props: {
   return (
     <>
       {props.saveState === "success" && (
-        <div className="notice success" role="status" aria-live="polite">
+        <div className={`notice success ${styles["saved-toast"]}`} role="status" aria-live="polite">
           {t("editor.savedAt", { time: savedTime })}
         </div>
       )}
@@ -182,7 +182,7 @@ function Notices(props: {
         </div>
       )}
       {props.copyMessage && (
-        <div className="notice success" role="status" aria-live="polite">
+        <div className={`notice success ${styles["saved-toast"]}`} role="status" aria-live="polite">
           {props.copyMessage}
         </div>
       )}
@@ -198,7 +198,7 @@ function Notices(props: {
         </div>
       )}
       {props.watchMessage && (
-        <div className="notice success" role="status" aria-live="polite">
+        <div className={`notice success ${styles["saved-toast"]}`} role="status" aria-live="polite">
           {props.watchMessage}
         </div>
       )}

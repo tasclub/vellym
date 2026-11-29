@@ -40,8 +40,6 @@ const settle = (page: Page) => expect(page.getByTestId("design-save-status")).to
 async function open(page: Page, server: string) {
   await page.setViewportSize({ width: 1700, height: 1100 });
   await page.goto(server);
-  // The host's "saved" notice moves the canvas while it comes and goes (ticket-01m86dsavenotice000000000).
-  await page.addStyleTag({ content: ".notice.success { display: none !important; }" });
   await page.getByRole("treegrid").getByRole("row", { name: /constraint-canvas/ }).click();
   await expect(page.getByTestId("design-node-a")).toBeVisible();
   await page.getByTestId("design-zoom-reset").click();

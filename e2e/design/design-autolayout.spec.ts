@@ -40,9 +40,6 @@ const settle = (page: Page) => expect(page.getByTestId("design-save-status")).to
 async function open(page: Page, server: string) {
   await page.setViewportSize({ width: 1700, height: 1100 });
   await page.goto(server);
-  // The host's "saved" notice above the canvas comes after each save and goes 5s later, moving the
-  // whole canvas between measuring and pressing. Hidden here; the move itself is its own ticket.
-  await page.addStyleTag({ content: ".notice.success { display: none !important; }" });
   await page.getByRole("treegrid").getByRole("row", { name: /layout-canvas/ }).click();
   await expect(page.getByTestId("design-node-a")).toBeVisible();
   await page.getByTestId("design-zoom-reset").click();

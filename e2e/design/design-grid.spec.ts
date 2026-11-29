@@ -59,8 +59,6 @@ async function drawn(page: Page, ids: string[]) {
 test("a grid layout from the panel, its cells on the canvas, and children dragged into cells @DESIGN-B01", async ({ page, server, project }) => {
   await page.setViewportSize({ width: 1700, height: 1100 });
   await page.goto(server);
-  // The host's "saved" notice moves the canvas while it comes and goes (ticket-01m86dsavenotice000000000).
-  await page.addStyleTag({ content: ".notice.success { display: none !important; }" });
   await page.getByRole("treegrid").getByRole("row", { name: /grid-canvas/ }).click();
   await expect(node(page, "a")).toBeVisible();
   await page.getByTestId("design-zoom-reset").click();
