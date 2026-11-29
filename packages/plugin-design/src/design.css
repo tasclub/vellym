@@ -266,6 +266,12 @@
 .design-style-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
 .design-style-list li { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
 .design-style-swatch { width: 24px; height: 24px; border: var(--border-width) solid var(--border-strong); border-radius: 2px; flex: none; }
+.design-token-tree { list-style: none; margin: 0; padding-inline-start: var(--space-3); display: grid; gap: var(--space-2); }
+.design-dialog > .design-token-tree { padding-inline-start: 0; }
+.design-token-group { font-weight: 700; }
+.design-token-row { border-top: var(--border-width) solid var(--border-strong); padding-top: var(--space-2); }
+.design-token-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); margin-bottom: var(--space-2); }
+.design-token-input { display: flex; align-items: end; gap: var(--space-2); }
 .design-checks { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0; }
 .design-checks label { display: inline-flex; align-items: center; gap: 4px; }
 .design-align-grid { display: grid; grid-template-columns: repeat(3, 24px); gap: 2px; margin-top: 4px; }

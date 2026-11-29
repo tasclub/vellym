@@ -55,8 +55,10 @@ export function useDesignEdit(data: CanvasRendererData, context: PluginRenderCon
   };
   const pages = data.canvas && store.editable ? store.pages(data.canvas.name) : undefined;
   const stylesRef = data.canvas && store.editable ? store.stylesRef(data.canvas.name) : null;
-  const canvas = data.canvas && (pages || stylesRef !== null) ? { ...data.canvas, spec: { ...data.canvas.spec,
-    ...(pages ? { pages: pages.length ? pages : undefined } : {}), ...(stylesRef !== null ? { styles: stylesRef } : {}) } } : data.canvas;
+  const tokensRef = data.canvas && store.editable ? store.tokensRef(data.canvas.name) : null;
+  const canvas = data.canvas && (pages || stylesRef !== null || tokensRef !== null) ? { ...data.canvas, spec: { ...data.canvas.spec,
+    ...(pages ? { pages: pages.length ? pages : undefined } : {}), ...(stylesRef !== null ? { styles: stylesRef } : {}),
+    ...(tokensRef !== null ? { tokens: tokensRef } : {}) } } : data.canvas;
   return {
     store, reloaded,
     data: { ...data, canvas,

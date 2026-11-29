@@ -33,6 +33,9 @@ import { useAutoLayout } from "./use-autolayout.js";
 import { useComponents } from "./use-components.js";
 import { useStyles } from "./use-styles.js";
 import { StylesDialog } from "../dialogs/styles-dialog.js";
+import { TokensDialog } from "../dialogs/tokens-dialog.js";
+import { useTokens } from "./use-tokens.js";
+import { initialModes, ModeSwitch } from "./mode-switch.js";
 import { ComponentsPanel, COMPONENT_DRAG_TYPE } from "../panels/components-panel.js";
 import { indexWithInstances } from "../edit/components.js";
 import { splitVariantRow, variantRowName } from "../edit/operations.js";
@@ -58,7 +61,11 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
   const [hover, setHover] = useState<Selection>();
   const [marquee, setMarquee] = useState<Bounds>();
   const [tool, setTool] = useState<Tool>("select");
-  const [modes, setModes] = useState<Record<string, string>>({});
+  // The modes picked last time for this canvas (per viewer), checked against the Resolver below.
+  const [modes, setModes] = useState<Record<string, string>>(() => {
+    const saved = context.getViewSettings?.() as { modes?: Record<string, string> } | undefined;
+    return saved && typeof saved.modes === "object" ? { ...saved.modes } : {};
+  });
   const [status, setStatus] = useState("");
   const [presenting, setPresenting] = useState<string>();
   const [activeGradient, setActiveGradient] = useState<{ list: PaintList; paint: number }>();
@@ -112,7 +119,16 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
   const identity = (row: { name?: string; relativePath: string; hash?: string }) => [row.name ?? row.relativePath, row.hash ?? row];
   const dependencyKey = JSON.stringify([data.canvas && identity(data.canvas),
     data.components.map(identity), data.styles.map(identity), data.tokenFiles.map(identity), modes]);
-  const resolution = useMemo(() => canvasResolution(data, modes), [dependencyKey, store.getSnapshot()]);
+  // Token files as saved here a moment ago (until the host's refresh shows them).
+  const tokens = useTokens({ context, data, store, locale, setStatus });
+  const tokenFilesKey = JSON.stringify(tokens.files.map(file => [file.relativePath, file.hash, file.value]));
+  const resolution = useMemo(() => {
+    // Remembered modes the Resolver no longer has are dropped (an unknown one would void every token).
+    const source = { ...data, tokenFiles: tokens.files }, base = canvasResolution(source, {});
+    const valid = initialModes({ modes }, base.modifiers);
+    return Object.keys(valid).length ? canvasResolution(source, valid) : base;
+  }, [dependencyKey, store.getSnapshot(), tokenFilesKey]);
+  const shownModes = initialModes({ modes }, resolution.modifiers);
   // Nodes drawn inside instances are indexed too (as `<instance>/<path>`), so they can be picked.
   const geometry = useMemo(() => boards.map(board => ({ name: board.name, x: board.spec.x, y: board.spec.y,
     index: indexWithInstances(board.spec.root, resolution.context) })),
@@ -149,7 +165,7 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
   const auto = useAutoLayout(m);
   const parts = useComponents(m, onPage, () => navigation.fit(true));
   const shared = useStyles(m);
-  const stylesButton = useRef<HTMLButtonElement>(null);
+  const stylesButton = useRef<HTMLButtonElement>(null), tokensButton = useRef<HTMLButtonElement>(null);
   const gradientItem = activeGradient && selected.length === 1 ? selected[0] : undefined;
   const gradientPaint = gradientItem && geometry.find(row => row.name === gradientItem.board)?.index.get(gradientItem.id)?.node[activeGradient!.list]?.[activeGradient!.paint];
   const inspector = inspectorContext(m, { tokens: resolution.context.tokens ?? {}, editable: store.editable && !transform.transform.current,
@@ -209,18 +225,12 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
         if (start) setPresenting(start.name);
         else setStatus(t("noStartingBoard"));
       }}>{t("present")}</button>
-      {Object.entries(resolution.modifiers).map(([modifier, options]) => <label key={modifier}>{modifier}
-        <select data-testid={`design-mode-${modifier}`} value={modes[modifier] ?? ""} onChange={event =>
-          setModes(previous => {
-            const next = { ...previous };
-            if (event.target.value) next[modifier] = event.target.value;
-            else delete next[modifier];
-            return next;
-          })}>
-          <option value="">{t("defaultMode")}</option>
-          {options.map(option => <option key={option} value={option}>{option}</option>)}
-        </select>
-      </label>)}
+      <ModeSwitch modifiers={resolution.modifiers} modes={shownModes} locale={locale} onChange={next => {
+        setModes(next);
+        const saved = context.getViewSettings?.();
+        context.setViewSettings?.({ ...(saved && typeof saved === "object" ? saved : {}), modes: next });
+      }} />
+      <button ref={tokensButton} type="button" data-testid="design-tokens-open" onClick={() => tokens.setOpen(true)}>{t("tokensList")}</button>
       {store.editable && context.createResourceNow && <button type="button" data-testid="design-add-board"
         disabled={drawn.busy} onClick={() => { void drawn.addBoard(); }}>{t("createBoard")}</button>}
       {drawn.confirmDelete && <div className="design-confirm" role="alertdialog" aria-modal="false"
@@ -455,6 +465,8 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
     </div>
     {shared.open && <StylesDialog locale={locale} styles={shared.styles} usage={shared.usage} editable={store.editable}
       onRename={shared.rename} onDelete={shared.remove} onClose={() => { shared.setOpen(false); stylesButton.current?.focus(); }} />}
+    {tokens.open && <TokensDialog locale={locale} api={tokens} resolve={path => resolution.context.tokens?.[path]}
+      onClose={() => { tokens.setOpen(false); tokensButton.current?.focus(); }} />}
     {presenting && <Presentation data={data} start={presenting} context={resolution.context} fontsCss={fonts}
       locale={context.locale} onClose={() => { setPresenting(undefined); presentButton.current?.focus(); }} />}
   </section>;

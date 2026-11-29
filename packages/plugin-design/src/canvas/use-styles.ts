@@ -7,6 +7,7 @@ import { indexBoard } from "../edit/selection.js";
 import { updateNodes } from "../edit/transform.js";
 import { absorb, extractStyle, freshStyleName, inlineInTree, renameInTree, styleUsage } from "../edit/styles.js";
 import type { CanvasModel } from "./model.js";
+import { everyTree as trees } from "./trees.js";
 
 /** Shared styles of the canvas: creating, updating from a node, renaming and deleting (one undo step each). */
 export function useStyles(m: CanvasModel) {
@@ -16,22 +17,7 @@ export function useStyles(m: CanvasModel) {
   const styles: Record<string, SharedStyle> = (resource ? data.styles.find(row => row.name === resource)?.spec.styles : undefined) ?? {};
   const names = Object.keys(styles).sort((a, b) => a.localeCompare(b));
 
-  /** Every tree on the canvas (boards, components and their variants) changed by `edit`, as changes. */
-  const everyTree = (edit: (root: DesignNode) => DesignNode): DesignChange[] => [
-    ...data.boards.flatMap((row): DesignChange[] => {
-      const before = m.currentRoot(row.name) ?? row.spec.root, after = before && edit(before);
-      return before && after && after !== before ? [{ targetName: row.name, before, after }] : [];
-    }),
-    ...data.components.flatMap((row): DesignChange[] => {
-      const shape = store.shape(row.name);
-      if (!shape) return [];
-      const root = shape.root && edit(shape.root);
-      const variants = shape.variants?.map(variant => ({ ...variant, root: edit(variant.root) }));
-      const changed = (root && root !== shape.root) || variants?.some((variant, i) => variant.root !== shape.variants![i]!.root);
-      return changed ? [{ targetName: row.name, field: "component", before: shape,
-        after: { ...shape, ...(root ? { root } : {}), ...(variants ? { variants } : {}) } }] : [];
-    })
-  ];
+  const everyTree = (edit: (root: DesignNode) => DesignNode) => trees(store, data, edit);
   /** How many nodes use a style. */
   const count = (name: string) => {
     let total = 0;

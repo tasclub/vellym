@@ -56,7 +56,16 @@ export interface StylesRefChange {
   before: string | undefined;
   after: string | undefined;
 }
-export type DesignChange = RootChange | PositionChange | PagesChange | PageChange | ComponentChange | StylesChange | StylesRefChange;
+/** Which token files and Resolver a canvas uses (`DesignCanvas.spec.tokens`). */
+export interface TokensRefChange {
+  targetName: string;
+  field: "tokensRef";
+  before: CanvasTokens | undefined;
+  after: CanvasTokens | undefined;
+}
+export interface CanvasTokens { files: string[]; resolver?: string; [key: string]: unknown }
+export type DesignChange = RootChange | PositionChange | PagesChange | PageChange | ComponentChange | StylesChange | StylesRefChange
+  | TokensRefChange;
 /** A variant drawn on the canvas is a row of its own: `<component>#<variant id>`. */
 export const variantRowName = (component: string, variant: string) => `${component}#${variant}`;
 export function splitVariantRow(name: string): { component: string; variant: string } | undefined {

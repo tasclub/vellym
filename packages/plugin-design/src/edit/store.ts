@@ -4,7 +4,7 @@ import type { DesignNode } from "../model/types.js";
 import { Autosave } from "./autosave.js";
 import { DesignHistory } from "./history.js";
 import { fieldOf, sameValue, splitVariantRow, type BoardPosition, type ComponentShape, type DesignChange, type DesignOperation,
-  type DesignPage } from "./operations.js";
+  type DesignPage, type CanvasTokens } from "./operations.js";
 import type { SharedStyle } from "../model/types.js";
 
 type Snapshot = Map<string, string | undefined>;
@@ -33,12 +33,14 @@ export class DesignStore {
   /** Shared styles by `DesignStyles` name, and which one each canvas uses. */
   private styleSets = new Map<string, Record<string, SharedStyle>>();
   private stylesRefs = new Map<string, string | undefined>();
+  private tokensRefs = new Map<string, CanvasTokens | undefined>();
   private known: Snapshot;
   /** Hashes our own saves replaced: data still showing one of them is stale, not an external edit. */
   private replaced = new Map<string, Set<string>>();
   private dirty = new Map<string, number>();
   private revision = 0;
   private saving = false;
+  private fileSaves = 0;
   private deferred?: CanvasRendererData;
   private stopped = false;
   private listeners = new Set<() => void>();
@@ -65,6 +67,7 @@ export class DesignStore {
   styles(name: string) { return this.styleSets.get(name); }
   /** The canvas's `DesignStyles` name as edited: `null` when unknown. */
   stylesRef(name: string): string | undefined | null { return this.stylesRefs.has(name) ? this.stylesRefs.get(name) : null; }
+  tokensRef(name: string): CanvasTokens | undefined | null { return this.tokensRefs.has(name) ? this.tokensRefs.get(name) : null; }
   position(name: string) { return this.positions.get(name); }
   pages(name: string) { return this.pageLists.get(name); }
   /** A board's page as the model has it: `undefined` when it has no explicit page; `null` when unknown. */
@@ -81,6 +84,27 @@ export class DesignStore {
     this.history.forget(name);
     this.emit();
   }
+  /**
+   * Save a registered file (token files) with its hash. Refreshes that arrive meanwhile wait, as
+   * for our own resource saves, and the new hash is ours: the refresh showing it is no external change.
+   */
+  async saveFile(path: string, value: unknown, baseHash: string | null) {
+    if (!this.editable || !this.context.saveFile) return { ok: false as const, reason: "error" as const, message: "" };
+    this.fileSaves++;
+    try {
+      const result = await this.context.saveFile(path, value, { baseHash });
+      if (result.ok && result.hash) {
+        const old = this.known.get(path);
+        if (old) this.replaced.set(path, new Set([...this.replaced.get(path) ?? [], old]));
+        this.known.set(path, result.hash);
+      }
+      return result;
+    } finally {
+      this.fileSaves--;
+      const deferred = this.deferred;
+      if (!this.saving && !this.fileSaves && deferred) { this.deferred = undefined; this.observe(deferred); }
+    }
+  }
   private current(change: DesignChange): unknown {
     const field = fieldOf(change);
     return field === "position" ? this.positions.get(change.targetName)
@@ -88,7 +112,8 @@ export class DesignStore {
       : field === "page" ? this.boardPages.get(change.targetName)
       : field === "component" ? this.shapes.get(change.targetName)
       : field === "styles" ? this.styleSets.get(change.targetName)
-      : field === "stylesRef" ? this.stylesRefs.get(change.targetName) : this.roots.get(change.targetName);
+      : field === "stylesRef" ? this.stylesRefs.get(change.targetName)
+      : field === "tokensRef" ? this.tokensRefs.get(change.targetName) : this.roots.get(change.targetName);
   }
   private adoptRoots(data: CanvasRendererData) {
     for (const row of [...data.boards, ...data.components]) {
@@ -108,13 +133,14 @@ export class DesignStore {
     if (data.canvas && !this.dirty.has(data.canvas.name)) {
       this.pageLists.set(data.canvas.name, (data.canvas.spec.pages ?? []) as DesignPage[]);
       this.stylesRefs.set(data.canvas.name, data.canvas.spec.styles);
+      this.tokensRefs.set(data.canvas.name, data.canvas.spec.tokens as CanvasTokens | undefined);
     }
     for (const row of data.styles) if (!this.dirty.has(row.name)) this.styleSets.set(row.name, row.spec.styles ?? {});
   }
   observe(data: CanvasRendererData) {
     if (!this.editable) return;
     // The host refreshes rendererData before context.save resolves with its hash.
-    if (this.saving) { this.deferred = data; return; }
+    if (this.saving || this.fileSaves) { this.deferred = data; return; }
     const incoming = hashes(data);
     // A refresh taken between the files of one multi-file save still carries the hashes this save
     // replaced: it is out of date, so wait for the next one instead of reloading everything.
@@ -189,6 +215,7 @@ export class DesignStore {
       else if (change.field === "page") this.boardPages.set(change.targetName, value as string | undefined);
       else if (change.field === "styles") this.styleSets.set(change.targetName, value as Record<string, SharedStyle>);
       else if (change.field === "stylesRef") this.stylesRefs.set(change.targetName, value as string | undefined);
+      else if (change.field === "tokensRef") this.tokensRefs.set(change.targetName, value as CanvasTokens | undefined);
       else if (change.field === "component") {
         // The shape and the plain root stay one truth for root-only components.
         const shape = value as ComponentShape;
@@ -222,6 +249,7 @@ export class DesignStore {
     this.shapes.clear();
     this.styleSets.clear();
     this.stylesRefs.clear();
+    this.tokensRefs.clear();
     this.reload(); // Reload the whole canvas, including partially saved multi-file operations.
   }
   private async save() {
@@ -244,6 +272,7 @@ export class DesignStore {
         ...(fields.has("pages") ? [{ path: ["pages"], value: structuredClone(this.pageLists.get(name) ?? []) }] : []),
         ...(fields.has("styles") ? [{ path: ["styles"], value: structuredClone(this.styleSets.get(name) ?? {}) }] : []),
         ...(fields.has("stylesRef") ? [{ path: ["styles"], value: this.stylesRefs.get(name) ?? null }] : []),
+        ...(fields.has("tokensRef") ? [{ path: ["tokens"], value: structuredClone(this.tokensRefs.get(name)) ?? null }] : []),
         // A board back on "the first page" loses its key (null deletes it).
         ...(fields.has("page") ? [{ path: ["page"], value: this.boardPages.get(name) ?? null }] : [])
       ];
