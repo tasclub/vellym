@@ -3,7 +3,7 @@ import { createServer, type Server } from "node:http";
 import path from "node:path";
 import { parse, stringify } from "yaml";
 import AxeBuilder from "@axe-core/playwright";
-import { test as base, expect } from "../fixtures.js";
+import { test as base, expect, openTreeRow } from "../fixtures.js";
 import type { Page } from "@playwright/test";
 
 /** A stand-in for Google Fonts: the CSS API (two unicode ranges) and the WOFF2 files. */
@@ -59,7 +59,7 @@ const label = async (content: string) => parse(await readFile(path.join(content,
 const settle = (page: Page) => expect(page.getByTestId("design-save-status")).toHaveAttribute("data-state", "saved");
 async function open(page: Page, server: string) {
   await page.goto(server);
-  await page.getByRole("treegrid").getByRole("row", { name: /fonts-canvas/ }).click();
+  await openTreeRow(page, { name: /fonts-canvas/ });
   await expect(page.getByTestId("design-node-label")).toBeVisible();
 }
 

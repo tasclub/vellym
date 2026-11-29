@@ -3,7 +3,7 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse, stringify } from "yaml";
 import type { Page } from "@playwright/test";
-import { test as base, expect, cliPath } from "../fixtures.js";
+import { test as base, expect, cliPath, openTreeRow } from "../fixtures.js";
 import type { DesignNode } from "../../packages/plugin-design/src/model/types.js";
 import type { DesignOperation } from "../../packages/plugin-design/src/edit/operations.js";
 
@@ -26,9 +26,9 @@ async function apply(page: Page, before: number, after: number, second = false) 
 async function open(page: Page, server: string) {
   await page.addInitScript(() => { window.__vellymDesignTest = true; });
   await page.goto(server);
-  await page.getByRole("treegrid").getByRole("row", { name: /Fixture topic/ }).click();
+  await openTreeRow(page, { name: /Fixture topic/ });
   await expect(page.getByTestId("design-canvas")).toHaveCount(0);
-  await page.getByRole("treegrid").getByRole("row", { name: /Autosave canvas/ }).click();
+  await openTreeRow(page, { name: /Autosave canvas/ });
   await expect(page.getByTestId("design-board-board").getByTestId("design-node-rect")).toBeVisible();
   await expect.poll(() => page.evaluate(() => !!window.__vellymDesign)).toBe(true);
 }
@@ -68,7 +68,8 @@ const test = base.extend<{ expectedConsoleErrors: RegExp[] }>({
 });
 test.use({ plugins: ["design"] });
 
-const destination = (page: Page) => page.getByRole("treegrid").getByRole("row", { name: /Fixture topic/ });
+// Leaving the canvas: its workspace's Back (the canvas was opened from the tree, so the previous screen).
+const destination = (page: Page) => page.getByTestId("workspace-back");
 // Existing dialog actions, in contract order: continue editing, save, discard.
 const leaveAction = (page: Page, index: number) => page.getByRole("dialog").getByRole("button").nth(index);
 async function cancelReload(page: Page) {
@@ -191,7 +192,7 @@ test("static canvas never registers editing leave protection @DESIGN-D01", async
   const warnings: string[] = [];
   page.on("dialog", async dialog => { warnings.push(dialog.type()); await dialog.dismiss(); });
   await page.goto(`${origin}/site/`);
-  await page.getByRole("treegrid").getByRole("row", { name: /Autosave canvas/ }).click();
+  await openTreeRow(page, { name: /Autosave canvas/ });
   await expect(page.getByTestId("design-canvas")).toBeVisible();
   await page.getByTestId("design-board-label-board").click();
   await page.keyboard.press("ArrowRight");

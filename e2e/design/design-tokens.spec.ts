@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse, stringify } from "yaml";
 import AxeBuilder from "@axe-core/playwright";
-import { test as base, expect } from "../fixtures.js";
+import { test as base, expect, openTreeRow } from "../fixtures.js";
 import type { Locator, Page } from "@playwright/test";
 
 const test = base.extend({
@@ -30,7 +30,7 @@ const paint = (page: Page) => page.getByTestId("design-node-a").evaluate(element
 async function type(locator: Locator, value: string) { await locator.fill(value); await locator.press("Enter"); }
 async function openCanvas(page: Page, server: string) {
   await page.goto(server);
-  await page.getByRole("treegrid").getByRole("row", { name: /tokens-canvas/ }).click();
+  await openTreeRow(page, { name: /tokens-canvas/ });
   await expect(page.getByTestId("design-node-a")).toBeVisible();
 }
 
@@ -159,7 +159,7 @@ test("queued mode edits use the last successful hash despite delayed old notific
   expect(reloads).toBe(0);
   freeze = false;
   await page.reload();
-  await page.getByRole("treegrid").getByRole("row", { name: /tokens-canvas/ }).click();
+  await openTreeRow(page, { name: /tokens-canvas/ });
   await page.getByTestId("design-tokens-open").click();
   for (const [key, value] of [["a", "first"], ["b", "second"], ["c", "third"]]) {
     await expect(page.getByTestId(`design-token-mode-${key}-dark`)).toHaveValue(value!);

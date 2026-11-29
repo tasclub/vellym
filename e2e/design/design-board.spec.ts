@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse, stringify } from "yaml";
-import { test as base, expect } from "../fixtures.js";
+import { test as base, expect, openTreeRow } from "../fixtures.js";
 
 const children = [
   { id: "rect", type: "rectangle", x: 12, y: 15, width: 100, height: 60, styles: ["accent"],
@@ -79,7 +79,7 @@ test.use({ plugins: ["design"] });
 
 test("board geometry, SVG, resolved styles and Shadow DOM isolation @DESIGN-A01", async ({ page, server }, testInfo) => {
   await page.goto(server);
-  await page.getByRole("treegrid").getByRole("row", { name: /Fixture canvas/ }).click();
+  await openTreeRow(page, { name: /Fixture canvas/ });
   const host = page.getByTestId("design-board-fixture-board");
   await expect(host).toBeVisible();
   const node = (id: string) => host.getByTestId(`design-node-${id}`);
@@ -142,7 +142,7 @@ test("board geometry, SVG, resolved styles and Shadow DOM isolation @DESIGN-A01"
 
 test("board hashes and shared dependencies update without reopening @DESIGN-A01", async ({ page, project, server }) => {
   await page.goto(server);
-  await page.getByRole("treegrid").getByRole("row", { name: /Fixture canvas/ }).click();
+  await openTreeRow(page, { name: /Fixture canvas/ });
   const rect = page.getByTestId("design-board-fixture-board").getByTestId("design-node-rect");
   await expect(rect).toHaveCSS("width", "100px");
   const next = structuredClone(board);

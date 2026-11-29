@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse, stringify } from "yaml";
 import AxeBuilder from "@axe-core/playwright";
-import { test as base, expect } from "../fixtures.js";
+import { test as base, expect, openTreeRow } from "../fixtures.js";
 import type { Page } from "@playwright/test";
 
 const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAIAAAABCAIAAAB7QOjdAAAAEElEQVR4nGP4z8DwHwyBDABb1Af5j3/oZAAAAABJRU5ErkJggg==", "base64");
@@ -37,7 +37,7 @@ const settle = (page: Page) => expect(page.getByTestId("design-save-status")).to
 async function open(page: Page, server: string) {
   await page.setViewportSize({ width: 1600, height: 1200 });
   await page.goto(server);
-  await page.getByRole("treegrid").getByRole("row", { name: /paint-canvas/ }).click();
+  await openTreeRow(page, { name: /paint-canvas/ });
   await expect(page.getByTestId("design-node-a")).toBeVisible();
   await page.getByTestId("design-zoom-reset").click();
 }

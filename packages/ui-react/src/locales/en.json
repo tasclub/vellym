@@ -387,6 +387,8 @@
   "link.remove": "Remove link",
   "link.update": "Update",
   "link.urlLabel": "Link URL",
+  "workspace.back": "Back",
+  "workspace.backTo": "Back to {{name}}",
   "nav.allDocuments": "All documents",
   "nav.breadcrumb": "Breadcrumb",
   "nav.closeDocumentNav": "Close document navigation",

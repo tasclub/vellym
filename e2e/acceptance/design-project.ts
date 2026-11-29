@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdir, readFile, rm, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse, stringify } from "yaml";
-import { test as base, expect, cliPath } from "../fixtures.js";
+import { test as base, expect, cliPath, openTreeRow } from "../fixtures.js";
 import type { Page } from "@playwright/test";
 
 /**
@@ -41,7 +41,7 @@ export const settle = (page: Page) => expect(page.getByTestId("design-save-statu
 export async function openCanvas(page: Page, server: string, name: RegExp) {
   await page.setViewportSize({ width: 1700, height: 1100 });
   await page.goto(server);
-  await page.getByRole("treegrid").getByRole("row", { name }).first().click();
+  await openTreeRow(page, { name });
   await expect(page.getByTestId("design-canvas")).toBeVisible();
 }
 export const readYaml = async (file: string) => parse(await readFile(file, "utf8"));

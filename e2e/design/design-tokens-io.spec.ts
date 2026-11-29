@@ -1,7 +1,7 @@
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { stringify } from "yaml";
-import { test as base, expect } from "../fixtures.js";
+import { test as base, expect, openTreeRow } from "../fixtures.js";
 
 const color = (hex: string, components: number[]) => ({ $type: "color", $value: { colorSpace: "srgb", components, hex } });
 const test = base.extend({
@@ -23,7 +23,7 @@ test.use({ plugins: ["design"] });
 test("tokens are imported with a choice per token, refused when broken, and exported as CSS @DESIGN-C02", async ({ page, server, project }, info) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto(server);
-  await page.getByRole("treegrid").getByRole("row", { name: /io-canvas/ }).click();
+  await openTreeRow(page, { name: /io-canvas/ });
   await expect(page.getByTestId("design-node-root")).toBeVisible();
   await page.getByTestId("design-tokens-open").click();
   await expect(page.getByTestId("design-token-row-color.brand")).toBeVisible();

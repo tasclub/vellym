@@ -21,8 +21,13 @@ export type PluginValueType =
   /** 参照先の`metadata.name`。内部リンクと同じ解決先 */
   | "reference";
 
-/** Paper width requested by a view; omitted means the normal reading measure. */
-export type PluginPaperWidth = "wide" | "full";
+/**
+ * Paper width requested by a view; omitted means the normal reading measure.
+ * `workspace` (detail views): the view gets the whole area under the product header, without the
+ * document tree, breadcrumbs, outline and title band; the host shows a bar with "back", the title
+ * and the page actions instead.
+ */
+export type PluginPaperWidth = "wide" | "full" | "workspace";
 
 export interface PluginSelectOption {
   value: string;

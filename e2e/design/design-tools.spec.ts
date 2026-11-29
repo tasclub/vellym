@@ -2,7 +2,7 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse, stringify } from "yaml";
 import AxeBuilder from "@axe-core/playwright";
-import { test as base, expect } from "../fixtures.js";
+import { test as base, expect, openTreeRow } from "../fixtures.js";
 import type { Page } from "@playwright/test";
 
 // A 2×1 PNG: red and blue pixels.
@@ -37,7 +37,7 @@ async function drag(page: Page, from: { x: number; y: number }, to: { x: number;
 test("from a blank canvas: a board, every shape, an image, saved YAML and deleting the board @DESIGN-A01", async ({ page, server, project }) => {
   await page.setViewportSize({ width: 1600, height: 1100 });
   await page.goto(server);
-  await page.getByRole("treegrid").getByRole("row", { name: /Blank/ }).click();
+  await openTreeRow(page, { name: /Blank/ });
   await expect(page.getByTestId("design-empty")).toBeVisible();
   await page.getByTestId("design-zoom-reset").click();
   const viewport = (await page.getByTestId("design-viewport").boundingBox())!;

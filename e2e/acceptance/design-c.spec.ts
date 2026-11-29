@@ -89,8 +89,9 @@ test.describe("DESIGN-C01", () => {
     await settle(page);
     await expect.poll(async () => (await instances())[0]!.overrides).toEqual({ label: { fills: [{ color: "#ffcc00" }] } });
     await page.keyboard.press("Escape");
+    // Left of the label, halfway down: inside the button whatever the zoom (its corners are round now).
     const first = (await board("home").getByTestId("design-node-button").boundingBox())!;
-    await page.mouse.click(first.x + 3, first.y + 3);
+    await page.mouse.click(first.x + 4, first.y + first.height / 2);
     await expect(page.getByTestId("design-selection")).toHaveAttribute("data-node", "home/button");
     await page.getByTestId("design-override-label-reset").click();
     await settle(page);

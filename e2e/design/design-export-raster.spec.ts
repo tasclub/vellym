@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { stringify } from "yaml";
 import AxeBuilder from "@axe-core/playwright";
-import { test as base, expect } from "../fixtures.js";
+import { test as base, expect, openTreeRow } from "../fixtures.js";
 import type { Download, Page } from "@playwright/test";
 
 const test = base.extend({
@@ -45,7 +45,7 @@ async function exportAs(page: Page, format: string, scale: string, count: number
 test("PNG at the chosen scale and a PDF with one page per board @DESIGN-E02", async ({ page, server }, info) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto(server);
-  await page.getByRole("treegrid").getByRole("row", { name: /raster-canvas/ }).click();
+  await openTreeRow(page, { name: /raster-canvas/ });
   await expect(page.getByTestId("design-board-second")).toBeVisible();
   await page.getByTestId("design-export-open").click();
   await expect(page.getByTestId("design-export-range")).toHaveValue("page");

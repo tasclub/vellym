@@ -2,7 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { stringify } from "yaml";
 import AxeBuilder from "@axe-core/playwright";
-import { test as base, expect } from "../fixtures.js";
+import { test as base, expect, openTreeRow } from "../fixtures.js";
 
 const test = base.extend({
   project: async ({ project }, use) => {
@@ -23,7 +23,7 @@ test.use({ plugins: ["design"] });
 test("the saved notice comes and goes without moving the canvas below it", async ({ page, server }) => {
   await page.setViewportSize({ width: 1500, height: 1000 });
   await page.goto(server);
-  await page.getByRole("treegrid").getByRole("row", { name: /notice-canvas/ }).click();
+  await openTreeRow(page, { name: /notice-canvas/ });
   await expect(page.getByTestId("design-node-a")).toBeVisible();
   const top = async () => (await page.getByTestId("design-canvas").boundingBox())!.y;
   const before = await top();

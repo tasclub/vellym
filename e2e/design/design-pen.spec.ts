@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse, stringify } from "yaml";
 import AxeBuilder from "@axe-core/playwright";
-import { test as base, expect } from "../fixtures.js";
+import { test as base, expect, openTreeRow } from "../fixtures.js";
 import type { Page } from "@playwright/test";
 
 const test = base.extend({
@@ -28,7 +28,7 @@ const settle = (page: Page) => expect(page.getByTestId("design-save-status")).to
 test("the pen draws curves and closed paths, and their points are edited @DESIGN-A03", async ({ page, server, project }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto(server);
-  await page.getByRole("treegrid").getByRole("row", { name: /pen-canvas/ }).click();
+  await openTreeRow(page, { name: /pen-canvas/ });
   await expect(page.getByTestId("design-node-root")).toBeVisible();
   await page.getByTestId("design-zoom-reset").click();
   const root = (await page.getByTestId("design-node-root").boundingBox())!;

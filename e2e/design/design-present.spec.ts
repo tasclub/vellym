@@ -4,7 +4,7 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { stringify } from "yaml";
 import type { Page } from "@playwright/test";
-import { cliPath, test as base, expect } from "../fixtures.js";
+import { cliPath, test as base, expect, openTreeRow } from "../fixtures.js";
 
 const effects = ["instant", "dissolve", "slideIn", "slideOut", "push", "moveIn", "moveOut"] as const;
 const directions = ["left", "left", "right", "top", "bottom", "left", "right"] as const;
@@ -74,7 +74,7 @@ const board = (page: Page, name: string) => presentation(page).locator(`[data-pr
 const target = (page: Page, name: string, id: string) => board(page, name).getByTestId(`design-node-${id}`);
 async function open(page: Page, origin: string) {
   await page.goto(origin);
-  await page.getByRole("treegrid").getByRole("row", { name: /playback-canvas/ }).click();
+  await openTreeRow(page, { name: /playback-canvas/ });
   await page.getByTestId("design-present").click();
   await expect(board(page, "home")).toBeVisible();
 }

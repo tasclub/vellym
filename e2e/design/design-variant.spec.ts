@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse, stringify } from "yaml";
 import AxeBuilder from "@axe-core/playwright";
-import { test as base, expect } from "../fixtures.js";
+import { test as base, expect, openTreeRow } from "../fixtures.js";
 import type { Locator, Page } from "@playwright/test";
 
 const test = base.extend({
@@ -47,7 +47,7 @@ async function type(locator: Locator, value: string) { await locator.fill(value)
 test("variants, properties, nested overrides and detaching @DESIGN-C01", async ({ page, server, project }) => {
   await page.setViewportSize({ width: 1700, height: 1100 });
   await page.goto(server);
-  await page.getByRole("treegrid").getByRole("row", { name: /variant-canvas/ }).click();
+  await openTreeRow(page, { name: /variant-canvas/ });
   await expect(host(page, "board").getByTestId("design-node-btn")).toBeVisible();
   await page.getByTestId("design-zoom-fit").click();
 

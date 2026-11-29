@@ -2,7 +2,7 @@ import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { stringify } from "yaml";
 import AxeBuilder from "@axe-core/playwright";
-import { test as base, expect } from "../fixtures.js";
+import { test as base, expect, openTreeRow } from "../fixtures.js";
 import type { Page } from "@playwright/test";
 
 const test = base.extend({
@@ -39,7 +39,7 @@ test.use({ plugins: ["design"] });
 async function open(page: Page, server: string) {
   await page.setViewportSize({ width: 1600, height: 1100 });
   await page.goto(server);
-  await page.getByRole("treegrid").getByRole("row", { name: /selection-canvas/ }).click();
+  await openTreeRow(page, { name: /selection-canvas/ });
   await expect(page.getByTestId("design-node-leaf")).toBeVisible();
 }
 async function point(page: Page, id: string) {

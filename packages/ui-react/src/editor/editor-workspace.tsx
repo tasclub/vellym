@@ -230,6 +230,8 @@ export function EditorWorkspace(props: {
   beforeBody?: ReactNode;
   /** 紙の外、いちばん上に出すもの。一覧へ戻る導線のように紙の内容でないもの */
   aboveSurface?: ReactNode;
+  /** With `paperWidth: "workspace"`: the bar's "back" control. */
+  workspaceBack?: ReactNode;
   onOpenChanges?(): void;
   /** 未保存確認を閉じて編集を続けるとき、元の編集欄へフォーカスを戻す要求 */
   focusRequest?: number;
@@ -434,6 +436,21 @@ export function EditorWorkspace(props: {
     linkAdapter.current?.focus();
   };
 
+  if (!props.editing && props.paperWidth === "workspace") {
+    return (
+      <section className={`workspace browse-workspace ${styles["plugin-workspace"]}`} data-testid="plugin-workspace">
+        <Notices {...props} view={props.view} draft={props.draft} />
+        <HistoryDocument
+          key={props.view.relativePath}
+          view={props.view}
+          onNavigatePage={props.onNavigatePage}
+          beforeBody={props.beforeBody}
+          onOpenChanges={props.onOpenChanges}
+          workspace={{ back: props.workspaceBack }}
+        />
+      </section>
+    );
+  }
   if (!props.editing) {
     return (
       <section className="workspace browse-workspace">

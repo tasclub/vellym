@@ -618,3 +618,9 @@
   }
 }
 }
+
+/* A plugin's workspace view: the content column is the view alone, without page scrolling. */
+.workspaceShell .contentColumn { grid-template-rows: minmax(0, 1fr); }
+.workspaceShell .content { overflow: hidden; }
+/* The app's wrapper inside `main` passes the full height down to the workspace view. */
+.workspaceShell .content > * { height: 100%; min-height: 0; }

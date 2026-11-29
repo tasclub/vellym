@@ -2,7 +2,7 @@ import { spawnSync } from "node:child_process";
 import { mkdir, readFile, rm, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse, stringify } from "yaml";
-import { test as base, expect, cliPath } from "../fixtures.js";
+import { test as base, expect, cliPath, openTreeRow } from "../fixtures.js";
 import type { Locator, Page } from "@playwright/test";
 
 // DESIGN-B01・B02 (デザインキャンバス受入シナリオ「B. 並べる」), from `vellym init --plugins design --language ja`.
@@ -43,7 +43,7 @@ const node = (page: Page, id: string) => page.getByTestId(`design-node-${id}`);
 async function open(page: Page, server: string) {
   await page.setViewportSize({ width: 1700, height: 1100 });
   await page.goto(server);
-  await page.getByRole("treegrid").getByRole("row", { name: /accept-canvas/ }).click();
+  await openTreeRow(page, { name: /accept-canvas/ });
   await expect(page.getByTestId("design-board-board")).toBeVisible();
   await page.getByTestId("design-zoom-reset").click();
 }

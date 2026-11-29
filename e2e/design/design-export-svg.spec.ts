@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { stringify } from "yaml";
 import AxeBuilder from "@axe-core/playwright";
-import { test as base, expect } from "../fixtures.js";
+import { test as base, expect, openTreeRow } from "../fixtures.js";
 
 const test = base.extend({
   project: async ({ project }, use) => {
@@ -33,7 +33,7 @@ test.use({ plugins: ["design"] });
 test("the board exported as SVG looks like the canvas (at most 5% of pixels differ) @DESIGN-E02", async ({ page, server, browser }, info) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto(server);
-  await page.getByRole("treegrid").getByRole("row", { name: /export-canvas/ }).click();
+  await openTreeRow(page, { name: /export-canvas/ });
   await expect(page.getByTestId("design-node-label")).toBeVisible();
   await page.getByTestId("design-zoom-reset").click();
 

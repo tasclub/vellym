@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse, stringify } from "yaml";
 import AxeBuilder from "@axe-core/playwright";
-import { test as base, expect } from "../fixtures.js";
+import { test as base, expect, openTreeRow } from "../fixtures.js";
 import type { Locator, Page } from "@playwright/test";
 
 const test = base.extend({
@@ -39,7 +39,7 @@ async function type(locator: Locator, value: string) { await locator.fill(value)
 test("create, apply, update from a node, rename and delete shared styles @DESIGN-C02", async ({ page, server, project }) => {
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto(server);
-  await page.getByRole("treegrid").getByRole("row", { name: /styles-canvas/ }).click();
+  await openTreeRow(page, { name: /styles-canvas/ });
   await expect(drawn(page, "a")).toBeVisible();
 
   // From a's look: the canvas gets its DesignStyles, and a uses the style instead of its own values.

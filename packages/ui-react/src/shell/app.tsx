@@ -335,6 +335,8 @@ export function App() {
   const pendingViewRef = useRef<{ name: string; viewId: string } | undefined>(undefined);
   // Detailの親へ戻るときだけ復元する。pendingViewRefは別資源へ移ると消えるため別に持つ。
   const detailOriginRef = useRef<DetailViewOrigin | undefined>(undefined);
+  /** Where the open page was opened from inside the app (a workspace view's "back" returns there). */
+  const openedFromRef = useRef<{ page: string } | { folder: string } | undefined>(undefined);
   /**
    * 読み込みの通し番号。**古い応答で新しい表示を上書きしない。**
    *
@@ -941,6 +943,9 @@ export function App() {
   }, [view, pendingLocation]);
 
   function commitNavigation(name: string, heading?: string) {
+    if (name !== selected || selectedFolder !== undefined) {
+      openedFromRef.current = selectedFolder !== undefined ? { folder: selectedFolder } : selected ? { page: selected } : undefined;
+    }
     const route = pages.find((page) => page.name === name)?.slug ?? name;
     window.history.pushState(
       null,
@@ -961,6 +966,8 @@ export function App() {
     created: Awaited<ReturnType<typeof runPluginCommand>>,
     originName?: string
   ) {
+    // A workspace view's Back returns to where the resource was created from.
+    openedFromRef.current = selectedFolder !== undefined ? { folder: selectedFolder } : selected ? { page: selected } : undefined;
     const session: PendingResourceSession = {
       draft: created.draft,
       relativePath: created.relativePath,
@@ -1530,12 +1537,42 @@ export function App() {
     setFocusProblems(true);
   }
 
+  // A plugin's detail view can take the whole area (`paperWidth: "workspace"`), while browsing.
+  const workspaceView = !editing && !!view && pluginView?.descriptor.type === "detail"
+    && pluginView.descriptor.paperWidth === "workspace" && selectedFolder === undefined;
+  const workspaceFolder = workspaceView ? navigation.pages.find((page) => page.name === selected)?.breadcrumbs ?? [] : [];
+  const workspaceFolderTitle = workspaceFolder.length
+    ? folders.find((folder) => folder.path === workspaceFolder.join("/"))?.title ?? workspaceFolder.at(-1)!
+    : t("nav.allDocuments");
+  // Back returns to where the page was opened from in the app (a page or a folder), else to its
+  // folder. Both are app navigations, so unsaved changes ask first, as in the tree.
+  const openedFrom = workspaceView ? openedFromRef.current : undefined;
+  const backFolder = openedFrom && "folder" in openedFrom ? openedFrom.folder : workspaceFolder.join("/");
+  const backTitle = openedFrom && "page" in openedFrom
+    ? pages.find((page) => page.name === openedFrom.page)?.title ?? openedFrom.page
+    : backFolder ? folders.find((folder) => folder.path === backFolder)?.title ?? backFolder.split("/").at(-1)! : t("nav.allDocuments");
+  const workspaceBack = workspaceView ? (
+    <Button
+      data-testid="workspace-back"
+      aria-label={t("workspace.backTo", { name: openedFrom ? backTitle : workspaceFolderTitle })}
+      onClick={() => {
+        if (openedFrom && "page" in openedFrom) { navigate(openedFrom.page); return; }
+        if (hasUnsavedChanges) { setPendingLeave({ kind: "folder", folderPath: backFolder }); return; }
+        setSelectedFolder(backFolder);
+        setArea("documents");
+      }}
+    >
+      ← {t("workspace.back")}
+    </Button>
+  ) : undefined;
+
   return (
     // 種別ごとのアイコンはプラグインが渡したものだけを配る。
     // **hostが種別名から推測しない。**
     <UiLanguageContext.Provider value={uiLang}>
     <KindIconProvider value={bootstrap.plugins?.kindIcons ?? {}}>
       <WorkspaceShell
+        workspace={workspaceView}
         navigation={navigation}
         pages={pages}
         folders={folders}
@@ -1732,6 +1769,7 @@ export function App() {
           />
         ) : (
         <EditorWorkspace
+          workspaceBack={workspaceBack}
           paperWidth={pluginView?.descriptor.type === "detail" ? pluginView.descriptor.paperWidth : undefined}
           showBody={pluginView?.descriptor.type !== "detail" || pluginView.descriptor.body !== "none"}
           focusRequest={editorFocusRequest}

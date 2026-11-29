@@ -3,7 +3,7 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { parse, stringify } from "yaml";
-import { cliPath, test as base, expect } from "../fixtures.js";
+import { cliPath, test as base, expect, openTreeRow } from "../fixtures.js";
 import type { Page } from "@playwright/test";
 
 const test = base.extend({
@@ -59,7 +59,7 @@ test.describe("canvas creation", () => {
       await expect(page.getByRole("group", { name: "書式", exact: true })).toHaveCount(0);
       await expect(page.getByRole("button", { name: /見出し2|画像を挿入/ })).toHaveCount(0);
       await expect(page.locator('[contenteditable="true"]')).toHaveCount(0);
-      await expect(page.locator(".page-editor-surface")).toHaveAttribute("data-plugin-paper-width", "full");
+      await expect(page.locator(".page-editor-surface")).toHaveAttribute("data-plugin-paper-width", "workspace");
       await expect(page.locator(".page-editor-surface input")).toHaveValue(title);
       // Boards need a saved canvas: an unsaved draft offers no immediate creation.
       await expect(page.getByTestId("design-add-board")).toHaveCount(0);
@@ -68,7 +68,7 @@ test.describe("canvas creation", () => {
       await expect(page.getByTestId("design-add-board")).toBeVisible();
     };
     // Select a root document so the canvas is created at the content root.
-    await page.getByRole("treegrid").getByRole("row", { name: /Fixture topic/ }).click();
+    await openTreeRow(page, { name: /Fixture topic/ });
     await create();
     // The canvas sits directly in the chosen folder (the content root): no folder of its own.
     const folder = project.content;
@@ -77,13 +77,10 @@ test.describe("canvas creation", () => {
     expect(await readdir(folder)).not.toContain(title);
     const [canvas, ...others] = await canvasesIn();
     expect(others).toHaveLength(0);
-    const tree = page.getByRole("treegrid").first();
-    await expect(tree.getByRole("row", { name: title, exact: true })).toHaveAttribute("aria-level", "1");
-    await expect(tree.getByRole("button", { name: new RegExp(`^(フォルダ|Open).*${title}`) })).toHaveCount(0);
     expect(canvas.metadata.title).toBe(title);
     expect(canvas.metadata.name).toMatch(/^design-canvas-/);
-    const paper = page.locator(".browse-workspace > .document-paper");
-    await expect(paper).toHaveAttribute("data-plugin-paper-width", "full");
+    // Saved, the canvas opens as a workspace (its title in the bar).
+    await expect(page.getByTestId("plugin-workspace")).toBeVisible();
     await expect(page.getByRole("heading", { name: title, exact: true })).toHaveCount(1);
     const canvasBox = (await page.getByTestId("design-canvas").boundingBox())!;
     const workspaceBox = (await page.locator(".browse-workspace").boundingBox())!;
@@ -112,7 +109,12 @@ test.describe("canvas creation", () => {
     await page.screenshot({ path: testInfo.outputPath("full-canvas.png") });
     await page.reload();
     await expect(page.getByRole("button", { name: /^ボード [12]$/ })).toHaveCount(2);
-    // Creating from the open canvas puts the next canvas beside it, and the boards stay with their canvas.
+    // Back (opened by its address: its folder, the content root): the canvas is a root document.
+    await page.getByTestId("workspace-back").click();
+    const tree = page.getByRole("treegrid").first();
+    await expect(tree.getByRole("row", { name: title, exact: true })).toHaveAttribute("aria-level", "1");
+    await expect(tree.getByRole("button", { name: new RegExp(`^(フォルダ|Open).*${title}`) })).toHaveCount(0);
+    // A second canvas in the same folder sits beside it, and the boards stay with their canvas.
     await create();
     expect((await canvasesIn()).map(item => item.metadata.title)).toEqual([title, title]);
     expect((await readdir(path.join(folder, "+boards"))).filter(file => file.endsWith(".yaml"))).toHaveLength(2);
@@ -121,7 +123,7 @@ test.describe("canvas creation", () => {
 
 async function openCanvas(page: Page, origin: string) {
   await page.goto(origin);
-  await page.getByRole("treegrid").getByRole("row", { name: /Navigation canvas/ }).click();
+  await openTreeRow(page, { name: /Navigation canvas/ });
   await expect(page.getByTestId("design-board-first-board").getByTestId("design-node-caption")).toHaveText("first-board");
 }
 async function view(page: Page) {
@@ -251,7 +253,7 @@ test("page tabs work with mouse and keyboard, including an empty page and canvas
   await expect(page.getByTestId("design-board-second-board")).toHaveCount(0);
   await page.getByTestId("design-page-empty").press("Home");
   await expect(page.getByTestId("design-board-first-board")).toBeVisible();
-  await page.getByRole("treegrid").getByRole("row", { name: /Empty canvas/ }).click();
+  await openTreeRow(page, { name: /Empty canvas/ });
   await expect(page.getByTestId("design-empty")).toBeVisible();
   await expect(page.getByTestId("design-pages")).toHaveCount(0);
   expect((await new AxeBuilder({ page }).include('[data-testid="design-canvas"]').analyze()).violations).toEqual([]);

@@ -245,4 +245,25 @@
     font: 13px ui-monospace, SFMono-Regular, Menlo, monospace;
   }
   .document-actions { display: flex; align-items: center; gap: var(--space-3); }
+
+  /*
+   * A plugin's workspace view fills the content area: no padding, no page scroll. Notices that the
+   * document view shows as a corner toast sit at the top centre here, clear of the view's side panels.
+   */
+  /* `.workspace` (styles.css) pads the document view; the workspace view has none. */
+  :global(.workspace).plugin-workspace,
+  .plugin-workspace {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    padding: 0;
+  }
+  .plugin-workspace .saved-toast {
+    inset-block-start: calc(54px + 40px + var(--space-2));
+    inset-block-end: auto;
+    inset-inline-start: 50%;
+    inset-inline-end: auto;
+    transform: translateX(-50%);
+  }
 }

@@ -94,16 +94,6 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
   const presentButton = useRef<HTMLButtonElement>(null);
   const screen = useRef<HTMLElement>(null);
   const hand = tool === "hand", drawing = tool !== "select" && tool !== "hand";
-  useLayoutEffect(() => {
-    const element = screen.current;
-    if (!element) return;
-    const resize = () => element.style.setProperty("--design-top", `${element.getBoundingClientRect().top + 16}px`);
-    resize();
-    const observer = new ResizeObserver(resize);
-    observer.observe(element);
-    window.addEventListener("resize", resize);
-    return () => { observer.disconnect(); window.removeEventListener("resize", resize); };
-  }, []);
 
   const previews = usePreviews();
   const { preview, previewPositions } = previews;

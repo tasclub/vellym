@@ -54,7 +54,7 @@ export default definePlugin({
           .slice().sort((a, b) => a.name.localeCompare(b.name)).map(row);
         return {
           type: "detail", id: DESIGN_CANVAS_VIEW_ID, kind: DESIGN_CANVAS_KIND,
-          fields: [], body: "none", undeclaredFields: "hidden", paperWidth: "full",
+          fields: [], body: "none", undeclaredFields: "hidden", paperWidth: "workspace",
           rendererData: {
             canvas: canvas ? row(canvas) : null,
             boards: children(DESIGN_BOARD_KIND), components: children(DESIGN_COMPONENT_KIND),

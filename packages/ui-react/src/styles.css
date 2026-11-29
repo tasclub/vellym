@@ -396,7 +396,9 @@
     padding: var(--space-5) var(--space-5) var(--space-5);
   }
 
-  .document-paper[data-plugin-paper-width="full"] {
+  /* A workspace view's paper while it is a draft (the workspace layout is only for browsing). */
+  .document-paper[data-plugin-paper-width="full"],
+  .document-paper[data-plugin-paper-width="workspace"] {
     width: 100%;
     min-width: 0;
     padding: var(--space-5);

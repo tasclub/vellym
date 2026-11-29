@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse, stringify } from "yaml";
 import AxeBuilder from "@axe-core/playwright";
-import { test as base, expect } from "../fixtures.js";
+import { test as base, expect, openTreeRow } from "../fixtures.js";
 import type { Page } from "@playwright/test";
 
 const test = base.extend({
@@ -37,7 +37,7 @@ async function select(page: Page, id: string) {
 test("interactions from the panel and by dragging to a board, the starting point, and playing them @DESIGN-E01", async ({ page, server, project }) => {
   await page.setViewportSize({ width: 1700, height: 1000 });
   await page.goto(server);
-  await page.getByRole("treegrid").getByRole("row", { name: /proto-canvas/ }).click();
+  await openTreeRow(page, { name: /proto-canvas/ });
   await expect(page.getByTestId("design-board-home")).toBeVisible();
   await page.getByTestId("design-zoom-reset").click();
 

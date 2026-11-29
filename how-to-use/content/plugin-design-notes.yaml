@@ -225,7 +225,7 @@ spec:
 
         ## 詳細のビューも紙面の幅を選べる
 
-        `detail`のビューも`list`と同じく`paperWidth`（`wide`・`full`）を持てる（0.6.0から）。キャンバスのように幅を使う自前の画面は`full`にする。
+        `detail`のビューも`list`と同じく`paperWidth`（`wide`・`full`）を持てる（0.6.0から）。`detail`には`workspace`もあり、文書ツリー・パンくず・目次・題名の帯を出さず、製品のヘッダーの下の領域いっぱいを画面に使う（本体が「戻る」・題名・履歴の帯を出す）。キャンバスのように広さを使う自前の画面は`workspace`にする。
 
         ## プラグインにできないこと
 
@@ -474,8 +474,10 @@ spec:
 
             ## Detail views choose their paper width too
 
-            A `detail` view can set `paperWidth` (`wide`, `full`) like a `list` view (since 0.6.0). A self-rendered
-            screen that needs the width, such as a canvas, uses `full`.
+            A `detail` view can set `paperWidth` (`wide`, `full`) like a `list` view (since 0.6.0). A `detail` view
+            can also use `workspace`: no document tree, breadcrumbs, outline or title band; the view fills the area
+            under the product header, and the host shows a bar with Back, the title and the history. A self-rendered
+            screen that needs the room, such as a canvas, uses `workspace`.
 
             ## What plugins cannot do
 

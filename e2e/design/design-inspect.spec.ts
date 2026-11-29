@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse, stringify } from "yaml";
 import AxeBuilder from "@axe-core/playwright";
-import { test as base, expect } from "../fixtures.js";
+import { test as base, expect, openTreeRow } from "../fixtures.js";
 import type { Page } from "@playwright/test";
 
 const test = base.extend({
@@ -34,7 +34,7 @@ const node = async (content: string, id: string) =>
 async function open(page: Page, server: string) {
   await page.setViewportSize({ width: 1600, height: 1100 });
   await page.goto(server);
-  await page.getByRole("treegrid").getByRole("row", { name: /inspect-canvas/ }).click();
+  await openTreeRow(page, { name: /inspect-canvas/ });
   await expect(page.getByTestId("design-node-a")).toBeVisible();
 }
 const settle = (page: Page) => expect(page.getByTestId("design-save-status")).toHaveAttribute("data-state", "saved");

@@ -2,7 +2,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse, stringify } from "yaml";
 import AxeBuilder from "@axe-core/playwright";
-import { test as base, expect } from "../fixtures.js";
+import { test as base, expect, openTreeRow } from "../fixtures.js";
 import type { Page } from "@playwright/test";
 
 const test = base.extend({
@@ -31,7 +31,7 @@ test("the code tab shows and copies CSS with token variables and classes, and ed
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: server });
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto(server);
-  await page.getByRole("treegrid").getByRole("row", { name: /code-canvas/ }).click();
+  await openTreeRow(page, { name: /code-canvas/ });
   await expect(page.getByTestId("design-node-button")).toBeVisible();
 
   // The selected node: its CSS (as drawn), the token as a variable, the style as a class.

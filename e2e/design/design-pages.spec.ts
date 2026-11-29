@@ -2,7 +2,7 @@ import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse, stringify } from "yaml";
 import AxeBuilder from "@axe-core/playwright";
-import { test as base, expect } from "../fixtures.js";
+import { test as base, expect, openTreeRow } from "../fixtures.js";
 import type { Page } from "@playwright/test";
 
 const test = base.extend({
@@ -30,7 +30,7 @@ const settle = (page: Page) => expect(page.getByTestId("design-save-status")).to
 test("add, rename, reorder and delete pages; boards stay on their page; undo @DESIGN-A01", async ({ page, server, project }) => {
   await page.setViewportSize({ width: 1600, height: 1100 });
   await page.goto(server);
-  await page.getByRole("treegrid").getByRole("row", { name: /pages-canvas/ }).click();
+  await openTreeRow(page, { name: /pages-canvas/ });
   await expect(page.getByTestId("design-board-home")).toBeVisible();
   await page.getByTestId("design-left-tab-pages").click();
   await expect(page.getByTestId("design-left-panel")).toContainText(/ページはありません|no pages/);

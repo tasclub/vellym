@@ -156,6 +156,8 @@ export function WorkspaceShell(props: {
   gitChanges?: { uncommitted: number; ahead: number };
   diagnosticCount: number;
   headings: DocumentHeading[];
+  /** A plugin's workspace view: no document tree, breadcrumbs, outline or page turner. */
+  workspace?: boolean;
   structureAvailable: boolean;
   canSearch: boolean;
   canManage: boolean;
@@ -311,11 +313,11 @@ export function WorkspaceShell(props: {
   return (
     <ShortcutContext.Provider value={shortcutRegistry}>
     <div
-      className={`${styles.shell} ${props.area !== "documents" ? styles.adminShell : ""}`}
+      className={`${styles.shell} ${props.area !== "documents" || props.workspace ? styles.adminShell : ""} ${props.workspace && props.area === "documents" ? styles.workspaceShell : ""}`}
       style={
         {
           "--navigation-width":
-            props.area === "documents" && treeOpen ? `${treeWidth}px` : "0px"
+            props.area === "documents" && !props.workspace && treeOpen ? `${treeWidth}px` : "0px"
         } as React.CSSProperties
       }
     >
@@ -401,7 +403,7 @@ export function WorkspaceShell(props: {
           </Button>
         )}
       </header>
-      {props.area === "documents" && <aside lang={uiLang}
+      {props.area === "documents" && !props.workspace && <aside lang={uiLang}
         className={styles.navigation}
         aria-label={t("nav.documentNav")}
         aria-hidden={!treeOpen}
@@ -539,7 +541,7 @@ export function WorkspaceShell(props: {
         )}
       </aside>}
       <div className={styles.contentColumn}>
-        {props.area === "documents" ? (
+        {props.workspace && props.area === "documents" ? null : props.area === "documents" ? (
           selectedFolder ? (
             selectedFolder.path ? <nav className={styles.breadcrumbs} aria-label={t("nav.breadcrumb")}>
               <ol>
@@ -565,7 +567,7 @@ export function WorkspaceShell(props: {
             onSelectFolder={props.onSelectFolder}
           />
         ) : <div className={styles.breadcrumbPlaceholder} />}
-        {props.area === "documents" && props.headings.length > 0 && <DocumentOutline
+        {props.area === "documents" && !props.workspace && props.headings.length > 0 && <DocumentOutline
           compact
           headings={props.headings}
           pageId={props.selected}
@@ -573,7 +575,7 @@ export function WorkspaceShell(props: {
         />}
         <main id="document-content" className={styles.content} tabIndex={-1}>
           {props.children}
-          {props.area === "documents" && selectedPage && !props.selectedFolder && (
+          {props.area === "documents" && !props.workspace && selectedPage && !props.selectedFolder && (
             <nav className={styles.pageTurner} aria-label={t("nav.previousDocuments")}>
               {selectedPage.previous ? (
                 <AppButton onClick={() => props.onNavigate(selectedPage.previous!.name)}>
@@ -589,7 +591,7 @@ export function WorkspaceShell(props: {
           )}
         </main>
       </div>
-      {props.area === "documents" && props.headings.length > 0 && <aside className={styles.outlineColumn}>
+      {props.area === "documents" && !props.workspace && props.headings.length > 0 && <aside className={styles.outlineColumn}>
         <DocumentOutline
           headings={props.headings}
           pageId={props.selected}

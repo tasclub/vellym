@@ -173,3 +173,22 @@ export const test = base.extend<Fixtures>({
 });
 
 export { expect } from "@playwright/test";
+
+/**
+ * Click a document in the tree. The first document opens by itself when the app starts; when that
+ * is a workspace view (the design canvas, `paperWidth: "workspace"`), there is no tree until "back".
+ */
+export async function openTreeRow(page: import("@playwright/test").Page, options: Parameters<import("@playwright/test").Page["getByRole"]>[1] = {}) {
+  await page.waitForLoadState("networkidle");
+  // While the first document loads, the screen can switch between the tree and a workspace.
+  for (let attempt = 0; ; attempt++) {
+    const back = page.getByTestId("workspace-back");
+    if (await back.isVisible()) await back.click({ timeout: 5_000 }).catch(() => undefined);
+    try {
+      await page.getByRole("treegrid").getByRole("row", options).first().click({ timeout: 5_000 });
+      return;
+    } catch (error) {
+      if (attempt >= 3) throw error;
+    }
+  }
+}

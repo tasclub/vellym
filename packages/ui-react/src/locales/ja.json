@@ -388,6 +388,8 @@
   "link.remove": "リンクを解除",
   "link.update": "更新",
   "link.urlLabel": "リンク先URL",
+  "workspace.back": "戻る",
+  "workspace.backTo": "{{name}}へ戻る",
   "nav.allDocuments": "すべての文書",
   "nav.breadcrumb": "パンくず",
   "nav.closeDocumentNav": "文書ナビゲーションを閉じる",

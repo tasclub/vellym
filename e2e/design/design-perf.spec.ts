@@ -1,7 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { stringify } from "yaml";
-import { test as base, expect } from "../fixtures.js";
+import { test as base, expect, openTreeRow } from "../fixtures.js";
 import type { Page } from "@playwright/test";
 // @ts-expect-error The generator is plain JavaScript shared with other tools.
 import { perfCanvas } from "../../tests/fixtures/design-perf/generate.mjs";
@@ -80,7 +80,7 @@ test("40 boards × 300 nodes: pan, zoom, drag, redraw and first display stay wit
 
   // First display: from opening the canvas until the last board has drawn its nodes.
   await page.evaluate(() => { (window as unknown as { __start: number }).__start = performance.now(); });
-  await page.getByRole("treegrid").getByRole("row", { name: /perf-canvas/ }).click();
+  await openTreeRow(page, { name: /perf-canvas/ });
   const first = await (await page.waitForFunction(() => {
     const hosts = [...document.querySelectorAll('[data-testid^="design-board-b"]')];
     const done = hosts.length === 40 && hosts.every(host => (host.shadowRoot?.querySelectorAll("[data-node-id]").length ?? 0) >= 301);
