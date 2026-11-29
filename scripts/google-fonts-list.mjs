@@ -112,11 +112,13 @@ function fieldValue(line, source, lineNumber) {
 
 /**
  * Parse the small subset of protobuf text format used in Google's family metadata.
- * Unrelated nested messages (axes and source information) are intentionally ignored.
+ * A variable font's `wght` axis gives every multiple of 100 in its range (Google's CSS API
+ * serves those weights). Other nested messages (source information) are ignored.
  */
 export function parseGoogleFontsMetadata(contents, source = "METADATA.pb") {
   let depth = 0;
   let font = undefined;
+  let axis = undefined;
   let family;
   let license;
   let category;
@@ -130,6 +132,11 @@ export function parseGoogleFontsMetadata(contents, source = "METADATA.pb") {
     const line = originalLine.trim();
     if (!line || line.startsWith("#")) continue;
 
+    if (/^axes\s*\{\s*$/.test(line) && depth === 0) {
+      axis = {};
+      depth = 1;
+      continue;
+    }
     if (/^fonts\s*\{\s*$/.test(line) && depth === 0) {
       font = {};
       depth = 1;
@@ -147,6 +154,15 @@ export function parseGoogleFontsMetadata(contents, source = "METADATA.pb") {
         if (font.style === "italic") hasItalic = true;
         if (font.copyright) copyrights.add(font.copyright);
         font = undefined;
+      }
+      if (depth === 1 && axis) {
+        if (axis.tag === "wght") {
+          if (typeof axis.min_value !== "number" || typeof axis.max_value !== "number" || axis.min_value > axis.max_value) {
+            throw new Error(`${source}:${lineNumber}: invalid wght axis`);
+          }
+          for (let weight = Math.ceil(axis.min_value / 100) * 100; weight <= axis.max_value; weight += 100) weights.add(weight);
+        }
+        axis = undefined;
       }
       depth -= 1;
       continue;
@@ -167,6 +183,11 @@ export function parseGoogleFontsMetadata(contents, source = "METADATA.pb") {
       else if (key === "copyright") copyrights.add(value);
       continue;
     }
+    if (depth === 1 && axis) {
+      const match = /^(tag|min_value|max_value):\s*(.+)$/.exec(line);
+      if (match) axis[match[1]] = fieldValue(match[2], source, lineNumber);
+      continue;
+    }
     if (depth === 1 && font) {
       const match = /^(style|weight|copyright):\s*(.+)$/.exec(line);
       if (!match) continue;
@@ -175,7 +196,7 @@ export function parseGoogleFontsMetadata(contents, source = "METADATA.pb") {
     }
   }
 
-  if (depth !== 0 || font) throw new Error(`${source}: unclosed protobuf message`);
+  if (depth !== 0 || font || axis) throw new Error(`${source}: unclosed protobuf message`);
   if (typeof family !== "string" || !family.trim()) {
     throw new Error(`${source}: missing family name`);
   }
