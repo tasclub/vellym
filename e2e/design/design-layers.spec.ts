@@ -56,10 +56,19 @@ test("the layer tree selects with the canvas, toggles, renames and reorders by k
   await expect(page.getByTestId("design-layer-inner")).toHaveAttribute("aria-selected", "true");
   await expect(page.getByTestId("design-layer-card")).toHaveAttribute("aria-expanded", "true");
 
-  // Hide and lock from the row buttons.
+  // Hide and lock from the row buttons: line icons (no emoji), the state in aria-pressed.
+  for (const button of [page.getByTestId("design-layer-a-hide"), page.getByTestId("design-layer-b-lock")]) {
+    await expect(button.locator("svg")).toHaveCount(1);
+    expect(await button.innerText()).toBe("");
+    await expect(button).toHaveAttribute("aria-pressed", "false");
+  }
+  await expect(page.getByTestId("design-layer-a-hide").locator("svg")).toHaveAttribute("data-icon", "eye");
   await page.getByTestId("design-layer-a-hide").click();
   await expect(page.getByTestId("design-node-a")).toHaveCSS("display", "none");
+  await expect(page.getByTestId("design-layer-a-hide")).toHaveAttribute("aria-pressed", "true");
+  await expect(page.getByTestId("design-layer-a-hide").locator("svg")).toHaveAttribute("data-icon", "eyeOff");
   await page.getByTestId("design-layer-b-lock").click();
+  await expect(page.getByTestId("design-layer-b-lock").locator("svg")).toHaveAttribute("data-icon", "lock");
   await settle(page);
   await expect.poll(async () => (await saved(project.content)).children.map((child: Record<string, unknown>) => [child.id, child.visible, child.locked]))
     .toEqual([["a", false, undefined], ["card", undefined, undefined], ["b", undefined, true]]);

@@ -67,13 +67,22 @@ test.describe("DESIGN-A01 board name", () => {
   test("the new board is renamed to ホーム @DESIGN-A01", async ({ page, server, project }) => {
     await openCanvas(page, server, /accept-a/);
     const file = path.join(project.content, "design/+boards/board.yaml");
-    // Double-click the label, type, Enter: the title changes, saved as metadata.title.
+    // Double-click the label, type, Enter: the title changes, saved as metadata.title. The layers show
+    // it at once too, before the host's refreshed data (held back here) arrives.
+    await page.getByTestId("design-left-tab-layers").click();
     await page.getByTestId("design-board-label-board").dblclick();
     const input = page.getByTestId("design-board-rename");
     await expect(input).toBeFocused();
+    let hold = true;
+    await page.route("**/api/v1/pages/accept-a*", async route => {
+      if (hold && route.request().method() === "GET") await new Promise(resolve => setTimeout(resolve, 1500));
+      await route.continue();
+    });
     await input.fill("ホーム");
     await input.press("Enter");
     await expect(page.getByTestId("design-board-label-board")).toHaveText("ホーム");
+    await expect(page.getByTestId("design-layers")).toContainText("ホーム", { timeout: 1000 });
+    hold = false;
     await expect.poll(async () => (await readYaml(file)).metadata.title).toBe("ホーム");
     await expect(page.getByTestId("design-reloaded")).toHaveCount(0);
     // The layers show it; Escape keeps the name; F2 on the selected board renames it again.

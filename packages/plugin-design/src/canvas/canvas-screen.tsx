@@ -361,7 +361,7 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
           onAdd={pageOps.add} onRename={pageOps.rename} onMove={pageOps.move}
           onDelete={id => { void pageOps.remove(id); }} boardCount={pageOps.boardCount} />}
         layers={<Layers locale={locale} editable={store.editable && !transform.transform.current}
-          boards={boards.map(board => ({ name: board.name, title: board.title ?? board.name, root: board.spec.root }))}
+          boards={boards.map(board => ({ name: board.name, title: titles[board.name] ?? board.title ?? board.name, root: board.spec.root }))}
           selected={selected}
           onSelect={(items, mode) => {
             const usable = items.filter(item => {

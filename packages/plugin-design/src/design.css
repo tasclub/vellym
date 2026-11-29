@@ -244,6 +244,12 @@
   background: transparent; color: var(--text-primary); cursor: pointer;
 }
 .design-layer-actions button:hover { background: var(--surface-sunken); }
+.design-layer-actions button { display: inline-flex; align-items: center; justify-content: center; }
+/* Shown and unlocked: faint until the row is pointed at or focused (as in Figma). Hidden or locked: always plain. */
+.design-layer-actions button[aria-pressed="false"] { opacity: 0.35; }
+[role="treeitem"]:hover .design-layer-actions button,
+[role="treeitem"]:focus-within .design-layer-actions button,
+.design-layer-actions button:focus-visible { opacity: 1; }
 .design-align { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; }
 .design-constraints { display: flex; gap: var(--space-3); align-items: flex-start; }
 .design-constraint-selects { flex: 1; display: grid; gap: var(--space-2); }

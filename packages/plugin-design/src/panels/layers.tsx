@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
+import { DesignIcon } from "./icons.js";
 import type { DesignNode } from "../model/types.js";
 import { designText } from "../i18n.js";
 import { indexBoard, type Selection } from "../edit/selection.js";
@@ -188,10 +189,10 @@ export function Layers({ boards, selected, onSelect, apply, editable, locale }: 
           {editable && <span className="design-layer-actions">
             <button type="button" tabIndex={-1} aria-pressed={row.node.visible === false} data-testid={`design-layer-${row.node.id}-hide`}
               aria-label={(row.node.visible === false ? t("layerShow") : t("layerHide")).replace("{name}", name)}
-              onClick={() => toggle(row, "visible")}>{row.node.visible === false ? "◌" : "●"}</button>
+              onClick={() => toggle(row, "visible")}><DesignIcon name={row.node.visible === false ? "eyeOff" : "eye"} /></button>
             <button type="button" tabIndex={-1} aria-pressed={!!row.node.locked} data-testid={`design-layer-${row.node.id}-lock`}
               aria-label={(row.node.locked ? t("layerUnlock") : t("layerLock")).replace("{name}", name)}
-              onClick={() => toggle(row, "locked")}>{row.node.locked ? "🔒" : "🔓"}</button>
+              onClick={() => toggle(row, "locked")}><DesignIcon name={row.node.locked ? "lock" : "unlock"} /></button>
           </span>}
         </span>
       </li>;
