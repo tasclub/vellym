@@ -1,4 +1,4 @@
-import type { ComponentProperty, ComponentVariant, DesignNode, SharedStyle } from "../model/types.js";
+import type { ComponentProperty, ComponentVariant, DesignFont, DesignNode, SharedStyle } from "../model/types.js";
 
 /** A board's place on the canvas (`DesignBoard.spec.x`/`y`), outside the node tree. */
 export interface BoardPosition { x: number; y: number }
@@ -70,9 +70,16 @@ export interface StartChange {
   before: boolean | undefined;
   after: boolean | undefined;
 }
+/** The canvas's saved fonts (`DesignCanvas.spec.fonts`). */
+export interface FontsChange {
+  targetName: string;
+  field: "fonts";
+  before: DesignFont[];
+  after: DesignFont[];
+}
 export interface CanvasTokens { files: string[]; resolver?: string; [key: string]: unknown }
 export type DesignChange = RootChange | PositionChange | PagesChange | PageChange | ComponentChange | StylesChange | StylesRefChange
-  | TokensRefChange | StartChange;
+  | TokensRefChange | StartChange | FontsChange;
 /** A variant drawn on the canvas is a row of its own: `<component>#<variant id>`. */
 export const variantRowName = (component: string, variant: string) => `${component}#${variant}`;
 export function splitVariantRow(name: string): { component: string; variant: string } | undefined {

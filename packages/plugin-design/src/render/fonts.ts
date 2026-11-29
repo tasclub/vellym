@@ -12,6 +12,8 @@ export function fontFaceCss(fonts: readonly DesignFont[], assetUrl = designAsset
   return fonts.flatMap(font => {
     const url = assetUrl(font.path);
     if (!url) return [];
-    return font.weights.map(weight => `@font-face{font-family:${JSON.stringify(font.family)};src:url(${JSON.stringify(url)});font-weight:${/^\d+(?: \d+)?$/.test(String(weight)) ? weight : "normal"};font-display:swap;}`);
+    // A range is written only when it is a plain list of U+ ranges (nothing can escape the rule).
+    const range = font.unicodeRange && /^U\+[0-9A-F?]+(?:-[0-9A-F]+)?(?:\s*,\s*U\+[0-9A-F?]+(?:-[0-9A-F]+)?)*$/i.test(font.unicodeRange) ? `unicode-range:${font.unicodeRange};` : "";
+    return font.weights.map(weight => `@font-face{font-family:${JSON.stringify(font.family)};src:url(${JSON.stringify(url)});font-weight:${/^\d+(?: \d+)?$/.test(String(weight)) ? weight : "normal"};${range}font-display:swap;}`);
   }).join("\n");
 }

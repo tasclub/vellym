@@ -32,8 +32,10 @@ function apply(context: InspectorContext, style: Partial<SpanStyle> & Record<str
   }, mergeKey);
 }
 
-function TextInput({ context, id, label, value, write }: {
+function TextInput({ context, id, label, value, write, options }: {
   context: InspectorContext; id: string; label: keyof typeof designText; value: string | typeof MIXED; write: (value: string) => void;
+  /** Suggestions (a datalist): the canvas's saved font families. */
+  options?: readonly string[];
 }) {
   const shown = value === MIXED ? "" : value;
   const [text, setText] = useState(shown);
@@ -43,7 +45,9 @@ function TextInput({ context, id, label, value, write }: {
     <label htmlFor={`design-field-${id}`}>{t(context, label)}</label>
     <input id={`design-field-${id}`} data-testid={`design-field-${id}`} type="text" value={text} disabled={!context.editable}
       placeholder={value === MIXED ? t(context, "mixed") : undefined} onChange={event => setText(event.target.value)} onBlur={commit}
+      list={options?.length ? `design-field-${id}-options` : undefined}
       onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); commit(); } if (event.key === "Escape") setText(shown); }} />
+    {options?.length ? <datalist id={`design-field-${id}-options`}>{options.map(option => <option key={option} value={option} />)}</datalist> : null}
   </div>;
 }
 
@@ -70,12 +74,19 @@ registerSection({
     const range = context.targets.length === 1 ? rangeFor(context, context.targets[0]!) : undefined;
     return <section className="design-inspector-section" aria-labelledby="design-section-text">
       <h2 id="design-section-text">{t(context, "sectionText")}</h2>
+      {(() => {
+        // A family whose saved file is missing is drawn with the fallback font.
+        const family = read("fontFamily", "");
+        return typeof family === "string" && context.fonts?.missing.has(family)
+          ? <p className="design-inspector-note design-font-missing" role="status" data-testid="design-text-font-missing">{t(context, "fontMissingNamed").replace("{name}", family)}</p> : null;
+      })()}
       {range && <p className="design-inspector-note" data-testid="design-text-range">
         {t(context, "textRangeNote").replace("{count}", String(range.end - range.start))}
         <button type="button" className="design-inline-button" onClick={context.clearTextRange}>{t(context, "textWhole")}</button>
       </p>}
       <div className="design-field-grid">
         <TextInput context={context} id="font-family" label="fontFamily" value={read("fontFamily", "") as string | typeof MIXED}
+          options={[...context.fonts?.families ?? [], "sans-serif", "serif", "monospace", "system-ui"]}
           write={value => apply(context, { fontFamily: value || undefined })} />
         <NumberField label={t(context, "fontSize")} value={read("fontSize", 16) as number | string | typeof MIXED} min={1} testId="design-field-font-size"
           mixedLabel={t(context, "mixed")} disabled={!context.editable} tokens={context.lengthTokens}

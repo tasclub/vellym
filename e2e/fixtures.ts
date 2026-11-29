@@ -14,6 +14,8 @@ type Project = { root: string; config: string; content: string; pageFile: string
 type Fixtures = {
   resources: Array<() => Promise<void>>;
   plugins: string[];
+  /** Browser errors a test causes on purpose (a deleted file's 404): matched and not counted. */
+  allowedErrors: RegExp[];
   project: Project;
   server: string;
   staticServer: (root: string, prefix: string) => Promise<string>;
@@ -45,6 +47,7 @@ async function stop(child: ChildProcess): Promise<void> {
 
 export const test = base.extend<Fixtures>({
   plugins: [[], { option: true }],
+  allowedErrors: [[], { option: true }],
   resources: async ({ project }, use) => {
     // Shared dependency: servers outlive page error assertions, but not the project.
     // Referencing project here also keeps its files until server shutdown completes.
@@ -154,7 +157,7 @@ export const test = base.extend<Fixtures>({
       return `http://127.0.0.1:${address.port}`;
     });
   },
-  page: async ({ page, resources }, use) => {
+  page: async ({ page, resources, allowedErrors }, use) => {
     const errors: string[] = [];
     page.on("pageerror", (error) => errors.push(error.message));
     page.on("console", (message) => {
@@ -164,7 +167,7 @@ export const test = base.extend<Fixtures>({
       await use(page);
     } finally {
       await page.close();
-      expect(errors, "Browser pageerror and console.error").toEqual([]);
+      expect(errors.filter(error => !allowedErrors.some(pattern => pattern.test(error))), "Browser pageerror and console.error").toEqual([]);
     }
   }
 });

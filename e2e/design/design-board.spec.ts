@@ -50,6 +50,9 @@ const test = base.extend({
         fonts: [{ family: "Fixture font", source: "local", weights: [400, 700], path: "fonts/fixture/font.woff2" }] }
     });
     await write("design/+boards/fixture-board.yaml", board);
+    // The canvas's font file exists (a missing one would be marked and its 404 logged).
+    await mkdir(path.join(project.root, "assets/fonts/fixture"), { recursive: true });
+    await writeFile(path.join(project.root, "assets/fonts/fixture/font.woff2"), Buffer.from("wOF2-fixture-font"));
     await write("design/+components/fixture-button.yaml", {
       apiVersion: "vellym.tasclub.com/v1", kind: "DesignComponent", metadata: { name: "fixture-button", title: "Fixture button" },
       spec: { canvas: "fixture-canvas", properties: { label: { type: "text", default: "Default" } },

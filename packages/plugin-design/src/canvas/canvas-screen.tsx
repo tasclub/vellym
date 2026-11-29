@@ -35,6 +35,9 @@ import { useStyles } from "./use-styles.js";
 import { useStructure } from "./use-structure.js";
 import { usePen } from "../tools/pen-tool.js";
 import { usePrototype } from "./use-prototype.js";
+import { useFonts } from "./use-fonts.js";
+import { FontsDialog } from "../dialogs/fonts-dialog.js";
+import type { DesignNode } from "../model/types.js";
 import type { InspectorTab } from "../panels/sections.js";
 import { ExportDialog } from "../export/export-dialog.js";
 import { exportSvg } from "../export/svg.js";
@@ -177,6 +180,18 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
   const pen = usePen(m, () => setTool("select"));
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("design");
   const proto = usePrototype(m, name => !componentNames.has(name));
+  const typefaces = useFonts(m);
+  const fontsButton = useRef<HTMLButtonElement>(null);
+  /** Boards drawing a text whose font file is missing. */
+  const fontless = (root: DesignNode) => {
+    let found = false;
+    const visit = (node: DesignNode) => {
+      if (node.type === "text" && [node.fontFamily, ...(node.spans ?? []).map(span => span.fontFamily)].some(name => name && typefaces.missingFamilies.has(name))) found = true;
+      if ("children" in node && Array.isArray(node.children)) (node.children as DesignNode[]).forEach(visit);
+    };
+    if (typefaces.missingFamilies.size) visit(root);
+    return found;
+  };
   const stylesButton = useRef<HTMLButtonElement>(null), tokensButton = useRef<HTMLButtonElement>(null), exportButton = useRef<HTMLButtonElement>(null);
   const [exporting, setExporting] = useState<"open" | "busy">();
   const gradientItem = activeGradient && selected.length === 1 ? selected[0] : undefined;
@@ -187,6 +202,7 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
     structure: { group: () => { structure.group(); }, frame: () => { structure.frame(); }, ungroup: () => { structure.ungroup(); },
       mask: () => { structure.mask(); }, boolean: operation => { structure.boolean(operation); },
       setOperation: structure.setOperation, clearMask: structure.clearMask },
+    fonts: { families: typefaces.families, missing: typefaces.missingFamilies },
     prototype: { boards: boards.filter(board => !componentNames.has(board.name)).map(board => ({ name: board.name, title: board.title ?? board.name })),
       start: proto.start, setStart: proto.setStart },
     styles: { names: shared.names, creatable: shared.editable, create: shared.create, update: shared.update, open: () => shared.setOpen(true) },
@@ -249,6 +265,7 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
         const saved = context.getViewSettings?.();
         context.setViewSettings?.({ ...(saved && typeof saved === "object" ? saved : {}), modes: next });
       }} />
+      <button ref={fontsButton} type="button" data-testid="design-fonts-open" onClick={() => typefaces.setOpen(true)}>{t("fontsTitle")}</button>
       <button ref={exportButton} type="button" data-testid="design-export-open" onClick={() => setExporting("open")}>{t("exportTitle")}</button>
       <button ref={tokensButton} type="button" data-testid="design-tokens-open" onClick={() => tokens.setOpen(true)}>{t("tokensList")}</button>
       {store.editable && context.createResourceNow && <button type="button" data-testid="design-add-board"
@@ -504,7 +521,8 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
                 }} onClick={() => {
                   if (selectable(geometry.find(item => item.name === board.name)!.index, board.spec.root.id)) setSelected([root]);
                   navigation.viewport.current?.focus({ preventScroll: true });
-                }}>{componentNames.has(board.name) && <span aria-hidden="true">◆ </span>}{board.title ?? board.name}</button>;
+                }}>{componentNames.has(board.name) && <span aria-hidden="true">◆ </span>}{board.title ?? board.name}
+                  {fontless(board.spec.root) && <span className="design-font-missing" data-testid={`design-board-font-missing-${board.name}`}> {t("fontMissing")}</span>}</button>;
             })}
             <Notes notes={notes} />
             <Overlay world={navigation.world} boards={geometry} selection={selected} hover={hover} marquee={marquee}
@@ -522,6 +540,7 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
     </div>
     {shared.open && <StylesDialog locale={locale} styles={shared.styles} usage={shared.usage} editable={store.editable}
       onRename={shared.rename} onDelete={shared.remove} onClose={() => { shared.setOpen(false); stylesButton.current?.focus(); }} />}
+    {typefaces.open && <FontsDialog locale={locale} api={typefaces} onClose={() => { typefaces.setOpen(false); fontsButton.current?.focus(); }} />}
     {exporting && <ExportDialog locale={locale} hasSelection={selected.length > 0} busy={exporting === "busy"}
       initial={(() => {
         const first = selected[0], node = first && geometry.find(row => row.name === first.board)?.index.get(first.id)?.node;

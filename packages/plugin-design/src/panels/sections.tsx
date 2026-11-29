@@ -79,6 +79,8 @@ export interface InspectorContext {
     start(board: string): boolean;
     setStart(board: string, value: boolean): void;
   };
+  /** The canvas's saved font families, and those whose files are missing. */
+  fonts?: { families: readonly string[]; missing: ReadonlySet<string> };
   /** Change every target; one call is one operation. `mergeKey` joins quick repeats. */
   update(patch: (target: InspectorTarget) => Partial<DesignNode> | undefined, mergeKey?: string): void;
   selectBoard(name: string): void;

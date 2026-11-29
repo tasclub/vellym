@@ -177,6 +177,8 @@ export interface SharedStyle extends Appearance, NoNodeStructure {
 export interface DesignStylesSpec extends OpenObject { styles: Record<string, SharedStyle> }
 export interface DesignFont extends OpenObject {
   family: string; source: string; weights: (number | string)[]; path: string;
+  /** The characters this file covers (CSS `unicode-range`), for fonts saved split by range. */
+  unicodeRange?: string;
 }
 export interface DesignCanvasSpec extends OpenObject {
   formatVersion: 1;

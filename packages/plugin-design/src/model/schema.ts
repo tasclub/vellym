@@ -169,7 +169,7 @@ export const DESIGN_SCHEMA_DEFS = {
     ...nonAppearanceProperties, ...appearanceProperties, layout: sharedLayout, padding
   }),
   font: object({
-    family: string, source: string, weights: array({ anyOf: [number, string] }), path: string
+    family: string, source: string, weights: array({ anyOf: [number, string] }), path: string, unicodeRange: string
   }, ["family", "source", "weights", "path"]),
   canvas: object({
     formatVersion: { const: DESIGN_FORMAT_VERSION },
