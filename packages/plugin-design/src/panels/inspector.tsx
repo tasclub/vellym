@@ -5,6 +5,7 @@ import { inspectorSections, type InspectorContext, type InspectorTab } from "./s
 // Built-in sections register themselves on import, in this order.
 import "./align.js";
 import "./layout.js";
+import "./constraints.js";
 import "./layout-grids.js";
 import "./text.js";
 import "./paint.js";

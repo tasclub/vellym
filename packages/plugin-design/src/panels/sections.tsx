@@ -4,7 +4,7 @@ import type { Radius } from "../model/values.js";
 import type { BoardIndex } from "../edit/selection.js";
 import type { AlignMode } from "../edit/align.js";
 import type { LayoutBox } from "../edit/autolayout.js";
-import { movable, resizable } from "../edit/transform.js";
+import { followConstraints, movable, resizable } from "../edit/transform.js";
 import { designText } from "../i18n.js";
 import { MIXED, NumberField, type FieldValue } from "./fields/number-field.js";
 import type { TokenOption } from "./fields/token-button.js";
@@ -86,7 +86,12 @@ registerSection({
         const sizing = { ...target.node.sizing };
         const fixed = sizing[key] === "hug" || sizing[key] === "fill";
         delete sizing[key];
-        return { [key]: Math.max(1, Number(value)), ...(fixed ? { sizing: Object.keys(sizing).length ? sizing : undefined } : {}) };
+        const size = Math.max(1, Number(value)), node = target.node;
+        // A free frame's children follow their constraints, in the same operation.
+        const children = followConstraints(node, { width: node.width ?? 0, height: node.height ?? 0 },
+          { width: key === "width" ? size : node.width ?? 0, height: key === "height" ? size : node.height ?? 0 });
+        return { [key]: size, ...(fixed ? { sizing: Object.keys(sizing).length ? sizing : undefined } : {}),
+          ...(children ? { children } : {}) } as Partial<DesignNode>;
       }, step ? `inspect:${key}:${ids(context)}` : undefined);
     return <section className="design-inspector-section" aria-labelledby="design-section-position">
       <h2 id="design-section-position">{t(context, "sectionPosition")}</h2>

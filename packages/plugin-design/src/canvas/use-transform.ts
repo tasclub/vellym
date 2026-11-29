@@ -302,7 +302,7 @@ export function useTransform(m: CanvasModel, previews: Previews) {
       const ids = drag.ids.get(name) ?? [];
       const after = drag.kind === "move" ? moveNodes(root, ids, dx, dy)
         : drag.kind === "resize" ? resizeNodes(root, drag.boxes.get(name)!, drag.handle!, dx, dy,
-          { keepRatio: event.shiftKey, fromCenter: event.altKey }, drag.frame)
+          { keepRatio: event.shiftKey, fromCenter: event.altKey, constrain: !event.ctrlKey && !event.metaKey }, drag.frame)
         : rotateNodes(root, ids, delta, event.shiftKey, drag.rotations.get(name)!);
       if (after !== root) next.set(name, after);
     }

@@ -235,6 +235,23 @@
 }
 .design-layer-actions button:hover { background: var(--surface-sunken); }
 .design-align { display: grid; grid-template-columns: repeat(8, 1fr); gap: 2px; }
+.design-constraints { display: flex; gap: var(--space-3); align-items: flex-start; }
+.design-constraint-selects { flex: 1; display: grid; gap: var(--space-2); }
+.design-constraint-diagram { position: relative; flex: none; width: 76px; height: 76px; border: var(--border-width) solid var(--border-strong); border-radius: 2px; }
+.design-constraint-diagram::before { content: ""; position: absolute; inset: 20px; border: var(--border-width) solid var(--border-strong); }
+.design-constraint-bar { position: absolute; padding: 0; min-height: 0; display: grid; place-items: center; background: transparent; border: 0; cursor: pointer; }
+.design-constraint-bar span { background: var(--text-muted); border-radius: 1px; }
+.design-constraint-bar[aria-pressed="true"] span { background: #1d4ed8; }
+.design-constraint-top, .design-constraint-bottom { left: 26px; width: 24px; height: 18px; }
+.design-constraint-top { top: 1px; } .design-constraint-bottom { bottom: 1px; }
+.design-constraint-top span, .design-constraint-bottom span { width: 16px; height: 3px; }
+.design-constraint-left, .design-constraint-right { top: 26px; width: 18px; height: 24px; }
+.design-constraint-left { left: 1px; } .design-constraint-right { right: 1px; }
+.design-constraint-left span, .design-constraint-right span { width: 3px; height: 16px; }
+.design-constraint-centerX { left: 30px; top: 22px; width: 16px; height: 14px; }
+.design-constraint-centerX span { width: 3px; height: 12px; }
+.design-constraint-centerY { left: 22px; top: 40px; width: 14px; height: 14px; }
+.design-constraint-centerY span { width: 12px; height: 3px; }
 .design-checks { display: flex; flex-wrap: wrap; gap: var(--space-2) var(--space-3); margin: var(--space-3) 0; }
 .design-checks label { display: inline-flex; align-items: center; gap: 4px; }
 .design-align-grid { display: grid; grid-template-columns: repeat(3, 24px); gap: 2px; margin-top: 4px; }

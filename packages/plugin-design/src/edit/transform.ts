@@ -5,7 +5,11 @@ import { indexBoard, type BoardIndex } from "./selection.js";
 export interface WorldBox { cx: number; cy: number; width: number; height: number; rotation: number }
 export type Handle = "nw" | "n" | "ne" | "e" | "se" | "s" | "sw" | "w";
 export const HANDLES: readonly Handle[] = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
-export interface ResizeOptions { keepRatio: boolean; fromCenter: boolean }
+export interface ResizeOptions {
+  keepRatio: boolean; fromCenter: boolean;
+  /** Children of a resized free frame follow their constraints (false while Ctrl/Cmd is held). */
+  constrain?: boolean;
+}
 
 const MIN_SIZE = 1;
 const containers = new Set(["frame", "group", "boolean"]);
@@ -43,6 +47,41 @@ export function movable(index: BoardIndex, ids: readonly string[]): string[] {
     const flow = parent.type === "frame" && (parent.layout?.display === "flex" || parent.layout?.display === "grid");
     return !flow || item.node.position === "absolute";
   });
+}
+
+/**
+ * A free frame's children after it changes from `before` to `after` (width, height): each child
+ * follows its constraints (Figma's; left/top when unset), and a resized free frame child passes
+ * the change on to its own children. Frames with a flex/grid layout place their children
+ * themselves, so they and groups keep theirs. Returns the same array when nothing moves.
+ */
+export function followConstraints(node: DesignNode, before: { width: number; height: number }, after: { width: number; height: number }): DesignNode[] | undefined {
+  if (node.type !== "frame" || node.layout?.display === "flex" || node.layout?.display === "grid") return;
+  const dw = after.width - before.width, dh = after.height - before.height;
+  if (!dw && !dh) return;
+  let changed = false;
+  const children = node.children.map(child => {
+    const patch: Partial<DesignNode> = {};
+    for (const horizontal of [true, false]) {
+      const mode = horizontal ? child.constraints?.horizontal : child.constraints?.vertical;
+      const start = horizontal ? "x" : "y", size = horizontal ? "width" : "height";
+      const delta = horizontal ? dw : dh, ratio = horizontal ? (before.width ? after.width / before.width : 1) : (before.height ? after.height / before.height : 1);
+      const at = child[start] ?? 0, length = child[size] ?? 0;
+      if (!delta || mode === undefined || mode === "left" || mode === "top") continue;
+      if (mode === "right" || mode === "bottom") patch[start] = round(at + delta);
+      else if (mode === "center") patch[start] = round(at + delta / 2);
+      else if (mode === "leftRight" || mode === "topBottom") patch[size] = round(Math.max(MIN_SIZE, length + delta));
+      else if (mode === "scale") { patch[start] = round(at * ratio); patch[size] = round(Math.max(MIN_SIZE, length * ratio)); }
+    }
+    if (!Object.keys(patch).length) return child;
+    changed = true;
+    let next = { ...child, ...patch } as DesignNode;
+    const nested = followConstraints(next, { width: child.width ?? 0, height: child.height ?? 0 },
+      { width: next.width ?? 0, height: next.height ?? 0 });
+    if (nested) next = { ...next, children: nested } as DesignNode;
+    return next;
+  });
+  return changed ? children : undefined;
 }
 
 /** Ids that resize: movable nodes, plus the board root (its size, never its place). */
@@ -111,6 +150,11 @@ export function resizeNodes(root: DesignNode, boxes: ReadonlyMap<string, WorldBo
   const write = (id: string, before: WorldBox, after: WorldBox) => {
     const node = index.get(id)!.node;
     const patch: Partial<DesignNode> = { width: round(after.width), height: round(after.height) };
+    if (options.constrain !== false) {
+      const children = followConstraints(node, { width: node.width ?? before.width, height: node.height ?? before.height },
+        { width: patch.width!, height: patch.height! });
+      if (children) (patch as Partial<DesignNode> & { children?: DesignNode[] }).children = children;
+    }
     if (index.get(id)!.parentId !== undefined) {
       // x/y is the unrotated top-left in the parent's axes: follow the centre's movement.
       const moved = rotate(after.cx - before.cx, after.cy - before.cy, -parentRotation(index, id));
