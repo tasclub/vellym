@@ -34,6 +34,10 @@ import { useComponents } from "./use-components.js";
 import { useStyles } from "./use-styles.js";
 import { useStructure } from "./use-structure.js";
 import { usePen } from "../tools/pen-tool.js";
+import { ExportDialog } from "../export/export-dialog.js";
+import { exportSvg } from "../export/svg.js";
+import { resolveNode } from "../render/resolve.js";
+import { nodeElement } from "./overlay.js";
 import { StylesDialog } from "../dialogs/styles-dialog.js";
 import { TokensDialog } from "../dialogs/tokens-dialog.js";
 import { useTokens } from "./use-tokens.js";
@@ -169,7 +173,8 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
   const shared = useStyles(m);
   const structure = useStructure(m);
   const pen = usePen(m, () => setTool("select"));
-  const stylesButton = useRef<HTMLButtonElement>(null), tokensButton = useRef<HTMLButtonElement>(null);
+  const stylesButton = useRef<HTMLButtonElement>(null), tokensButton = useRef<HTMLButtonElement>(null), exportButton = useRef<HTMLButtonElement>(null);
+  const [exporting, setExporting] = useState<"open" | "busy">();
   const gradientItem = activeGradient && selected.length === 1 ? selected[0] : undefined;
   const gradientPaint = gradientItem && geometry.find(row => row.name === gradientItem.board)?.index.get(gradientItem.id)?.node[activeGradient!.list]?.[activeGradient!.paint];
   const inspector = inspectorContext(m, { tokens: resolution.context.tokens ?? {}, editable: store.editable && !transform.transform.current,
@@ -238,6 +243,7 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
         const saved = context.getViewSettings?.();
         context.setViewSettings?.({ ...(saved && typeof saved === "object" ? saved : {}), modes: next });
       }} />
+      <button ref={exportButton} type="button" data-testid="design-export-open" onClick={() => setExporting("open")}>{t("exportTitle")}</button>
       <button ref={tokensButton} type="button" data-testid="design-tokens-open" onClick={() => tokens.setOpen(true)}>{t("tokensList")}</button>
       {store.editable && context.createResourceNow && <button type="button" data-testid="design-add-board"
         disabled={drawn.busy} onClick={() => { void drawn.addBoard(); }}>{t("createBoard")}</button>}
@@ -501,6 +507,36 @@ function CanvasContent({ context, data: incoming }: PluginViewProps & { data: Ca
     </div>
     {shared.open && <StylesDialog locale={locale} styles={shared.styles} usage={shared.usage} editable={store.editable}
       onRename={shared.rename} onDelete={shared.remove} onClose={() => { shared.setOpen(false); stylesButton.current?.focus(); }} />}
+    {exporting && <ExportDialog locale={locale} hasSelection={selected.length > 0} busy={exporting === "busy"}
+      initial={(() => {
+        const first = selected[0], node = first && geometry.find(row => row.name === first.board)?.index.get(first.id)?.node;
+        return node?.exports?.[0] ?? {};
+      })()}
+      onClose={() => { setExporting(undefined); exportButton.current?.focus(); }}
+      onExport={choice => {
+        const world = navigation.world.current;
+        if (!world) return;
+        // The selection, or each board on the page (a board is its root): one file each.
+        const items = choice.range === "selection" ? selected : boards.map(board => ({ board: board.name, id: board.spec.root.id }));
+        setExporting("busy");
+        void (async () => {
+          for (const item of items) {
+            const board = boards.find(row => row.name === item.board), element = nodeElement(world, item.board, item.id);
+            if (!board || !element) continue;
+            const resolved = indexBoard(resolveNode(board.spec.root, resolution.context, { instancePaths: true })).get(item.id)?.node;
+            if (!resolved) continue;
+            const svg = await exportSvg({ element, node: resolved }, resolution.context, { scale: choice.scale, embedImages: choice.embedImages,
+              embedFonts: choice.embedFonts, fonts: data.canvas?.spec.fonts, assetUrl: resolution.context.assetUrl });
+            const name = (item.id === board.spec.root.id ? board.title ?? board.name : resolved.name ?? resolved.id).replace(/[\\/:*?"<>|]+/g, "-");
+            const link = document.createElement("a");
+            link.href = URL.createObjectURL(new Blob([svg], { type: "image/svg+xml" }));
+            link.download = `${name}.svg`;
+            link.click();
+            setTimeout(() => URL.revokeObjectURL(link.href), 10000);
+          }
+          setExporting("open");
+        })();
+      }} />}
     {tokens.open && <TokensDialog locale={locale} api={tokens} resolve={path => resolution.context.tokens?.[path]}
       onClose={() => { tokens.setOpen(false); tokensButton.current?.focus(); }} />}
     {presenting && <Presentation data={data} start={presenting} context={resolution.context} fontsCss={fonts}
