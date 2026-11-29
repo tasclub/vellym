@@ -1,4 +1,5 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
+import { DesignIcon } from "../panels/icons.js";
 import { missingFamily } from "../render/font-families.js";
 import type { PluginViewProps } from "@vellym/plugin-api/react";
 import { BoardView, canvasResolution, type CanvasRendererData } from "../render/board-view.js";
@@ -292,38 +293,69 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
   const onlyNodes = selected.length > 0 && selected.every(item => geometry.find(board => board.name === item.board)?.index.get(item.id)?.parentId !== undefined);
   const onlyBoards = selected.length > 0 && selected.every(item => boardRoot(item.board) === item.id);
 
+  // The toolbar is one tab stop: the arrows move between its controls (roving tabindex).
+  const toolbar = useRef<HTMLDivElement>(null), toolbarFocus = useRef<HTMLElement | null>(null);
+  const toolbarItems = () => [...toolbar.current?.querySelectorAll<HTMLElement>("button:not([disabled]), select:not([disabled])") ?? []]
+    .filter(item => item.offsetParent !== null);
+  useLayoutEffect(() => {
+    const items = toolbarItems();
+    const current = items.includes(toolbarFocus.current as HTMLElement) ? toolbarFocus.current : items[0];
+    for (const item of items) item.tabIndex = item === current ? 0 : -1;
+  });
+  const toolbarKeys = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    const items = toolbarItems(), at = items.indexOf(event.target as HTMLElement);
+    if (at < 0) return;
+    event.preventDefault();
+    const next = items[event.key === "Home" ? 0 : event.key === "End" ? items.length - 1
+      : (at + (event.key === "ArrowRight" ? 1 : -1) + items.length) % items.length]!;
+    for (const item of items) item.tabIndex = item === next ? 0 : -1;
+    toolbarFocus.current = next;
+    next.focus();
+  };
   return <section ref={screen} className="design-canvas-screen" data-testid="design-canvas" aria-label={t("canvas")}>
     <style>{canvasCss}</style>
     {reloaded && <p role="alert" data-testid="design-reloaded">{t("externalReload")}</p>}
     {data.notices?.length > 0 && <div role="alert"><ul>{data.notices.map((notice, i) =>
       <li key={i}>{locale === "ja" ? notice.ja : notice.en}</li>)}</ul></div>}
-    <div className="design-canvas-tools" role="group" aria-label={t("navigation")}>
+    <div ref={toolbar} className="design-canvas-tools" role="toolbar" aria-label={t("navigation")} onKeyDown={toolbarKeys}
+      onFocus={event => { if (event.target instanceof HTMLElement) toolbarFocus.current = event.target; }}>
       {/* Drawing needs a saved canvas: an unsaved draft cannot hold boards yet (no createResourceNow). */}
       <Toolbar tool={tool} onTool={next => { if (pen.drawing) pen.finish(); setTool(next); setHover(undefined); }} locale={locale}
         editable={store.editable && !!context.createResourceNow}
         onBoolean={selected.length > 1 && store.editable ? operation => { structure.boolean(operation); } : undefined} onImage={context.uploadAsset ? files => { void drawn.placeImages(files); } : undefined} />
-      <button type="button" data-testid="design-zoom-reset" onClick={navigation.reset}>{t("actualSize")}</button>
-      <button type="button" data-testid="design-zoom-fit" onClick={() => navigation.fit()}>{t("fitAll")}</button>
-      <button type="button" data-testid="design-zoom-selection" disabled={!selected.length} onClick={() => navigation.fit(true)}>{t("fitSelection")}</button>
-      <output ref={navigation.zoomLabel} aria-label={t("zoom")} data-testid="design-zoom">100%</output>
-      <button ref={stylesButton} type="button" data-testid="design-styles-open" onClick={() => shared.setOpen(true)}>{t("stylesList")}</button>
-      <button type="button" data-testid="design-rulers-toggle" aria-pressed={rulers} onClick={() => setRulers(value => !value)}>{t("rulers")}</button>
-      <button ref={presentButton} type="button" data-testid="design-present" onClick={() => {
-        const playable = boards.filter(board => !componentNames.has(board.name));
-        const start = playable.find(board => board.spec.startingPoint) ?? playable[0];
-        if (start) setPresenting(start.name);
-        else setStatus(t("noStartingBoard"));
-      }}>{t("present")}</button>
+      {store.editable && context.createResourceNow && <button type="button" className="design-icon-button" data-testid="design-add-board"
+        aria-label={t("createBoard")} title={t("createBoard")}
+        disabled={drawn.busy} onClick={() => { void drawn.addBoard(); }}><DesignIcon name="addBoard" /></button>}
+      <span className="design-toolbar-spacer" />
+      <button type="button" className="design-icon-button" data-testid="design-zoom-reset" aria-label={t("actualSize")} title={t("actualSize")}
+        onClick={navigation.reset}><DesignIcon name="actualSize" /></button>
+      <button type="button" className="design-icon-button" data-testid="design-zoom-fit" aria-label={t("fitAll")} title={t("fitAll")}
+        onClick={() => navigation.fit()}><DesignIcon name="fitAll" /></button>
+      <button type="button" className="design-icon-button" data-testid="design-zoom-selection" aria-label={t("fitSelection")} title={t("fitSelection")}
+        disabled={!selected.length} onClick={() => navigation.fit(true)}><DesignIcon name="fitSelection" /></button>
+      <output ref={navigation.zoomLabel} aria-label={t("zoom")} data-testid="design-zoom" className="design-zoom-value">100%</output>
+      <button type="button" className="design-icon-button" data-testid="design-rulers-toggle" aria-pressed={rulers} aria-label={t("rulers")} title={t("rulers")}
+        onClick={() => setRulers(value => !value)}><DesignIcon name="rulers" /></button>
       <ModeSwitch modifiers={resolution.modifiers} modes={shownModes} locale={locale} onChange={next => {
         setModes(next);
         const saved = context.getViewSettings?.();
         context.setViewSettings?.({ ...(saved && typeof saved === "object" ? saved : {}), modes: next });
       }} />
-      <button ref={fontsButton} type="button" data-testid="design-fonts-open" onClick={() => typefaces.setOpen(true)}>{t("fontsTitle")}</button>
-      <button ref={exportButton} type="button" data-testid="design-export-open" onClick={() => setExporting("open")}>{t("exportTitle")}</button>
-      <button ref={tokensButton} type="button" data-testid="design-tokens-open" onClick={() => tokens.setOpen(true)}>{t("tokensList")}</button>
-      {store.editable && context.createResourceNow && <button type="button" data-testid="design-add-board"
-        disabled={drawn.busy} onClick={() => { void drawn.addBoard(); }}>{t("createBoard")}</button>}
+      <button ref={tokensButton} type="button" className="design-icon-button" data-testid="design-tokens-open" aria-label={t("tokensList")} title={t("tokensList")}
+        onClick={() => tokens.setOpen(true)}><DesignIcon name="tokens" /></button>
+      <button ref={stylesButton} type="button" className="design-icon-button" data-testid="design-styles-open" aria-label={t("stylesList")} title={t("stylesList")}
+        onClick={() => shared.setOpen(true)}><DesignIcon name="styles" /></button>
+      <button ref={fontsButton} type="button" className="design-icon-button" data-testid="design-fonts-open" aria-label={t("fontsTitle")} title={t("fontsTitle")}
+        onClick={() => typefaces.setOpen(true)}><DesignIcon name="fonts" /></button>
+      <button ref={exportButton} type="button" className="design-icon-button" data-testid="design-export-open" aria-label={t("exportTitle")} title={t("exportTitle")}
+        onClick={() => setExporting("open")}><DesignIcon name="export" /></button>
+      <button ref={presentButton} type="button" className="design-icon-button" data-testid="design-present" aria-label={t("present")} title={t("present")} onClick={() => {
+        const playable = boards.filter(board => !componentNames.has(board.name));
+        const start = playable.find(board => board.spec.startingPoint) ?? playable[0];
+        if (start) setPresenting(start.name);
+        else setStatus(t("noStartingBoard"));
+      }}><DesignIcon name="present" /></button>
       {drawn.confirmDelete && <div className="design-confirm" role="alertdialog" aria-modal="false"
         aria-labelledby="design-confirm-text" data-testid="design-confirm-delete"
         onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); drawn.setConfirmDelete(undefined); navigation.viewport.current?.focus(); } }}>

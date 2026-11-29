@@ -13,7 +13,8 @@ export function ModeSwitch({ modifiers, modes, locale, onChange }: {
   modifiers: Readonly<Record<string, readonly string[]>>; modes: Readonly<Record<string, string>>; locale: "ja" | "en";
   onChange(modes: Record<string, string>): void;
 }) {
-  return <>{Object.entries(modifiers).map(([modifier, options]) => <label key={modifier}>{modifier}
+  return <>{Object.entries(modifiers).map(([modifier, options]) => <label key={modifier} className="design-mode">
+    <span className="design-mode-name">{modifier}</span>
     <select data-testid={`design-mode-${modifier}`} value={modes[modifier] ?? ""} onChange={event => {
       const next = { ...modes };
       if (event.target.value) next[modifier] = event.target.value;

@@ -14,18 +14,33 @@
   height: 100%;
   min-height: 0;
   min-width: 0;
-  padding: var(--space-2) var(--space-3) var(--space-3);
+  /* Flush to the workspace's sides: the drawing area keeps the width. */
+  padding: 0;
 }
+/* One row (40px): the drawing tools, then the view and the canvas's dialogs, then the status. */
 .design-canvas-tools {
   display: flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-1);
+  height: 40px;
+  min-width: 0;
+  padding-inline: var(--space-2);
 }
+.design-toolbar-spacer { flex: 1 1 var(--space-3); min-width: var(--space-3); }
 .design-canvas-status {
-  flex: 0 0 18em; min-width: 0; height: 34px; display: flex; align-items: center; gap: var(--space-3);
-  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  flex: 0 1 16em; min-width: 0; height: 32px; display: flex; align-items: center; gap: var(--space-3);
+  margin-inline-start: var(--space-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: var(--size-caption); color: var(--text-secondary);
 }
+.design-canvas-tools .design-icon-button {
+  width: 32px; min-width: 32px; min-height: 32px; height: 32px; padding: 0;
+  border-color: transparent; background: transparent;
+}
+.design-canvas-tools .design-icon-button:hover:not(:disabled) { border-color: var(--border-subtle); }
+.design-zoom-value { min-width: 3.5em; text-align: center; font-size: var(--size-caption); font-variant-numeric: tabular-nums; }
+.design-mode { display: inline-flex; align-items: center; gap: var(--space-2); margin-inline: var(--space-2); }
+.design-mode-name { font-size: var(--size-caption); color: var(--text-secondary); }
 .design-canvas-status > * { overflow: hidden; text-overflow: ellipsis; }
 .design-canvas-tools button {
   display: inline-flex;
@@ -49,10 +64,10 @@
   font-weight: 700;
 }
 .design-canvas-tools button:disabled { color: var(--text-muted); cursor: default; }
-.design-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }
+.design-toolbar { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-1); }
 .design-canvas-tools select {
-  min-height: 34px;
-  padding: 0 var(--space-3);
+  min-height: 32px;
+  padding: 0 var(--space-2);
   font: inherit;
   font-size: var(--text-body);
   border: var(--border-width) solid var(--border-strong);
@@ -138,7 +153,7 @@
 
 /* The right panel. */
 .design-inspector {
-  width: 264px; flex-shrink: 0; overflow: auto; border-left: var(--border-width) solid var(--border-strong);
+  width: 280px; flex-shrink: 0; overflow: auto; border-left: var(--border-width) solid var(--border-strong);
   background: var(--surface-raised); color: var(--text-primary); font-size: var(--text-body);
 }
 .design-inspector-tabs { display: flex; border-bottom: var(--border-width) solid var(--border-strong); }
@@ -146,6 +161,7 @@
   flex: 1; min-height: 34px; font: inherit; border: 0; background: transparent; color: var(--text-primary); cursor: pointer;
   border-bottom: 2px solid transparent;
 }
+.design-inspector-tabs button { white-space: nowrap; padding-inline: var(--space-2); }
 .design-inspector-tabs button[aria-selected="true"] { border-bottom-color: var(--text-primary); font-weight: 700; }
 .design-inspector-summary, .design-inspector-empty { margin: var(--space-3) var(--space-4); color: var(--text-muted); }
 .design-inspector-section { padding: var(--space-3) var(--space-4); border-bottom: var(--border-width) solid var(--border-strong); }
