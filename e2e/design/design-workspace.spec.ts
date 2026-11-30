@@ -92,3 +92,19 @@ test("the static build shows the same workspace, read only", async ({ page, proj
   expect((await box(page, "design-canvas")).width).toBeGreaterThanOrEqual(1388 - 1);
   await expect(page.getByTestId("design-add-board")).toHaveCount(0);
 });
+
+test("a notice over the workspace (the file watch is down) does not move the canvas", async ({ page, server, browser }) => {
+  // The same canvas, normally: where the drawing area starts.
+  await open(page, `${server}/en/pages/topic/`);
+  const normal = (await page.getByTestId("design-viewport").boundingBox())!;
+  // The file watch cannot connect: its notice shows, over the view.
+  const other = await browser.newPage();
+  await other.route("**/api/v1/events*", route => route.abort());
+  await open(other, `${server}/en/pages/topic/`);
+  const notice = other.getByTestId("workspace-notices").locator(".notice");
+  await expect(notice.first()).toBeVisible({ timeout: 15_000 });
+  const moved = (await other.getByTestId("design-viewport").boundingBox())!;
+  expect(moved.y).toBe(normal.y);
+  expect(moved.height).toBe(normal.height);
+  await other.close();
+});

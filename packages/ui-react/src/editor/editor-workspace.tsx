@@ -439,7 +439,10 @@ export function EditorWorkspace(props: {
   if (!props.editing && props.paperWidth === "workspace") {
     return (
       <section className={`workspace browse-workspace ${styles["plugin-workspace"]}`} data-testid="plugin-workspace">
-        <Notices {...props} view={props.view} draft={props.draft} />
+        {/* Over the view, under the bar: a notice coming and going never moves the canvas. */}
+        <div className={styles["workspace-notices"]} data-testid="workspace-notices">
+          <Notices {...props} view={props.view} draft={props.draft} />
+        </div>
         <HistoryDocument
           key={props.view.relativePath}
           view={props.view}
