@@ -21,7 +21,7 @@
     "coverage": "npm run build && vitest run --coverage",
     "validate": "npm run build && node packages/vellym/dist/cli.mjs validate --config how-to-use/vellym.config.yaml",
     "pack:check": "npm run build && npm pack --workspace vellym --dry-run --json",
-    "pack:smoke": "npm run build && sh scripts/smoke-pack.sh",
+    "pack:smoke": "npm run build && node scripts/smoke-pack.mjs",
     "smoke:100": "npm run build && node scripts/smoke-100-pages.mjs",
     "verify:core": "npm run build && node scripts/verify-core.mjs",
     "verify:browser": "npm run build && node scripts/verify-browser.mjs",
@@ -37,6 +37,7 @@
     "release:check": "node scripts/verify-release.mjs"
   },
   "devDependencies": {
+    "@arethetypeswrong/cli": "0.18.5",
     "@axe-core/playwright": "^4.12.1",
     "@playwright/test": "^1.62.0",
     "@types/node": "^24.0.0",
@@ -44,6 +45,7 @@
     "@vitest/coverage-v8": "^4.1.12",
     "esbuild": "^0.28.1",
     "jsdom": "^30.0.1",
+    "publint": "0.3.25",
     "semver": "^7.7.2",
     "typescript": "^5.9.0",
     "vite": "7.3.8",

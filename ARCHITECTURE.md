@@ -284,7 +284,7 @@ errors can contain absolute paths outside the project.
 | `npx playwright test <spec>` | One E2E spec, using already-built artifacts |
 | `npm run coverage` | Same, with coverage reporting |
 | `npm run verify:core` | Real browser: accessibility, keyboard, Japanese IME, CommonMark round-trip, search response time at 100 pages |
-| `npm run pack:smoke` | The published tarball, in an empty environment |
+| `npm run pack:smoke` | Packed CLI and libraries: publint, attw, and isolated core, individual plugin, and all-plugin browser checks |
 | `npm run site:verify` | The generated static site, in a real browser |
 
 Unit tests use memory and may read repository files; they do not start processes or
