@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { nodeCss, type ParentLayout } from "../packages/plugin-design/src/render/css.js";
+import { validateDesign } from "../packages/plugin-design/src/model/validate.js";
 import { resolveNode, resolveStyles, resolveValue, type ResolveContext } from "../packages/plugin-design/src/render/resolve.js";
 import type { DesignNode, DesignComponentSpec, FrameNode } from "../packages/plugin-design/src/model/types.js";
 
@@ -229,5 +230,41 @@ describe("resolution", () => {
       { code: "missing-variant", reference: "button" }, { code: "missing-component", reference: "icon" },
       { code: "missing-style", reference: "unknown" },
     ]);
+  });
+});
+
+describe("per-side strokes", () => {
+  const rect = (extra: Partial<DesignNode>) => ({ id: "r", type: "rectangle", width: 100, height: 40, strokes: [{ color: "#112233" }], ...extra }) as DesignNode;
+  it("draws plain inside sides as inset shadows, one per side with a width", () => {
+    const css = nodeCss(rect({ strokeWidths: { bottom: 1 } }));
+    expect(css.declarations.boxShadow).toBe("inset 0 -1px 0 0 #112233");
+    expect(css.strokeOverlay).toBeUndefined();
+    const all = nodeCss(rect({ strokeWidths: { top: 2, right: 0, bottom: 1, left: 3 } }));
+    expect(all.declarations.boxShadow).toBe("inset 0 2px 0 0 #112233, inset 0 -1px 0 0 #112233, inset 3px 0 0 0 #112233");
+  });
+  it("draws other sides as lines cut by the grown rounded box", () => {
+    const centre = nodeCss(rect({ strokeWidths: { right: 2 }, strokeAlign: "center" }));
+    expect(centre.declarations.boxShadow).toBeUndefined();
+    expect(centre.strokeOverlay?.sides).toMatchObject({ grow: 1, rx: 1, lines: [{ side: "right", offset: 0, width: 2, stroke: "#112233" }] });
+    const outside = nodeCss(rect({ strokeWidths: { top: 1, bottom: 3 }, strokeAlign: "outside", radius: 8,
+      strokes: [{ type: "linearGradient", stops: [{ position: 0, color: "#ff0000" }, { position: 1, color: "#0000ff" }] }] }));
+    expect(outside.strokeOverlay?.sides).toMatchObject({ grow: 3, rx: 11, lines: [{ side: "top", offset: -0.5, width: 1 }, { side: "bottom", offset: -1.5, width: 3 }] });
+    expect(outside.strokeOverlay?.sides?.lines[0]!.stroke).toMatch(/^url\(#stroke-/);
+    expect(outside.strokeOverlay?.definitions).toHaveLength(1);
+  });
+  it("keeps strokeWidth where per-side strokes do not apply, and as before without them", () => {
+    const ellipse = nodeCss({ id: "e", type: "ellipse", width: 10, height: 10, strokes: [{ color: "#112233" }], strokeWidths: { top: 4 } } as DesignNode);
+    expect(ellipse.strokeOverlay?.sides).toBeUndefined();
+    expect(nodeCss(rect({})).declarations.boxShadow).toBe("inset 0 0 0 1px #112233");
+  });
+});
+
+describe("per-side strokes in validate", () => {
+  it("warns about strokeWidths on a node with no sides", () => {
+    const records = (kind: string) => kind === "DesignCanvas" ? [{ kind, name: "c", title: "c", relativePath: "c.yaml", spec: { formatVersion: 1 }, readOnly: false }]
+      : kind === "DesignBoard" ? [{ kind, name: "b", title: "b", relativePath: "b.yaml", readOnly: false, spec: { canvas: "c", x: 0, y: 0,
+        root: { id: "root", type: "frame", width: 10, height: 10, strokeWidths: { top: 1 }, children: [{ id: "e", type: "ellipse", width: 5, height: 5, strokeWidths: { top: 1 } }] } } }] : [];
+    const found = validateDesign({ records } as never).filter(item => item.code === "DESIGN_STROKE_SIDES_IGNORED");
+    expect(found.map(item => [item.path, item.severity])).toEqual([["/spec/root/children/0/strokeWidths", "warning"]]);
   });
 });

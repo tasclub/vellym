@@ -45,12 +45,18 @@ export interface Layout extends OpenObject {
   gridTemplateColumns?: string;
   gridTemplateRows?: string;
 }
+export interface StrokeWidths { top?: Length; right?: Length; bottom?: Length; left?: Length }
 export interface Appearance extends TextStyle {
   opacity?: number;
   blendMode?: string;
   fills?: Paint[];
   strokes?: Paint[];
   strokeWidth?: Length;
+  /**
+   * Widths per side (rectangles, frames, images, instances): over `strokeWidth`; a missing side or 0
+   * draws no line there. Colour, kind, position and dashes stay shared (Figma's individual strokes).
+   */
+  strokeWidths?: StrokeWidths;
   strokeAlign?: "inside" | "center" | "outside";
   strokeDash?: number[];
   strokeCap?: "butt" | "round" | "square";

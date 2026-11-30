@@ -29,9 +29,16 @@ export interface StrokeRect {
   opacity?: number;
   style?: CssDeclarations;
 }
+/** One side's line (per-side strokes): drawn from the edge it is on, at `offset` inward (px). */
+export interface StrokeSide {
+  side: "top" | "right" | "bottom" | "left"; offset: number; width: number; stroke: string;
+  "stroke-dasharray"?: string; "stroke-linecap"?: string; opacity?: number; style?: CssDeclarations;
+}
 export interface StrokeOverlay {
   /** Later rectangles are on top, just like the saved paint array. */
   rects: StrokeRect[];
+  /** Per-side strokes: lines cut by the rounded box (grown by `grow` px for centre/outside). */
+  sides?: { id: string; grow: number; rx: number; lines: StrokeSide[] };
   definitions: StrokeDefinition[];
   /** Preserve independent corner radii for renderers using a rounded path. */
   radius?: string;
@@ -230,7 +237,22 @@ export function nodeCss(node: DesignNode, parentLayout: ParentLayout | undefined
   let strokeOverlay: StrokeOverlay | undefined;
   const box = ["rectangle", "frame", "group", "text", "image", "instance"].includes(node.type);
   const width = length(node.strokeWidth ?? 1, ctx);
-  if (box && strokes.length && width !== undefined) {
+  const sides = node.strokeWidths && ["rectangle", "frame", "image", "instance"].includes(node.type) ? node.strokeWidths : undefined;
+  if (sides && strokes.length) {
+    const align = node.strokeAlign ?? "inside", paint = strokes[0]!, c = paintCss(paint, ctx);
+    const solid = strokes.length === 1 && (!paint.type || paint.type === "solid") && !node.strokeDash?.length && (!paint.blendMode || paint.blendMode === "normal");
+    if (solid && align === "inside" && c !== undefined) {
+      // Inside and plain: one inset shadow per side (the box keeps its size; corners follow the radius).
+      const negative = (v: string) => /^\d/.test(v) ? `-${v}` : `calc(-1 * ${v})`;
+      const parts = (["top", "right", "bottom", "left"] as const).flatMap(side => {
+        const w = length(sides[side], ctx);
+        if (w === undefined || /^0(?:px)?$/.test(w)) return [];
+        const offset = side === "top" ? `0 ${w}` : side === "bottom" ? `0 ${negative(w)}` : side === "left" ? `${w} 0` : `${negative(w)} 0`;
+        return [`inset ${offset} 0 0 ${c}`];
+      });
+      shadows.unshift(...parts);
+    } else strokeOverlay = makeSidesOverlay(node, sides, strokes, ctx);
+  } else if (box && strokes.length && width !== undefined) {
     const paint = strokes[0]!;
     const solid = strokes.length === 1 && (!paint.type || paint.type === "solid") && !node.strokeDash?.length && (!paint.blendMode || paint.blendMode === "normal");
     const c = paintCss(paint, ctx);
@@ -245,6 +267,40 @@ export function nodeCss(node: DesignNode, parentLayout: ParentLayout | undefined
   }
   if (shadows.length) css.boxShadow = shadows.join(", ");
   return { declarations: css, ...(strokeOverlay ? { strokeOverlay } : {}) };
+}
+
+/** A length as px (rem as 16px), for drawing per-side lines. */
+function pixels(value: Length | undefined, ctx: CssContext): number {
+  const resolved = value === undefined ? 0 : resolveValue(value, ctx);
+  if (typeof resolved === "number") return resolved;
+  const match = /^(-?\d*\.?\d+)(px|rem)?$/.exec(String(resolved ?? "").trim());
+  return match ? Number(match[1]) * (match[2] === "rem" ? 16 : 1) : 0;
+}
+/**
+ * Per-side strokes that inset shadows cannot draw (centre, outside, gradients, images, dashes, several
+ * paints): each side is a line along its edge, cut by the rounded box (grown for centre/outside), so
+ * the corners meet as borders do. The SVG export draws the same lines.
+ */
+function makeSidesOverlay(node: DesignNode, sides: NonNullable<DesignNode["strokeWidths"]>, paints: Paint[], ctx: CssContext): StrokeOverlay {
+  const plain = makeOverlay({ ...node, strokeWidth: 0 }, paints, "0px", ctx);
+  const align = node.strokeAlign ?? "inside";
+  const widths = (["top", "right", "bottom", "left"] as const).map(side => [side, pixels(sides[side], ctx)] as const).filter(([, w]) => w > 0);
+  const widest = Math.max(0, ...widths.map(([, w]) => w));
+  const grow = align === "outside" ? widest : align === "center" ? widest / 2 : 0;
+  const radiusValue = Array.isArray(node.radius) ? node.radius[0] : node.radius ?? 0;
+  const radius = pixels(radiusValue, ctx);
+  const lines: StrokeSide[] = [];
+  plain.rects.forEach(rect => {
+    for (const [side, w] of widths) {
+      const offset = align === "inside" ? w / 2 : align === "center" ? 0 : -w / 2;
+      lines.push({ side, offset, width: w, stroke: rect.stroke,
+        ...(rect["stroke-dasharray"] ? { "stroke-dasharray": rect["stroke-dasharray"] } : {}),
+        ...(node.strokeCap ? { "stroke-linecap": node.strokeCap } : {}),
+        ...(rect.opacity !== undefined ? { opacity: rect.opacity } : {}), ...(rect.style ? { style: rect.style } : {}) });
+    }
+  });
+  return { rects: [], definitions: plain.definitions,
+    sides: { id: `stroke-sides-${ctx.strokeIdPrefix ? `${ctx.strokeIdPrefix}-` : ""}${node.id}`, grow, rx: radius + grow, lines } };
 }
 
 function makeOverlay(node: DesignNode, paints: Paint[], width: string, ctx: CssContext): StrokeOverlay {

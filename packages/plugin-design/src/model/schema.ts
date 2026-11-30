@@ -29,6 +29,7 @@ const textProperties = {
 const appearanceProperties = {
   ...textProperties,
   fills: paintArray, strokes: paintArray, strokeWidth: length,
+  strokeWidths: object({ top: length, right: length, bottom: length, left: length }),
   strokeAlign: choices("inside", "center", "outside"), strokeDash: array(number),
   strokeCap: choices("butt", "round", "square"), strokeJoin: choices("miter", "round", "bevel"),
   radius: padding, shadows: array(ref("shadow")), blur: length, backgroundBlur: length,

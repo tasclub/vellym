@@ -81,10 +81,36 @@ function Definitions({ definitions }: { definitions: StrokeDefinition[] }) {
   })}</defs>;
 }
 
+/**
+ * One side, from a nested viewport anchored at its edge (bottom and right sit at 100%). A plain side is
+ * a filled strip as long as the (grown) box, so a gradient spans the box; a dashed side is a line (an
+ * SVG gradient on a zero-height line's bounding box would not paint).
+ */
+function SideLine({ line, grow }: { line: NonNullable<StrokeOverlay["sides"]>["lines"][number]; grow: number }) {
+  const far = 100000, horizontal = line.side === "top" || line.side === "bottom";
+  const at = line.side === "bottom" || line.side === "right" ? -line.offset : line.offset;
+  const { side: _side, offset: _offset, width, style, stroke, ...paint } = line;
+  const along = `calc(100% + ${2 * grow}px)`;
+  return <svg x={line.side === "right" ? "100%" : 0} y={line.side === "bottom" ? "100%" : 0} overflow="visible" data-stroke-side={line.side}>
+    {paint["stroke-dasharray"]
+      ? <line {...svgAttributes(paint)} stroke={stroke} strokeWidth={width} style={style}
+        {...(horizontal ? { x1: -far, x2: far, y1: at, y2: at } : { x1: at, x2: at, y1: -far, y2: far })} />
+      : <rect fill={stroke} opacity={paint.opacity} style={style}
+        {...(horizontal ? { x: -grow, width: along, y: at - width / 2, height: width } : { y: -grow, height: along, x: at - width / 2, width })} />}
+  </svg>;
+}
+
 function StrokeLayer({ overlay }: { overlay: StrokeOverlay }) {
+  const sides = overlay.sides;
   return <svg data-testid="design-stroke-overlay" width="100%" height="100%"
     style={{ position: "absolute", inset: 0, pointerEvents: "none", overflow: "visible" }}>
     <Definitions definitions={overlay.definitions} />
+    {sides && <>
+      <defs><clipPath id={sides.id}>
+        <rect x={-sides.grow} y={-sides.grow} width={`calc(100% + ${2 * sides.grow}px)`} height={`calc(100% + ${2 * sides.grow}px)`} rx={sides.rx} />
+      </clipPath></defs>
+      <g clipPath={`url(#${sides.id})`}>{sides.lines.map((line, i) => <SideLine key={i} line={line} grow={sides.grow} />)}</g>
+    </>}
     {overlay.rects.map((rect, i) => <rect key={i} {...svgAttributes(rect)} style={{
       ...rect.style, ...(overlay.radius ? { rx: undefined, borderRadius: overlay.radius } : {})
     }} />)}

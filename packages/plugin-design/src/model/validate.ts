@@ -43,6 +43,14 @@ export function validateDesign(context: Pick<PluginDefinitionContext, "records" 
         code: "DESIGN_FONT_FILE_MISSING", severity: "warning", message: { ja: text.fontFileMissing.ja.replace("{path}", file), en: text.fontFileMissing.en.replace("{path}", file) } });
     });
   }
+  // Per-side strokes on a node that has no sides to draw them on.
+  for (const record of [...context.records(DESIGN_BOARD_KIND), ...components.values()]) {
+    for (const { node, path } of nodesOf(record.spec)) {
+      if (node.strokeWidths !== undefined && !["rectangle", "frame", "image", "instance"].includes(String(node.type))) {
+        diagnostics.push({ file: record.relativePath, path: `${path}/strokeWidths`, code: "DESIGN_STROKE_SIDES_IGNORED", severity: "warning", message: text.strokeSidesIgnored });
+      }
+    }
+  }
   for (const canvas of canvases.values()) {
     if (typeof canvas.spec.styles === "string" && !styles.has(canvas.spec.styles)) {
       report(canvas, "/spec/styles", "DESIGN_STYLES_NOT_FOUND", "stylesMissing");

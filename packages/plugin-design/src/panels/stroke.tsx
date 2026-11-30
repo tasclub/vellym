@@ -49,18 +49,52 @@ function DashField({ context }: { context: InspectorContext }) {
   </div>;
 }
 
+type Side = "top" | "right" | "bottom" | "left";
+const SIDES: readonly Side[] = ["top", "right", "bottom", "left"];
+const SIDE_LABEL = { top: "strokeSideTop", right: "strokeSideRight", bottom: "strokeSideBottom", left: "strokeSideLeft" } as const;
+/** Which sides a node's line is on: all (no `strokeWidths`), one side, or its own widths. */
+function sidesOf(node: DesignNode): "all" | Side | "custom" {
+  const widths = node.strokeWidths;
+  if (!widths) return "all";
+  const drawn = SIDES.filter(side => widths[side] !== undefined && widths[side] !== 0);
+  return drawn.length === 1 ? drawn[0]! : "custom";
+}
+const SIDED = new Set(["rectangle", "frame", "image", "instance"]);
+
 registerSection({
   id: "stroke", tab: "design",
   when: context => context.targets.length > 0,
   render: context => {
     const set = (patch: Partial<DesignNode>) => context.update(() => patch);
     const hasStrokes = context.targets.some(target => target.node.strokes?.length);
+    const sided = context.targets.every(target => SIDED.has(target.node.type));
+    const sides = sided ? shared(context.targets, sidesOf) : "all";
     return <section className="design-inspector-section" aria-labelledby="design-section-strokes">
       <PaintListEditor context={context} list="strokes" allowImage={false} fallback="#000000" />
       {hasStrokes && <div className="design-field-grid">
-        <NumberField label={t(context, "strokeWidth")} value={shared(context.targets, node => node.strokeWidth ?? 1)} min={0}
+        {sided && <Choice context={context} id="stroke-sides" label="strokeSides" value={sides}
+          options={[["all", "strokeSidesAll"], ["top", "strokeSideTop"], ["bottom", "strokeSideBottom"], ["left", "strokeSideLeft"], ["right", "strokeSideRight"], ["custom", "strokeSidesCustom"]]}
+          write={value => context.update(target => {
+            const node = target.node, width = node.strokeWidth ?? 1;
+            if (value === "all") return { strokeWidths: undefined };
+            // One side: that side at the current width. Custom: every side starts at the current width.
+            if (value === "custom") return { strokeWidths: { top: width, right: width, bottom: width, left: width } };
+            const current = node.strokeWidths && sidesOf(node) !== "custom" ? node.strokeWidths[sidesOf(node) as Side] ?? width : width;
+            return { strokeWidths: { top: 0, right: 0, bottom: 0, left: 0, [value]: current } };
+          })} />}
+        {sides !== "custom" && <NumberField label={t(context, "strokeWidth")}
+          value={shared(context.targets, node => { const side = sidesOf(node); return side === "all" || side === "custom" ? node.strokeWidth ?? 1 : node.strokeWidths![side] ?? 0; })} min={0}
           testId="design-field-stroke-width" mixedLabel={t(context, "mixed")} disabled={!context.editable} tokens={context.lengthTokens}
-          onCommit={(value, step) => context.update(() => ({ strokeWidth: value as DesignNode["strokeWidth"] }), step ? `stroke-width:${ids(context)}` : undefined)} />
+          onCommit={(value, step) => context.update(target => {
+            const side = sidesOf(target.node);
+            if (side === "all" || side === "custom") return { strokeWidth: value as DesignNode["strokeWidth"] };
+            return { strokeWidths: { ...target.node.strokeWidths, [side]: value as DesignNode["strokeWidth"] } };
+          }, step ? `stroke-width:${ids(context)}` : undefined)} />}
+        {sides === "custom" && SIDES.map(side => <NumberField key={side} label={t(context, SIDE_LABEL[side])}
+          value={shared(context.targets, node => node.strokeWidths?.[side] ?? 0)} min={0}
+          testId={`design-field-stroke-${side}`} mixedLabel={t(context, "mixed")} disabled={!context.editable} tokens={context.lengthTokens}
+          onCommit={(value, step) => context.update(target => ({ strokeWidths: { ...target.node.strokeWidths, [side]: value as DesignNode["strokeWidth"] } }),
+            step ? `stroke-${side}:${ids(context)}` : undefined)} />)}
         <Choice context={context} id="stroke-align" label="strokeAlign" value={shared(context.targets, node => node.strokeAlign ?? "inside")}
           options={[["inside", "strokeInside"], ["center", "strokeCenter"], ["outside", "strokeOutside"]]}
           write={value => set({ strokeAlign: value === "inside" ? undefined : value })} />
