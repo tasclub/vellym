@@ -112,6 +112,53 @@ function outline(node: DesignNode, element: HTMLElement, width: number, height: 
   return `<rect width="${n(width)}" height="${n(height)}"${radius[0] ? ` rx="${n(radius[0])}"` : ""}`;
 }
 
+/** A box's outline at an offset (positive inward): corners shrink or grow with it. */
+function boxOutline(node: DesignNode, width: number, height: number, w: Writer, offset: number): string {
+  const radius = (Array.isArray(node.radius) ? node.radius.map(value => w.length(value) ?? 0) : [w.length(node.radius) ?? 0]).map(r => r > 0 ? Math.max(0, r - offset) : 0);
+  const x = offset, y = offset, wd = Math.max(0, width - 2 * offset), ht = Math.max(0, height - 2 * offset);
+  if (radius.length === 4 && !radius.every(value => value === radius[0])) {
+    const [a, b, c, d] = radius as [number, number, number, number];
+    return `<path d="M${n(x + a)} ${n(y)}H${n(x + wd - b)}A${n(b)} ${n(b)} 0 0 1 ${n(x + wd)} ${n(y + b)}V${n(y + ht - c)}A${n(c)} ${n(c)} 0 0 1 ${n(x + wd - c)} ${n(y + ht)}H${n(x + d)}A${n(d)} ${n(d)} 0 0 1 ${n(x)} ${n(y + ht - d)}V${n(y + a)}A${n(a)} ${n(a)} 0 0 1 ${n(x + a)} ${n(y)}Z"`;
+  }
+  return `<rect x="${n(x)}" y="${n(y)}" width="${n(wd)}" height="${n(ht)}"${radius[0] ? ` rx="${n(radius[0])}"` : ""}`;
+}
+const BOX_STROKES = new Set(["rectangle", "frame", "image", "instance"]);
+/**
+ * A box's stroke where the canvas draws it: inside and outside shift by half the width. Per-side
+ * widths (`strokeWidths`) are strips along each edge (lines when dashed), cut by the box grown for
+ * centre and outside, as on the canvas (render/css.ts makeSidesOverlay).
+ */
+function boxStroke(node: DesignNode, width: number, height: number, w: Writer, paint: string): string {
+  const align = node.strokeAlign ?? "inside";
+  const dash = node.strokeDash?.length ? ` stroke-dasharray="${node.strokeDash.join(" ")}"` : "";
+  const ends = `${node.strokeCap ? ` stroke-linecap="${node.strokeCap}"` : ""}${node.strokeJoin ? ` stroke-linejoin="${node.strokeJoin}"` : ""}`;
+  const sides = node.strokeWidths;
+  if (!sides) {
+    const sw = w.length(node.strokeWidth ?? 1) ?? 1, shift = align === "inside" ? sw / 2 : align === "outside" ? -sw / 2 : 0;
+    return `${boxOutline(node, width, height, w, shift)} fill="none" stroke="${esc(paint)}" stroke-width="${n(sw)}"${dash}${ends}/>`;
+  }
+  const widths = (["top", "right", "bottom", "left"] as const).map(side => [side, w.length(sides[side]) ?? 0] as const).filter(([, v]) => v > 0);
+  const widest = Math.max(0, ...widths.map(([, v]) => v));
+  const grow = align === "outside" ? widest : align === "center" ? widest / 2 : 0;
+  const clip = w.id("sides");
+  w.defs.push(`<clipPath id="${clip}">${boxOutline(node, width, height, w, -grow)}/></clipPath>`);
+  const along = (horizontal: boolean) => horizontal ? width + 2 * grow : height + 2 * grow;
+  const lines = widths.map(([side, sw]) => {
+    // Where the strip starts across its edge: inside, on the edge, or outside.
+    const inward = align === "inside" ? 0 : align === "center" ? -sw / 2 : -sw;
+    const horizontal = side === "top" || side === "bottom";
+    const across = side === "top" || side === "left" ? inward : (horizontal ? height : width) - inward - sw;
+    if (dash) {
+      const at = across + sw / 2;
+      return horizontal ? `<line x1="${n(-grow)}" x2="${n(width + grow)}" y1="${n(at)}" y2="${n(at)}" stroke="${esc(paint)}" stroke-width="${n(sw)}"${dash}${ends}/>`
+        : `<line y1="${n(-grow)}" y2="${n(height + grow)}" x1="${n(at)}" x2="${n(at)}" stroke="${esc(paint)}" stroke-width="${n(sw)}"${dash}${ends}/>`;
+    }
+    return horizontal ? `<rect x="${n(-grow)}" y="${n(across)}" width="${n(along(true))}" height="${n(sw)}" fill="${esc(paint)}"/>`
+      : `<rect x="${n(across)}" y="${n(-grow)}" width="${n(sw)}" height="${n(along(false))}" fill="${esc(paint)}"/>`;
+  });
+  return `<g clip-path="url(#${clip})">${lines.join("")}</g>`;
+}
+
 /** A text as `text` with one `tspan` per drawn line and run (positions from the DOM ranges). */
 function textOf(element: HTMLElement, w: Writer): string {
   const origin = element.getBoundingClientRect(), scale = origin.width / (element.offsetWidth || 1) || 1;
@@ -184,10 +231,14 @@ function nodeSvg(node: DesignNode, element: HTMLElement, parent: HTMLElement | u
     if (masked && inside.length) parts.push(`<g mask="url(#${masked})">${inside.join("")}</g>`);
     inside = [];
   }
-  // Strokes over the fill and children (one stroke, centred: SVG has no inside/outside).
+  // Strokes over the fill and children. A box's stroke is placed inside, centred or outside, and
+  // per side, like the canvas; other shapes keep one centred stroke.
   const stroke = (node.strokes ?? []).find(paint => paint.visible !== false);
   const strokeWidth = w.length(node.strokeWidth ?? 1) ?? 1;
-  if (stroke && shape) {
+  if (stroke && shape && BOX_STROKES.has(node.type)) {
+    const paint = w.paint(stroke, width, height);
+    if (paint) parts.push(boxStroke(node, width, height, w, paint));
+  } else if (stroke && shape) {
     const paint = w.paint(stroke, width, height);
     if (paint) parts.push(`${shape} fill="none" stroke="${esc(paint)}" stroke-width="${n(strokeWidth)}"${node.strokeDash?.length ? ` stroke-dasharray="${node.strokeDash.join(" ")}"` : ""}${node.strokeCap ? ` stroke-linecap="${node.strokeCap}"` : ""}${node.strokeJoin ? ` stroke-linejoin="${node.strokeJoin}"` : ""}/>`);
   }
