@@ -16,6 +16,15 @@ function download(name: string, text: string, type: string) {
 }
 
 type Text = (key: keyof typeof designText) => string;
+/** A token's value on its one-line row: the text (as typed) and, for a colour, its swatch. */
+function summaryOf(type: string | undefined, value: unknown): { text: string; swatch?: string } {
+  if (type === "dimension" && value && typeof value === "object") return { text: `${(value as Doc).value}${(value as Doc).unit ?? "px"}` };
+  if (EDITABLE_TYPES.includes(type as EditableType)) {
+    const text = textOf(type, value);
+    return { text, ...(type === "color" ? { swatch: hexFromColor(value) ?? text } : {}) };
+  }
+  return { text: JSON.stringify(value) };
+}
 const UNITS = ["px", "rem"] as const;
 
 /** A token's value input for its type: colour as hex with a swatch, dimension as number and unit. */
@@ -57,6 +66,13 @@ export function TokensDialog({ locale, api, resolve, onClose }: {
   const [type, setType] = useState<EditableType>("color");
   const [newPath, setNewPath] = useState("");
   const [newValue, setNewValue] = useState("");
+  /** The one token whose fields are open in the list. */
+  const [expanded, setExpanded] = useState<string>();
+  // A token just added is opened and brought into view.
+  useEffect(() => {
+    if (!expanded) return;
+    dialog.current?.querySelector(`[data-testid="design-token-row-${CSS.escape(expanded)}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [expanded]);
   const [addError, setAddError] = useState<keyof typeof designText>();
   const [fileName, setFileName] = useState("");
   const nameField = useRef<HTMLInputElement>(null), valueField = useRef<HTMLInputElement>(null), fileField = useRef<HTMLInputElement>(null);
@@ -68,8 +84,12 @@ export function TokensDialog({ locale, api, resolve, onClose }: {
     const checked = checkValue(type, newValue);
     if ("error" in checked) { setAddError(checked.error); valueField.current?.focus(); return; }
     setAddError(undefined);
+    const before = expanded;
     void api.add(path, { $type: type, $value: checked.value }).then(ok => {
       if (!ok) return;
+      // Open the new token, unless another row was opened, or is being edited, while it was saved.
+      const editing = dialog.current?.querySelector(".design-token-detail")?.contains(document.activeElement);
+      setExpanded(current => current === before && !editing ? path : current);
       setNewPath(""); setNewValue("");
       nameField.current?.focus();
     });
@@ -80,7 +100,8 @@ export function TokensDialog({ locale, api, resolve, onClose }: {
   const dialog = useRef<HTMLDivElement>(null), close = useRef<HTMLButtonElement>(null);
   useEffect(() => { close.current?.focus(); }, []);
   const done = () => { setConfirm(undefined); requestAnimationFrame(() => { if (!dialog.current?.contains(document.activeElement)) close.current?.focus(); }); };
-  const tokens = readTokens(api.tokenDoc ?? {}).sort((a, b) => a.path.localeCompare(b.path));
+  // Numbers in names in their order (step-2 before step-10).
+  const tokens = readTokens(api.tokenDoc ?? {}).sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
   const editable = api.editable;
   /** Groups as nested lists: a group's name once, then its tokens and subgroups. */
   const tree = (prefix: string[]): ReactNode => {
@@ -92,13 +113,29 @@ export function TokensDialog({ locale, api, resolve, onClose }: {
       {groups.map(group => <li key={`g:${group}`} data-testid={`design-token-group-${[...prefix, group].join(".")}`}>
         <span className="design-token-group">{group}</span>{tree([...prefix, group])}
       </li>)}
-      {own.map(token => <li key={token.path} className="design-token-row" data-testid={`design-token-row-${token.path}`}>
-        <div className="design-token-head">
-          <strong>{token.path.split(".").at(-1)}</strong>
-          <span className="design-token-value">{token.type}</span>
+      {own.map(token => {
+        const open = expanded === token.path, detail = `design-token-detail-${token.path}`;
+        const shown = summaryOf(token.type, token.value);
+        return <li key={token.path} className="design-token-row" data-testid={`design-token-row-${token.path}`}>
+        {/* One line per token; its fields open below it (one token at a time). */}
+        <button type="button" className="design-token-summary" aria-expanded={open} aria-controls={open ? detail : undefined}
+          data-testid={`design-token-toggle-${token.path}`} onClick={() => setExpanded(open ? undefined : token.path)}>
+          <span className="design-token-leaf-name">{token.path.split(".").at(-1)}</span>
+          <span className="design-token-type">{token.type}</span>
+          <span className="design-token-shown" title={shown.text}>
+            {shown.swatch && <span className="design-token-swatch" aria-hidden="true" style={{ background: shown.swatch }} />}
+            <span className="design-token-value-text">{shown.text}</span>
+          </span>
           <span className="design-token-value" data-testid={`design-token-usage-${token.path}`}>{t("tokenUsage").replace("{count}", String(api.usage(token.path)))}</span>
-          {editable && <button type="button" data-testid={`design-token-delete-${token.path}`} onClick={() => setConfirm(token.path)}>{t("styleDelete")}</button>}
-        </div>
+        </button>
+        {open && <div id={detail} className="design-token-detail"
+          onKeyDown={event => {
+            if (event.key !== "Escape") return;
+            event.stopPropagation();
+            setExpanded(undefined);
+            requestAnimationFrame(() => dialog.current?.querySelector<HTMLElement>(`[data-testid="design-token-toggle-${CSS.escape(token.path)}"]`)?.focus());
+          }}>
+        {editable && <button type="button" data-testid={`design-token-delete-${token.path}`} onClick={() => setConfirm(token.path)}>{t("styleDelete")}</button>}
         <div className="design-field-grid">
           <ValueInput t={t} type={token.type} value={token.value} label={t("tokenValue")} testId={`design-token-value-${token.path}`} editable={editable}
             onCommit={value => { void api.update(token.path, { $value: value }); }} />
@@ -109,9 +146,11 @@ export function TokensDialog({ locale, api, resolve, onClose }: {
           <TextInput label={t("tokenDescription")} value={String(token.definition.$description ?? "")} testId={`design-token-description-${token.path}`}
             disabled={!editable} onCommit={text => { void api.update(token.path, { $description: text }); }} />
           <TextInput label={t("tokenName")} value={token.path} testId={`design-token-name-${token.path}`} disabled={!editable}
-            onCommit={text => { if (validPath(text)) void api.rename(token.path, text); }} />
+            onCommit={text => { if (validPath(text)) void api.rename(token.path, text).then(ok => { if (ok) setExpanded(text); }); }} />
         </div>
-      </li>)}
+        </div>}
+      </li>;
+      })}
     </ul>;
   };
   return <div className="design-dialog-backdrop">

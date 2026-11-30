@@ -218,6 +218,8 @@ for (const pageCount of [5, 600]) for (const linked of [false, true]) {
       }
       try {
         await page.getByTestId("design-tokens-open").click();
+        // The token list shows one line per token: open color.t0 to reach its value.
+        await page.getByTestId("design-token-toggle-color.t0").click();
         for (let i = 1; i <= 3; i++) {
           const hex = ["#cc3333", "#33cc33", "#3333cc"][i - 1]!;
           const input = page.getByTestId("design-token-value-color.t0");

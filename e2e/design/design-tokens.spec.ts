@@ -28,6 +28,11 @@ const fill = async (content: string) =>
 const settle = (page: Page) => expect(page.getByTestId("design-save-status")).toHaveAttribute("data-state", "saved");
 const paint = (page: Page) => page.getByTestId("design-node-a").evaluate(element => getComputedStyle(element).backgroundImage);
 async function type(locator: Locator, value: string) { await locator.fill(value); await locator.press("Enter"); }
+/** Open a token's row in the list (its fields show below it; one row at a time). */
+async function openToken(page: Page, path: string) {
+  const toggle = page.getByTestId(`design-token-toggle-${path}`);
+  if ((await toggle.getAttribute("aria-expanded")) !== "true") await toggle.click();
+}
 async function openCanvas(page: Page, server: string) {
   await page.goto(server);
   await openTreeRow(page, { name: /tokens-canvas/ });
@@ -46,6 +51,8 @@ test("tokens: create, refer from a value, modes change the colour and are rememb
   await type(page.getByTestId("design-token-new-path"), "space.gap");
   await page.getByTestId("design-token-new-type").selectOption("dimension");
   await type(page.getByTestId("design-token-new-value"), "16");
+  await expect(page.getByTestId("design-token-toggle-space.gap")).toHaveAttribute("aria-expanded", "true");
+  await openToken(page, "color.brand");
   await type(page.getByTestId("design-token-description-color.brand"), "Main colour");
   await expect.poll(() => json(project.content, "tokens-canvas.tokens.json")).toEqual({
     color: { brand: { $type: "color", $value: { colorSpace: "srgb", components: [0.2, 0.4, 0.8], hex: "#3366cc" }, $description: "Main colour" } },
@@ -68,11 +75,16 @@ test("tokens: create, refer from a value, modes change the colour and are rememb
   await page.getByTestId("design-tokens-open").click();
   await type(page.getByTestId("design-mode-contexts"), "light, dark");
   await expect(page.getByTestId("design-modes-theme")).toContainText("light, dark");
+  await openToken(page, "color.brand");
   await type(page.getByTestId("design-token-mode-color.brand-dark"), "#cc3333");
   await expect.poll(async () => (await json(project.content, "tokens-canvas.resolver.json"))?.modifiers?.theme?.contexts?.dark)
     .toEqual([{ color: { brand: { $type: "color", $value: { colorSpace: "srgb", components: [0.8, 0.2, 0.2], hex: "#cc3333" } } } }]);
   await settle(page);
   await expect.poll(async () => (await canvas(project.content)).tokens).toEqual({ files: ["tokens-canvas.tokens.json"], resolver: "tokens-canvas.resolver.json" });
+  // Escape in an open row closes the row (the focus back on it), then the dialog.
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("design-token-toggle-color.brand")).toBeFocused();
+  await expect(page.getByTestId("design-token-toggle-color.brand")).toHaveAttribute("aria-expanded", "false");
   await page.keyboard.press("Escape");
   await expect(page.getByTestId("design-tokens-open")).toBeFocused();
   await page.getByTestId("design-mode-theme").selectOption("dark");
@@ -84,11 +96,13 @@ test("tokens: create, refer from a value, modes change the colour and are rememb
 
   // Renaming: the reference and the dark value follow. Deleting keeps the value shown (after saying how many use it).
   await page.getByTestId("design-tokens-open").click();
+  await openToken(page, "color.brand");
   await type(page.getByTestId("design-token-name-color.brand"), "color.primary");
   await settle(page);
   await expect.poll(() => fill(project.content)).toBe("{color.primary}");
   await expect.poll(async () => Object.keys((await json(project.content, "tokens-canvas.resolver.json")).modifiers.theme.contexts.dark[0].color)).toEqual(["primary"]);
   await expect(page.getByTestId("design-token-usage-color.primary")).toContainText("1");
+  await openToken(page, "color.primary");
   await page.getByTestId("design-token-delete-color.primary").click();
   await expect(page.getByTestId("design-token-confirm")).toContainText("1");
   await page.getByTestId("design-token-confirm-ok").click();
@@ -123,6 +137,7 @@ test("queued mode edits use the last successful hash despite delayed old notific
   });
   await openCanvas(page, server);
   await page.getByTestId("design-tokens-open").click();
+  await openToken(page, "a");
   await expect(page.getByTestId("design-token-mode-a-dark")).toBeVisible();
   let reloads = 0;
   page.on("framenavigated", frame => { if (frame === page.mainFrame()) reloads++; });
@@ -141,11 +156,12 @@ test("queued mode edits use the last successful hash despite delayed old notific
     await route.fulfill({ response });
   });
   try {
+    // Opening the next row leaves the field, which commits it (one row is open at a time).
     await page.getByTestId("design-token-mode-a-dark").fill("first");
-    await page.getByTestId("design-token-mode-b-dark").focus();
+    await openToken(page, "b");
     await expect.poll(() => writes.length).toBe(1);
     await page.getByTestId("design-token-mode-b-dark").fill("second");
-    await page.getByTestId("design-token-mode-c-dark").focus();
+    await openToken(page, "c");
     await page.getByTestId("design-token-mode-c-dark").fill("third");
     await page.getByTestId("design-tokens-close").focus();
     expect(writes).toHaveLength(1);
@@ -162,6 +178,7 @@ test("queued mode edits use the last successful hash despite delayed old notific
   await openTreeRow(page, { name: /tokens-canvas/ });
   await page.getByTestId("design-tokens-open").click();
   for (const [key, value] of [["a", "first"], ["b", "second"], ["c", "third"]]) {
+    await openToken(page, key!);
     await expect(page.getByTestId(`design-token-mode-${key}-dark`)).toHaveValue(value!);
   }
 });
@@ -212,6 +229,7 @@ test.describe("external token conflict", () => {
     });
     const conflict = page.waitForResponse(response => response.url().endsWith("/api/v1/plugins/files") && response.status() === 409);
     const reloaded = page.waitForEvent("load");
+    await openToken(page, "color.brand");
     await page.getByTestId("design-token-description-color.brand").fill("Must not overwrite");
     await page.getByTestId("design-tokens-close").focus();
     await conflict;
@@ -264,10 +282,12 @@ test("the add form: Enter or the button, the forms each type takes, and why a va
   await page.getByTestId("design-token-add").click();
   await expect(page.getByTestId("design-token-add-error")).toContainText("dotted name");
   // A wrong value in the list says why and keeps the token.
+  await openToken(page, "space.4");
   await page.getByTestId("design-token-value-space.4").fill("16em");
   await page.getByTestId("design-token-value-space.4").press("Enter");
   await expect(page.getByTestId("design-token-value-space.4-error")).toContainText("16px");
   // An OKLCH token shows as it was typed, and opening and closing keeps it.
+  await openToken(page, "color.accent");
   await expect(page.getByTestId("design-token-value-color.accent")).toHaveValue("oklch(0.45 0.062 252)");
   await page.getByTestId("design-token-value-color.accent").focus();
   await page.getByTestId("design-token-value-color.accent").blur();
@@ -354,4 +374,61 @@ pickerTest("the token list opens over the page, inside the window, with names an
   await expect(list).toBeVisible();
   await page.mouse.click(5, 300);
   await expect(list).toHaveCount(0);
+});
+
+// Forty tokens with three modes: one line each, one row open at a time.
+const listTest = base.extend({
+  project: async ({ project }, use) => {
+    await mkdir(path.join(project.content, "design/+boards"), { recursive: true });
+    const tokens = { space: Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`step-${i}`, { $type: "dimension", $value: { value: i * 4, unit: "px" } }])) };
+    await writeFile(path.join(project.content, "design/list.tokens.json"), JSON.stringify(tokens));
+    await writeFile(path.join(project.content, "design/list.resolver.json"), JSON.stringify({ version: "2025.10", sets: { base: { sources: [{ $ref: "list.tokens.json" }] } },
+      modifiers: { surface: { default: "chrome", contexts: { chrome: [], paper: [], dense: [] } } }, resolutionOrder: [{ $ref: "#/sets/base" }, { $ref: "#/modifiers/surface" }] }));
+    await writeFile(path.join(project.content, "design/canvas.yaml"), stringify({ apiVersion: "vellym.tasclub.com/v1", kind: "DesignCanvas",
+      metadata: { name: "list-canvas", title: "list-canvas" }, spec: { formatVersion: 1, tokens: { files: ["list.tokens.json"], resolver: "list.resolver.json" } } }));
+    await writeFile(path.join(project.content, "design/+boards/board.yaml"), stringify({ apiVersion: "vellym.tasclub.com/v1", kind: "DesignBoard",
+      metadata: { name: "board", title: "board" }, spec: { canvas: "list-canvas", x: 40, y: 40, root: { id: "root", type: "frame", width: 200, height: 100, children: [] } } }));
+    await use(project);
+  }
+});
+listTest.use({ plugins: ["design"] });
+listTest("forty tokens and three modes fit one line each; one row opens at a time @DESIGN-C02", async ({ page, server }, info) => {
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(server);
+  await openTreeRow(page, { name: /list-canvas/ });
+  await page.getByTestId("design-tokens-open").click();
+  const rows = page.getByTestId("design-tokens-dialog").locator(".design-token-summary");
+  await expect(rows).toHaveCount(40);
+  // Numbers in names in their order.
+  expect((await rows.locator(".design-token-leaf-name").allTextContents()).slice(0, 12)).toEqual(Array.from({ length: 12 }, (_, i) => `step-${i}`));
+  // Every row is one line; folded, the list is no taller than 40 rows and the group heading.
+  const heights = await rows.evaluateAll(items => items.map(item => item.getBoundingClientRect().height));
+  expect(Math.max(...heights)).toBeLessThanOrEqual(32);
+  const list = (await page.getByTestId("design-token-group-space").boundingBox())!;
+  const heading = (await page.getByTestId("design-token-group-space").locator(".design-token-group").boundingBox())!;
+  expect(list.height).toBeLessThanOrEqual(40 * 32 + heading.height + 8);
+  // The fields are not there until a row opens; the row shows its value.
+  await expect(page.getByTestId("design-token-value-space.step-3")).toHaveCount(0);
+  await expect(page.getByTestId("design-token-toggle-space.step-3")).toContainText("12px");
+  await page.getByTestId("design-token-toggle-space.step-3").click();
+  await expect(page.getByTestId("design-token-toggle-space.step-3")).toHaveAttribute("aria-expanded", "true");
+  await page.getByTestId("design-tokens-dialog").screenshot({ path: info.outputPath("token-list.png") });
+  for (const mode of ["chrome", "paper", "dense"]) await expect(page.getByTestId(`design-token-mode-space.step-3-${mode}`)).toBeVisible();
+  // Another row: the first closes.
+  await page.getByTestId("design-token-toggle-space.step-5").click();
+  await expect(page.getByTestId("design-token-value-space.step-3")).toHaveCount(0);
+  await expect(page.getByTestId("design-token-value-space.step-5")).toBeVisible();
+  // Escape closes the row and the focus goes back to it.
+  await page.getByTestId("design-token-value-space.step-5").focus();
+  await page.keyboard.press("Escape");
+  await expect(page.getByTestId("design-token-toggle-space.step-5")).toHaveAttribute("aria-expanded", "false");
+  await expect(page.getByTestId("design-token-toggle-space.step-5")).toBeFocused();
+  await expect(page.getByTestId("design-tokens-dialog")).toBeVisible();
+  // A new token opens and comes into view.
+  await page.getByTestId("design-token-new-path").fill("space.zz-last");
+  await page.getByTestId("design-token-new-type").selectOption("dimension");
+  await page.getByTestId("design-token-new-value").fill("99");
+  await page.getByTestId("design-token-add").click();
+  await expect(page.getByTestId("design-token-toggle-space.zz-last")).toHaveAttribute("aria-expanded", "true");
+  await expect(page.getByTestId("design-token-value-space.zz-last")).toBeInViewport();
 });
