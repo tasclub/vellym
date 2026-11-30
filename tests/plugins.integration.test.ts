@@ -458,6 +458,29 @@ describe("record projections", () => {
     const row = second.pages.find((entry) => entry.name === "item-01")?.indexRow;
     expect(row).toEqual({ label: "結合テスト", status: "open" });
   });
+
+  it("keeps the rows when a definition no projector reads changes (a design board's save)", async () => {
+    const contentRoot = await contentRootWithTracker();
+    const board = (x: number) => writeFile(path.join(contentRoot, "tests", "board.yaml"), [
+      "apiVersion: vellym.tasclub.com/v1", "kind: DemoBoard", "metadata:", "  name: demo-board", "  title: ボード",
+      "spec:", `  x: ${x}`, ""
+    ].join("\n"));
+    // Count the items projected: a reused entry is not projected again.
+    let projected = 0;
+    const factory = (options as unknown as { projections: Map<string, (context: unknown) => (record: unknown) => unknown> }).projections.get("DemoItem")!;
+    const withBoards = { ...options, knownKinds: new Set(["Demo", "DemoItem", "DemoBoard"]), projections: new Map([["DemoItem",
+      (context: unknown) => { const project = factory(context); return (record: unknown) => { projected++; return project(record); }; }]]) } as unknown as typeof options;
+    await board(1);
+    const first = await loadRepository(contentRoot, undefined, withBoards);
+    expect(projected).toBeGreaterThan(0);
+    projected = 0;
+    await board(22);
+    const second = await loadRepository(contentRoot, first, withBoards);
+    // Only the board is read again: no item is projected again.
+    expect(projected).toBe(0);
+    expect(second.pages.find((entry) => entry.name === "item-01")?.indexRow).toEqual({ label: "単体テスト", status: "open" });
+    expect(second.definitionRecords?.find((record) => record.name === "demo-board")?.spec).toEqual({ x: 22 });
+  });
 });
 
 describe("record set validators", () => {

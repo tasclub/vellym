@@ -697,6 +697,9 @@ export async function loadRepository(
     }
   }
 
+  // The kinds whose definitions the index rows were made from (what the projector factories read).
+  // Only these can leave a reused row stale; other definitions (a design board) change freely.
+  const projectedFrom = new Set<string>();
   if (options.projections?.size || options.recordSetValidators?.size) {
     const assetExists = assetChecker(options.assetsRoot);
     const context: PluginDefinitionContext = {
@@ -707,9 +710,16 @@ export async function loadRepository(
       ...(assetExists ? { assetExists } : {})
     };
     const projectors = new Map<string, ReturnType<PluginRecordProjectorFactory>>();
+    const projectionContext: PluginDefinitionContext = {
+      ...context,
+      records: (kind: string) => {
+        projectedFrom.add(kind);
+        return context.records(kind);
+      }
+    };
     for (const [kind, create] of options.projections ?? []) {
       try {
-        projectors.set(kind, create(context));
+        projectors.set(kind, create(projectionContext));
       } catch (error) {
         // プラグインが投げても読み込みは続ける。そのkindの索引行が無いだけにする。
         diagnostics.push({
@@ -756,7 +766,9 @@ export async function loadRepository(
 
   // 定義が変わると、使い回した項目の索引行が古いままになる。顔ぶれが変わっていたら
   // 増分をあきらめて読み直す。定義の変更は稀なので、単純さを優先する。
-  const signature = definitionSignature(definitionRecords);
+  // 見るのは索引行の材料になった種類の定義だけ。ボードのように頻繁に保存される
+  // 定義まで含めると、保存のたびに全体を読み直すことになる（docsで約3秒）。
+  const signature = definitionSignature(definitionRecords.filter((record) => projectedFrom.has(record.kind)));
   if (previous && reusedAnyEntry && previous.definitionSignature !== undefined &&
       previous.definitionSignature !== signature) {
     return loadRepository(contentRoot, undefined, options);
