@@ -1,3 +1,6 @@
+// The paper package declares `paper/dist/paper-core` (the build without PaperScript) in its
+// own types; load them, since this package's tsconfig lists no global types.
+/// <reference types="paper" />
 import type { BooleanNode } from "../model/types.js";
 import type { VectorPath } from "./vector.js";
 
@@ -10,13 +13,15 @@ export interface BooleanChild extends Pick<VectorPath, "d"> {
   transform?: readonly [number, number, number, number, number, number];
 }
 
-let paperModule: Promise<typeof import("paper")> | undefined;
-function loadPaper(): Promise<typeof import("paper")> {
+let paperModule: Promise<typeof import("paper/dist/paper-core")> | undefined;
+function loadPaper(): Promise<typeof import("paper/dist/paper-core")> {
   if (typeof window === "undefined" || typeof document === "undefined") {
     return Promise.reject(new Error("Boolean geometry is only available in the browser"));
   }
   // No PaperScope, DOM, canvas, or dependency evaluation at module import time.
-  paperModule ??= import("paper").then(module => module.default).catch(error => {
+  // paper-core: the same library without PaperScript, whose compiler uses `new Function`
+  // (blocked by the Content-Security-Policy's script-src without 'unsafe-eval').
+  paperModule ??= import("paper/dist/paper-core").then(module => module.default).catch(error => {
     paperModule = undefined;
     throw error;
   });

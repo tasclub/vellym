@@ -24,6 +24,7 @@ beta版のあいだは、文書形式・CLI・Plugin APIに破壊的変更が入
 
 ### 変更
 
+- 動的サーバーと静的サイトにContent-Security-Policyを付けた。
 - 開いているのが保存前の下書きのとき、`PluginRenderContext.createResourceNow`を渡さない（保存した後に作成できる）。
 
 ## [0.5.1-beta] - 2026-11-23

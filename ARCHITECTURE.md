@@ -192,6 +192,7 @@ comes from being local:
   rebinding from an external site
 - State-changing requests check `Origin`
 - All responses carry `nosniff`, `DENY`, and `no-referrer`
+- Application HTML uses a CSP with hashes for its own inline scripts; static builds use a CSP meta tag.
 - Writes are confined to the content root by real-path checks
 
 | Threat | Defense | Test |
@@ -200,6 +201,7 @@ comes from being local:
 | Cross-site writes | Origin validation; resource deletion requires Origin | `tests/security/http-boundary.integration.test.ts` |
 | Cross-origin reads | No CORS grants | `tests/security/http-boundary.integration.test.ts` |
 | Content sniffing, framing, referrer leakage | Security response headers | `tests/security/http-boundary.integration.test.ts` |
+| Script execution from document content | Content Security Policy and safe rendering | `e2e/security/csp.spec.ts` |
 | Git option injection through paths | Treat requested paths as paths, not Git options | `tests/security/git-arguments.integration.test.ts` |
 | Path traversal through APIs | Validate paths and confine filesystem access | `tests/security/path-boundary.integration.test.ts` |
 | Absolute path disclosure in errors | Avoid exposing local paths in responses and diagnostics | `tests/security/information-leak.integration.test.ts` |

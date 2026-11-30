@@ -1,5 +1,5 @@
 import { access, readFile, realpath, writeFile } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
 import { watch, type FSWatcher } from "chokidar";
@@ -218,6 +218,24 @@ export function dynamicIndexHtml(body: Buffer): Buffer {
   );
 }
 
+export function contentSecurityPolicy(html: string, frameAncestors = true): string {
+  const hashes = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
+    .filter((match) => !/\bsrc\s*=/i.test(match[1]!))
+    .map((match) => `'sha256-${createHash("sha256").update(match[2]!).digest("base64")}'`);
+  return [
+    "default-src 'self'",
+    `script-src 'self'${hashes.length ? ` ${[...new Set(hashes)].join(" ")}` : ""}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https:",
+    "font-src 'self' data:",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    ...(frameAncestors ? ["frame-ancestors 'none'"] : [])
+  ].join("; ");
+}
+
 export function isLoopbackHost(host: string): boolean {
   return host === "127.0.0.1" || host === "::1" || host === "localhost";
 }
@@ -341,6 +359,15 @@ export async function startDevServer(options: {
    */
   hostVersion?: string;
 }): Promise<{ url: string; close(): Promise<void> }> {
+  // The served index.html and its CSP (hashes of its inline scripts), made again only when the file changes.
+  let indexCache: { source: Buffer; body: Buffer; csp: string } | undefined;
+  const servedIndex = (source: Buffer) => {
+    if (!indexCache?.source.equals(source)) {
+      const body = dynamicIndexHtml(source);
+      indexCache = { source, body, csp: contentSecurityPolicy(body.toString("utf8")) };
+    }
+    return indexCache;
+  };
   const host = options.host ?? "127.0.0.1";
   const allowedHosts: ReadonlySet<string> = isLoopbackHost(host)
     ? new Set(["localhost", "127.0.0.1", "[::1]", host.toLowerCase()])
@@ -1586,11 +1613,11 @@ export async function startDevServer(options: {
         served = path.join(uiRoot, "index.html");
         body = await readFile(served);
       }
-      if (served === path.join(uiRoot, "index.html")) {
-        body = dynamicIndexHtml(body);
-      }
+      const index = served === path.join(uiRoot, "index.html") ? servedIndex(body) : undefined;
+      if (index) body = index.body;
       response.writeHead(200, {
         ...SECURITY_HEADERS,
+        ...(index ? { "Content-Security-Policy": index.csp } : {}),
         "Content-Type": contentTypeFor(path.extname(served).toLowerCase())
       });
       response.end(body);

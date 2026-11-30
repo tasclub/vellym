@@ -89,4 +89,12 @@ describe("HTTP security boundary", () => {
       expect(r.headers.get("referrer-policy")).toBe("no-referrer");
     }
   });
+  it("protects the application HTML with a restrictive CSP", async () => {
+    for (const route of ["/", "/pages/example"]) {
+      const policy = (await fetch(url + route)).headers.get("content-security-policy")!;
+      expect(policy).toContain("frame-ancestors 'none'");
+      expect(policy).toContain("object-src 'none'");
+      expect(policy.split(";").find(part => part.trim().startsWith("script-src"))).not.toContain("'unsafe-inline'");
+    }
+  });
 });

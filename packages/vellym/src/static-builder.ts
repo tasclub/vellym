@@ -22,6 +22,7 @@ import {
 } from "@vellym-internal/core";
 import {
   localizedFolderSummaries,
+  contentSecurityPolicy,
   localizedPage,
   localizedPageSummaries,
   pageSummaries,
@@ -87,7 +88,7 @@ function injectStaticMarker(html: string, options: {
       `<link rel="alternate" hreflang="${locale}" href="${href}">`
     )
   ].join("");
-  return html
+  const result = html
     .replace(/<html lang="[^"]*"(?: dir="[^"]*")?>/, `<html lang="${options.locale}" dir="${direction(options.locale)}">`)
     .replaceAll('href="./assets/', `href="${base}assets/`)
     .replaceAll('src="./assets/', `src="${base}assets/`)
@@ -98,6 +99,9 @@ function injectStaticMarker(html: string, options: {
     .replaceAll('"./assets/vellym-', `"${base}assets/vellym-`)
     .replace('href="./favicon.png"', `href="${base}favicon.png"`)
     .replace("</head>", `${links}${marker}</head>`);
+  const policy = contentSecurityPolicy(result, false);
+  return result.replace(/<head(\s[^>]*)?>/i, (head) =>
+    `${head}<meta http-equiv="Content-Security-Policy" content="${policy}">`);
 }
 
 function direction(locale: string): "ltr" | "rtl" {
