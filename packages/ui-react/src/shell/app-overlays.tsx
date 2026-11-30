@@ -32,6 +32,7 @@ export function AppOverlays(props: {
   pluginCommand: {
     command: Parameters<typeof PluginCommandDialog>[0]["command"];
     locale: string;
+    destination?: string;
     onCancel(): void;
     onSubmit(input: Record<string, PluginInputValue>): void;
   };
@@ -59,6 +60,7 @@ export function AppOverlays(props: {
       <PluginCommandDialog
         command={props.pluginCommand.command}
         locale={props.pluginCommand.locale}
+        destination={props.pluginCommand.destination}
         onCancel={props.pluginCommand.onCancel}
         onSubmit={props.pluginCommand.onSubmit}
       />

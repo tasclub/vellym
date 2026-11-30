@@ -479,7 +479,7 @@ export const designText = {
   emptyCanvasStatic: { ja: "このページにはボードがありません", en: "There are no boards on this page." },
   defaultMode: { ja: "既定", en: "Default" },
   emptyCanvas: { ja: "フレーム（F）でボードを作る", en: "Create a board with Frame (F)" },
-  createCanvas: { ja: "デザインキャンバスを作成", en: "New design canvas" },
+  createCanvas: { ja: "デザインキャンバス", en: "Design canvas" },
   createBoard: { ja: "ボードを追加", en: "New board" },
   boardName: { ja: "ボード {number}", en: "Board {number}" },
   createBoardFailed: { ja: "ボードを作成できませんでした", en: "Could not create the board." },

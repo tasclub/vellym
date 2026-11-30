@@ -164,6 +164,9 @@
                   "view",
                   "document-tree"
                 ]
+              },
+              "saveOnCreate": {
+                "type": "boolean"
               }
             },
             "additionalProperties": false

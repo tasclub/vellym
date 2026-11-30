@@ -129,6 +129,14 @@ export interface PluginCommandContribution {
    */
   placement?: "view" | "document-tree";
   /**
+   * `true`なら、文書ツリーの作成のダイアログで「作成」を押した時点で、本体が
+   * 返された下書きをすぐに保存して開く（下書きの初回保存と同じ経路・同じ検査）。
+   * 既定は下書きで開き、最初の保存までファイルを作らない。名前を入れて作る
+   * 意思がはっきりしていて、開いた直後から子の資源を作るもの（デザインの
+   * キャンバス）に付ける。
+   */
+  saveOnCreate?: boolean;
+  /**
    * 起こす前に利用者へ尋ねる入力。宣言するとhostが同じ汎用レンダラで
    * 入力欄を出し、`PluginCommandContext.input`へ渡す。
    *

@@ -102,6 +102,8 @@ export interface BootstrapData {
       id: string;
       pluginId: string;
       title: import("@vellym/plugin-api").PluginLocalizedText;
+      /** Saved and opened when created from the dialog (no draft). */
+      saveOnCreate?: boolean;
       inputs?: readonly import("@vellym/plugin-api").PluginCommandInput[];
     }>;
   };

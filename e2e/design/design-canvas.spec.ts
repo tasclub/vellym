@@ -45,30 +45,37 @@ test.describe("canvas creation", () => {
     }
   });
 
-  test("Japanese canvases in the chosen folder, bodyless drafts and immediate boards @DESIGN-A01", async ({ page, server, project }, testInfo) => {
+  test("Japanese canvases in the chosen folder, saved on creation with immediate boards @DESIGN-A01", async ({ page, server, project }, testInfo) => {
     await page.setViewportSize({ width: 1440, height: 1000 });
     await page.goto(server);
     const title = "画面の設計";
-    const create = async () => {
+    const openDialog = async () => {
       await page.getByRole("button", { name: "新規作成", exact: true }).click();
-      await page.getByRole("menuitem", { name: "デザインキャンバスを作成", exact: true }).click();
-      const dialog = page.getByRole("dialog");
+      // The menu names what is made (a noun), beside the ticket tracker.
+      await page.getByRole("menuitem", { name: "デザインキャンバス", exact: true }).click();
+      const dialog = page.getByRole("dialog", { name: "デザインキャンバスを作成" });
+      await expect(dialog.getByTestId("plugin-command-destination")).toHaveText("作成先: すべての文書");
+      return dialog;
+    };
+    const create = async () => {
+      const dialog = await openDialog();
       await dialog.getByRole("textbox").fill(title);
-      await dialog.getByRole("button", { name: "デザインキャンバスを作成", exact: true }).click();
-      await expect(page.getByTestId("document-save")).toBeVisible();
-      await expect(page.getByRole("group", { name: "書式", exact: true })).toHaveCount(0);
-      await expect(page.getByRole("button", { name: /見出し2|画像を挿入/ })).toHaveCount(0);
-      await expect(page.locator('[contenteditable="true"]')).toHaveCount(0);
-      await expect(page.locator(".page-editor-surface")).toHaveAttribute("data-plugin-paper-width", "workspace");
-      await expect(page.locator(".page-editor-surface input")).toHaveValue(title);
-      // Boards need a saved canvas: an unsaved draft offers no immediate creation.
-      await expect(page.getByTestId("design-add-board")).toHaveCount(0);
-      await page.getByTestId("document-save").click();
-      await expect(page.getByTestId("document-save")).toHaveCount(0);
+      await dialog.getByRole("button", { name: "作成", exact: true }).click();
+      // Saved at once: no draft to save, and boards can be added straight away.
       await expect(page.getByTestId("design-add-board")).toBeVisible();
+      await expect(page.getByTestId("document-save")).toHaveCount(0);
+      await expect(page.getByRole("group", { name: "書式", exact: true })).toHaveCount(0);
+      await expect(page.locator('[contenteditable="true"]')).toHaveCount(0);
     };
     // Select a root document so the canvas is created at the content root.
     await openTreeRow(page, { name: /Fixture topic/ });
+    // Cancelling makes no file.
+    const before = await readdir(project.content);
+    const cancelled = await openDialog();
+    await cancelled.getByRole("textbox").fill(title);
+    await cancelled.getByRole("button", { name: "キャンセル", exact: true }).click();
+    await expect(cancelled).toHaveCount(0);
+    expect(await readdir(project.content)).toEqual(before);
     await create();
     // The canvas sits directly in the chosen folder (the content root): no folder of its own.
     const folder = project.content;
@@ -116,7 +123,9 @@ test.describe("canvas creation", () => {
     await expect(tree.getByRole("button", { name: new RegExp(`^(フォルダ|Open).*${title}`) })).toHaveCount(0);
     // A second canvas in the same folder sits beside it, and the boards stay with their canvas.
     await create();
-    expect((await canvasesIn()).map(item => item.metadata.title)).toEqual([title, title]);
+    const both = await canvasesIn();
+    expect(both.map(item => item.metadata.title)).toEqual([title, title]);
+    expect(new Set(both.map(item => item.metadata.name)).size).toBe(2);
     expect((await readdir(path.join(folder, "+boards"))).filter(file => file.endsWith(".yaml"))).toHaveLength(2);
   });
 });

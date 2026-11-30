@@ -69,7 +69,7 @@ export default definePlugin({
       }
     });
     host.registerCommand({
-      id: CREATE_CANVAS_COMMAND_ID, title: text.createCanvas, static: false, placement: "document-tree",
+      id: CREATE_CANVAS_COMMAND_ID, title: text.createCanvas, static: false, placement: "document-tree", saveOnCreate: true,
       inputs: [{ id: "title", label: text.name, type: "text", path: ["title"], required: true }],
       run(context) {
         const title = typeof context.input?.title === "string" ? context.input.title.trim() : "";

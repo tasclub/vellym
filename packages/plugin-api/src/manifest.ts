@@ -71,6 +71,8 @@ export interface PluginManifestCommand {
   static: boolean;
   /** 既定は`"view"`。文書階層へ置くものは`"document-tree"` */
   placement?: "view" | "document-tree";
+  /** `true`なら、作成のダイアログで確定した時点で本体が資源を保存して開く（下書きにしない） */
+  saveOnCreate?: boolean;
 }
 
 export interface PluginManifestSetting {

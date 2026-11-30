@@ -27,11 +27,17 @@ export interface PluginCommandDescriptor {
 export function PluginCommandDialog({
   command,
   locale,
+  destination,
   onCancel,
   onSubmit
 }: {
   command?: PluginCommandDescriptor;
   locale: string;
+  /**
+   * Where a document-tree command creates its resource (the folder titles, as in the breadcrumbs).
+   * Given, the dialog reads as creating one: "New <title>", the destination, and a Create button.
+   */
+  destination?: string;
   onCancel(): void;
   onSubmit(input: Record<string, PluginInputValue>): void;
 }) {
@@ -55,18 +61,22 @@ export function PluginCommandDialog({
   if (!command) return null;
 
   const title = resolveLocalizedText(command.title, locale);
+  // A tree command's title is a noun (what it makes); its dialog is about creating one.
+  const heading = destination === undefined
+    ? title
+    : t("plugin.createHeading", { title: locale.startsWith("en") ? title.charAt(0).toLowerCase() + title.slice(1) : title });
   const firstEmpty = fields.find((field) => field.required && !draft[field.id]);
 
   return (
     <Dialog
       isOpen
-      title={title}
+      title={heading}
       onClose={onCancel}
       actions={
         <>
           <Button onClick={onCancel}>{t("editor.cancel")}</Button>
           <Button tone="primary" type="submit" form={formId}>
-            {title}
+            {destination === undefined ? title : t("plugin.createSubmit")}
           </Button>
         </>
       }
@@ -97,6 +107,11 @@ export function PluginCommandDialog({
           onSubmit(input);
         }}
       >
+        {destination !== undefined ? (
+          <p className={styles["plugin-detail-note"]} data-testid="plugin-command-destination">
+            {t("plugin.createDestination")}: {destination}
+          </p>
+        ) : null}
         {fields.map((field, index) => {
           const empty = field.required && !draft[field.id];
           return (

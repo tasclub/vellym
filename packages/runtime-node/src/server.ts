@@ -681,6 +681,7 @@ export async function startDevServer(options: {
                         id: command.id,
                         pluginId: plugin.id,
                         title: command.title,
+                        ...(command.saveOnCreate ? { saveOnCreate: true } : {}),
                         ...(inputs ? { inputs } : {})
                       };
                     })

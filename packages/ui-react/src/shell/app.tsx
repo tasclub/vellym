@@ -1359,6 +1359,16 @@ export function App() {
         input: { ...input, folder: target.parentPath },
         locale: requestedLocale ?? bootstrap?.project.requestedLocale
       });
+      const command = bootstrap?.plugins?.documentTreeCommands.find((item) => item.id === target.commandId);
+      if (command?.saveOnCreate) {
+        // Saved at once, by the same path and checks as a draft's first save, then opened.
+        const session: PendingResourceSession = { draft: created.draft, relativePath: created.relativePath };
+        const blocks = pendingPageView(session, requestedLocale ?? bootstrap?.project.defaultLocale ?? "ja").knownBlocks;
+        await createPluginResource(pendingDraftForSave(session, created.draft.title, created.draft.slug ?? created.draft.name, blocks, []));
+        await loadList();
+        commitNavigation(created.name);
+        return;
+      }
       // repositoryへはまだ存在しない。作成元だけを戻り先としてメモリに持つ。
       openPendingResource(created, selected);
     } catch (error) {
@@ -1521,6 +1531,12 @@ export function App() {
       }}
     />
   ) : undefined;
+  /** A folder path's titles from the root down, as the breadcrumbs show them. */
+  function folderTitles(folderPath: string): string[] {
+    const parts = folderPath.split("/").filter(Boolean);
+    return parts.map((part, index) =>
+      folders.find((folder) => folder.path === parts.slice(0, index + 1).join("/"))?.title ?? part);
+  }
   const treeCommands = (bootstrap.plugins?.documentTreeCommands ?? []).filter(
     (command, index, commands) => commands.findIndex((item) => item.id === command.id) === index
   );
@@ -2000,6 +2016,7 @@ export function App() {
             (item) => item.id === pluginCommand?.commandId
           ),
           locale: bootstrap.project.uiLocale,
+          ...(pluginCommand ? { destination: [t("nav.allDocuments"), ...folderTitles(pluginCommand.parentPath)].join(" / ") } : {}),
           onCancel: () => setPluginCommand(undefined),
           onSubmit: (input) => void runTreeCommand(input)
         }}

@@ -34,7 +34,8 @@ const entries = {
     await page.getByRole("menuitem", { name: "Ticket tracker" }).click();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("textbox").fill("draft-tracker");
-    await dialog.getByRole("button", { name: "Ticket tracker" }).click();
+    await expect(dialog.getByRole("heading", { name: "New ticket tracker" })).toBeVisible();
+    await dialog.getByRole("button", { name: "Create", exact: true }).click();
   },
   kanban: async (page) => {
     await page.getByRole("button", { name: "Kanban", exact: true }).click();

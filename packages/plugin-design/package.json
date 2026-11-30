@@ -111,11 +111,12 @@
         {
           "id": "design.create-canvas",
           "title": {
-            "ja": "デザインキャンバスを作成",
-            "en": "New design canvas"
+            "ja": "デザインキャンバス",
+            "en": "Design canvas"
           },
           "static": false,
-          "placement": "document-tree"
+          "placement": "document-tree",
+          "saveOnCreate": true
         },
         {
           "id": "design.create-board",
