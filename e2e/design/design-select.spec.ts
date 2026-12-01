@@ -163,3 +163,29 @@ test("marquee selects overlapping children or a fully enclosed board @DESIGN-A01
   await page.keyboard.press("Enter");
   await selected(page, ["group", "rotated", "under"]);
 });
+
+// A board's content is skipped from rendering (content-visibility: auto) until the frame after it
+// comes into view; a click before that frame (right after opening the canvas, or on a board just
+// panned into view) still selects.
+test("a board that has just come into view takes a click at once @DESIGN-A01", async ({ page, server }) => {
+  await open(page, server);
+  const p = await point(page, "leaf");
+  const result = await page.evaluate(async ({ x, y }) => {
+    const frame = () => new Promise(resolve => requestAnimationFrame(resolve));
+    const stage = document.querySelector<HTMLElement>('[data-testid="design-board-stage"]')!;
+    const leaf = document.querySelector('[data-testid="design-board-board"]')!.shadowRoot!.querySelector('[data-node-id="leaf"]')!;
+    const before = stage.style.transform;
+    stage.style.transform = "translate(-100000px, -100000px) scale(1)";
+    for (let i = 0; i < 120 && leaf.checkVisibility({ contentVisibilityAuto: true }); i++) await frame();
+    const skipped = !leaf.checkVisibility({ contentVisibilityAuto: true });
+    // Back under the pointer and pressed in the same task: no frame in between.
+    stage.style.transform = before;
+    const viewport = document.querySelector('[data-testid="design-viewport"]')!;
+    const init = { clientX: x, clientY: y, bubbles: true, cancelable: true, composed: true, pointerId: 1, pointerType: "mouse", button: 0, buttons: 1, isPrimary: true };
+    viewport.dispatchEvent(new PointerEvent("pointerdown", init));
+    viewport.dispatchEvent(new PointerEvent("pointerup", { ...init, buttons: 0 }));
+    await frame();
+    return { skipped, selected: [...document.querySelectorAll('[data-testid="design-selection"]')].map(element => element.getAttribute("data-node")) };
+  }, p);
+  expect(result).toEqual({ skipped: true, selected: ["board/group"] });
+});

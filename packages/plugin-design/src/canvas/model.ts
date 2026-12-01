@@ -57,6 +57,28 @@ export function editableTarget(event: { nativeEvent: Event }): boolean {
     target instanceof HTMLElement && (target.matches("input, textarea, select, button, a") || target.isContentEditable));
 }
 
+/**
+ * The elements under a point in a board. A board's content is skipped from rendering
+ * (`content-visibility: auto`) until the frame after it mounts or comes into view, and skipped
+ * content cannot be hit: a click then (right after opening the canvas, or on a board just panned
+ * into view) found nothing and selected nothing. Render the board for this check in that case.
+ */
+function boardElementsAt(host: HTMLElement | null | undefined, x: number, y: number): Element[] {
+  const shadow = host?.shadowRoot;
+  if (!host || !shadow) return [];
+  const hits = shadow.elementsFromPoint(x, y);
+  if (hits.some(hit => shadow.contains(hit))) return hits;
+  const content = shadow.querySelector(".design-board-content");
+  if (!content || content.checkVisibility({ contentVisibilityAuto: true })) return hits;
+  const before = host.style.contentVisibility;
+  host.style.contentVisibility = "visible";
+  try {
+    return shadow.elementsFromPoint(x, y);
+  } finally {
+    host.style.contentVisibility = before;
+  }
+}
+
 export function createModel(parts: Omit<CanvasModel, "isSelected" | "worldPoint" | "hitAt" | "choose" | "merge" | "savedRoot" | "currentRoot" | "t">): CanvasModel {
   const { selected, geometry, saved, store, world, setSelected, locale } = parts;
   const model: CanvasModel = {
@@ -74,7 +96,7 @@ export function createModel(parts: Omit<CanvasModel, "isSelected" | "worldPoint"
       if (!element) return;
       for (const board of [...geometry].reverse()) {
         const host = boardElement(element, board.name);
-        for (const hit of host?.shadowRoot?.elementsFromPoint(x, y) ?? []) {
+        for (const hit of boardElementsAt(host, x, y)) {
           const chain: string[] = [];
           for (let node: Element | null = hit; node; node = node.parentElement) {
             const id = node.getAttribute("data-node-id");
