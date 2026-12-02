@@ -34,6 +34,10 @@ test("the saved notice comes and goes without moving the canvas below it", async
   await expect(notice).toBeVisible();
   await expect(notice).toHaveAttribute("role", "status");
   expect(await top()).toBe(before);
+  // It sits at the bottom of the work area, clear of the canvas toolbar.
+  const box = (await notice.boundingBox())!, bar = (await page.getByRole("toolbar", { name: /Canvas toolbar|キャンバス/ }).boundingBox())!;
+  expect(box.y).toBeGreaterThan(bar.y + bar.height);
+  expect(box.y + box.height).toBeLessThanOrEqual(1000);
   expect((await new AxeBuilder({ page }).include(".notice.success").include('[data-testid="design-canvas"]').analyze()).violations).toEqual([]);
   // It goes 5s later; the canvas still has not moved.
   await expect(notice).toHaveCount(0, { timeout: 8000 });

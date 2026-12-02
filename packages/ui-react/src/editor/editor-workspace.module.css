@@ -260,10 +260,11 @@
     padding: 0;
   }
   .plugin-workspace { position: relative; }
+  /* Notices float at the bottom of the work area, clear of the bar and the plugin's toolbar. */
   .workspace-notices {
     position: absolute;
     z-index: 30;
-    inset-block-start: calc(40px + var(--space-2));
+    inset-block-end: var(--space-4);
     inset-inline: 0;
     display: grid;
     justify-items: center;
@@ -272,8 +273,8 @@
   }
   .workspace-notices > * { pointer-events: auto; max-width: min(640px, calc(100% - 2 * var(--space-4))); box-shadow: var(--shadow-overlay); }
   .plugin-workspace .saved-toast {
-    inset-block-start: calc(54px + 40px + var(--space-2));
-    inset-block-end: auto;
+    inset-block-start: auto;
+    inset-block-end: var(--space-4);
     inset-inline-start: 50%;
     inset-inline-end: auto;
     transform: translateX(-50%);
