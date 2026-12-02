@@ -438,6 +438,7 @@
   "plugin.sortAsc": "Ascending",
   "plugin.sortDesc": "Descending",
   "plugin.hasNotices": "Has notices",
+  "plugin.problemCount": "This document has {{count}} problems",
   "plugin.moveDown": "Move down",
   "plugin.moveUp": "Move up",
   "plugin.multiselectHint": "Comma separated",

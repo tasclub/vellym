@@ -183,22 +183,41 @@ export function PluginDetailView({
 
 
   const notices = payload.targetDiagnostics ?? [];
+  const isWorkspace = descriptor.paperWidth === "workspace";
 
   // `plugin-detail`は紙の見た目を外から変えるための目印である。
   // `styles.css`の`:has()`が参照するため、**モジュール化せずグローバルに残す。**
   return (
-    <div className="plugin-detail">
+    <div
+      className={`plugin-detail${isWorkspace ? ` ${styles["plugin-detail-workspace"]}` : ""}`}
+      {...(isWorkspace ? { "data-testid": "plugin-detail-workspace" } : {})}
+    >
       {notices.length ? (
-        <div className={styles["plugin-detail-notices"]} role="note">
-          <p>{t("plugin.notices")}</p>
-          <ul>
-            {notices.map((notice) => (
-              <li key={`${notice.code}${notice.path ?? ""}`}>
-                {resolveLocalizedText(notice.message, locale)}
-              </li>
-            ))}
-          </ul>
-        </div>
+        isWorkspace ? (
+          <details
+            className={`${styles["plugin-detail-notices"]} ${styles["plugin-detail-notices-workspace"]}`}
+          >
+            <summary>{t("plugin.problemCount", { count: notices.length })}</summary>
+            <ul>
+              {notices.map((notice) => (
+                <li key={`${notice.code}${notice.path ?? ""}`}>
+                  {resolveLocalizedText(notice.message, locale)}
+                </li>
+              ))}
+            </ul>
+          </details>
+        ) : (
+          <div className={styles["plugin-detail-notices"]} role="note">
+            <p>{t("plugin.notices")}</p>
+            <ul>
+              {notices.map((notice) => (
+                <li key={`${notice.code}${notice.path ?? ""}`}>
+                  {resolveLocalizedText(notice.message, locale)}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )
       ) : null}
       <dl className={styles["plugin-detail-fields"]}>
         {descriptor.fields

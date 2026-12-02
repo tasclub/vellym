@@ -116,3 +116,100 @@ test("a notice over the workspace (the file watch is down) does not move the can
   expect(a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true);
   await other.close();
 });
+
+test("workspace diagnostics are collapsed over the work area and stay clear of notices", async ({ browser, server, project }) => {
+  const page = await browser.newPage();
+  // The real design validator reports duplicate node IDs in one tree. Keep that
+  // shape in the fixture while exercising the host's generic detail renderer.
+  await writeFile(path.join(project.content, "design/+boards/home.yaml"), stringify({
+    apiVersion: "vellym.tasclub.com/v1", kind: "DesignBoard",
+    metadata: { name: "home", title: "home" },
+    spec: {
+      canvas: "ws-canvas", x: 40, y: 40,
+      root: {
+        id: "root", type: "frame", width: 400, height: 300, fills: [{ color: "#ffffff" }],
+        children: [
+          { id: "duplicate", type: "rectangle", x: 20, y: 20, width: 40, height: 40 },
+          { id: "duplicate", type: "ellipse", x: 80, y: 20, width: 40, height: 40 }
+        ]
+      }
+    }
+  }));
+
+  let includeDiagnostics = false;
+  await page.route("**/api/v1/events*", (route) => route.abort());
+  await page.route("**/api/v1/plugins/views/ws-canvas*", async (route) => {
+    const response = await route.fetch();
+    const body = await response.json() as {
+      data: { viewId: string; descriptor: Record<string, unknown>; [key: string]: unknown } | null
+    };
+    if (!body.data) {
+      await route.fulfill({ response });
+      return;
+    }
+    // Use an unregistered view ID to select PluginDetailView rather than the
+    // design plugin's custom renderer. This isolates the host diagnostic layout.
+    body.data = {
+      ...body.data,
+      viewId: "test.workspace-diagnostics",
+      descriptor: {
+        ...body.data.descriptor,
+        type: "detail",
+        fields: [],
+        body: "none",
+        paperWidth: "workspace"
+      },
+      targetDiagnostics: includeDiagnostics
+        ? Array.from({ length: 20 }, (_, index) => ({
+            code: "DESIGN_DUPLICATE_ID",
+            path: `/spec/root/children/${index}`,
+            message: "Node ID is duplicated within the file."
+          }))
+        : []
+    };
+    await route.fulfill({ response, body: JSON.stringify(body) });
+  });
+
+  await page.setViewportSize({ width: 1440, height: 900 });
+  await page.goto(`${server}/en/pages/topic/`);
+  await openTreeRow(page, { name: /画面の設計/ });
+  const detailPanel = page.getByTestId("plugin-detail-workspace");
+  await expect(detailPanel).toBeVisible();
+  const baseline = (await detailPanel.boundingBox())!;
+
+  await page.getByTestId("workspace-back").click();
+  await expect(page.getByRole("heading", { name: "Fixture topic" })).toBeVisible();
+  includeDiagnostics = true;
+  await openTreeRow(page, { name: /画面の設計/ });
+  await expect(detailPanel).toBeVisible();
+  const withDiagnostics = (await detailPanel.boundingBox())!;
+  expect(withDiagnostics.y).toBe(baseline.y);
+  expect(withDiagnostics.height).toBe(baseline.height);
+
+  const disclosure = detailPanel.locator("details");
+  const summary = disclosure.locator("summary");
+  await expect(summary).toHaveText("This document has 20 problems");
+  await expect(disclosure).not.toHaveAttribute("open", "");
+  await expect(disclosure.locator("ul")).not.toBeVisible();
+  expect((await disclosure.boundingBox())!.height).toBeLessThanOrEqual(40);
+
+  // Native details/summary is keyboard operable; opening it reveals a bounded,
+  // scrollable list without changing the work area's geometry.
+  await summary.focus();
+  await page.keyboard.press("Enter");
+  await expect(disclosure).toHaveJSProperty("open", true);
+  await expect(disclosure.locator("ul")).toBeVisible();
+  const panelBox = (await disclosure.boundingBox())!;
+  expect((await summary.boundingBox())!.height).toBeLessThanOrEqual(32);
+  expect(panelBox.height).toBeLessThanOrEqual(withDiagnostics.height * 0.4 + 1);
+  expect(await disclosure.evaluate((element) => element.scrollHeight > element.clientHeight)).toBe(true);
+
+  const toast = page.getByTestId("workspace-notices").locator(".notice").first();
+  await expect(toast).toBeVisible({ timeout: 15_000 });
+  const toastBox = (await toast.boundingBox())!;
+  const raisedPanelBox = (await disclosure.boundingBox())!;
+  const overlaps = (a: typeof toastBox, b: typeof toastBox) =>
+    a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  expect(overlaps(raisedPanelBox, toastBox)).toBe(false);
+  await page.close();
+});

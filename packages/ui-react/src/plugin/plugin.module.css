@@ -5,7 +5,7 @@
    * 引き継ぎ資料（`design_handoff_tickets`）の紙面に合わせる。角丸は付けず、
    * 影も落とさない。罫線と余白と字の大きさだけで区切る。状態は色ではなく
    * 記号と太さと文言で伝える。
-   */
+    */
   /* 行を縦に積み上げず、副次情報は1行へ畳む。 */
   .plugin-list-nowrap {
     white-space: nowrap;
@@ -272,6 +272,49 @@
   .plugin-detail-notices ul {
     font-size: var(--size-ui);
     color: var(--text-secondary);
+  }
+  /*
+   * A workspace detail must not push its toolbar or canvas down. Keep the summary
+   * as the only visible row until requested; the expanded list scrolls within 40%.
+   */
+  .plugin-detail-workspace {
+    position: relative;
+  }
+  .plugin-detail-notices-workspace {
+    position: absolute;
+    z-index: 30;
+    inset-inline-start: var(--space-4);
+    inset-block-end: var(--space-4);
+    width: min(18rem, calc(100% - 2 * var(--space-4)));
+    /* Override HistoryDocument's workspace rule that stretches every direct child to 100%. */
+    height: auto !important;
+    max-height: 40%;
+    margin: 0;
+    overflow: auto;
+    box-shadow: var(--shadow-overlay);
+  }
+  .plugin-detail-notices.plugin-detail-notices-workspace {
+    padding: var(--space-2) var(--space-3);
+  }
+  .plugin-detail-notices-workspace summary {
+    cursor: pointer;
+    font-weight: 700;
+    white-space: nowrap;
+  }
+  .plugin-detail-notices-workspace[open] {
+    display: block;
+    height: 40% !important;
+  }
+  .plugin-detail-notices-workspace[open] summary {
+    position: sticky;
+    top: 0;
+    background: var(--surface-raised);
+  }
+  /* Narrow workspaces cannot fit two overlays side by side; keep diagnostics above the toast lane. */
+  @media (max-width: 1280px) {
+    .plugin-detail-notices-workspace {
+      inset-block-end: calc(var(--space-4) + 10rem);
+    }
   }
   /*
    * 一覧へ戻る導線。紙の外、いちばん上に置く。

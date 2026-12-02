@@ -439,6 +439,7 @@
   "plugin.sortAsc": "昇順",
   "plugin.sortDesc": "降順",
   "plugin.hasNotices": "注意があります",
+  "plugin.problemCount": "この文書に問題が{{count}}件あります",
   "plugin.moveDown": "下へ",
   "plugin.moveUp": "上へ",
   "plugin.multiselectHint": "カンマ区切り",
