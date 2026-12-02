@@ -34,7 +34,9 @@ const instance = async (content: string, id: string) => (await children(content)
 const components = async (content: string) => {
   const folder = path.join(content, "design/+components");
   const files = await readdir(folder).catch(() => [] as string[]);
-  return Promise.all(files.map(async file => parse(await readFile(path.join(folder, file), "utf8"))));
+  // Not the temporary files of a save in progress (`.<name>.yaml.vellym-….tmp`).
+  return Promise.all(files.filter(file => file.endsWith(".yaml") && !file.startsWith("."))
+    .map(async file => parse(await readFile(path.join(folder, file), "utf8"))));
 };
 const settle = (page: Page) => expect(page.getByTestId("design-save-status")).toHaveAttribute("data-state", "saved");
 async function open(page: Page, server: string) {
@@ -138,4 +140,27 @@ test("make a component, place instances, follow it, override, reset, go to it an
   await page.getByTestId("design-confirm-ok").click();
   await expect.poll(async () => (await components(project.content)).length).toBe(0);
   await expect(board(page).getByTestId("design-node-card").getByRole("alert")).toBeVisible();
+});
+
+test("a component is renamed like a board: F2 on its label, or a double-click @DESIGN-C01", async ({ page, server, project }) => {
+  await open(page, server);
+  await click(page, board(page).getByTestId("design-node-card"));
+  await page.keyboard.press("Control+Alt+KeyK");
+  await expect.poll(async () => (await components(project.content)).length).toBe(1);
+  const name = (await components(project.content))[0].metadata.name as string;
+  await settle(page);
+  // F2 with the component selected (by its label).
+  await page.getByTestId(`design-board-label-${name}`).click();
+  await page.keyboard.press("F2");
+  await page.getByTestId("design-board-rename").fill("カード");
+  await page.getByTestId("design-board-rename").press("Enter");
+  await expect(page.getByTestId(`design-board-label-${name}`)).toContainText("カード");
+  await expect.poll(async () => (await components(project.content))[0].metadata.title).toBe("カード");
+  await page.getByTestId("design-left-tab-components").click();
+  await expect(page.getByTestId(`design-component-${name}`)).toContainText("カード");
+  // A double-click on the label.
+  await page.getByTestId(`design-board-label-${name}`).dblclick();
+  await page.getByTestId("design-board-rename").fill("カード（大）");
+  await page.getByTestId("design-board-rename").press("Enter");
+  await expect.poll(async () => (await components(project.content))[0].metadata.title).toBe("カード（大）");
 });

@@ -117,25 +117,26 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
       });
     });
   const componentNames = { has: (name: string) => data.components.some(row => row.name === (splitVariantRow(name)?.component ?? name)) };
-  // A board's name is its resource's title: changed through the host (not a component's rows).
+  // A board's or a component's name is its resource's title: changed through the host (not a variant row).
   const [renaming, setRenamingState] = useState<string>();
   // Ended once: Escape moves the focus, and the blur that follows must not save.
   const renamingNow = useRef<string | undefined>(undefined);
   const setRenaming = (name: string | undefined) => { renamingNow.current = name; setRenamingState(name); };
   const [titles, setTitles] = useState<Record<string, string>>({});
-  const renamable = (name: string) => store.editable && !!context.renameResource && data.boards.some(row => row.name === name);
+  const titled = (name: string) => data.boards.find(row => row.name === name) ?? data.components.find(row => row.name === name);
+  const renamable = (name: string) => store.editable && !!context.renameResource && !!titled(name);
   useEffect(() => {
     // The refreshed data shows the new name: the stand-in goes.
     setTitles(current => {
-      const left = Object.entries(current).filter(([name, title]) => data.boards.find(row => row.name === name)?.title !== title);
+      const left = Object.entries(current).filter(([name, title]) => titled(name)?.title !== title);
       return left.length === Object.keys(current).length ? current : Object.fromEntries(left);
     });
-  }, [data.boards]);
+  }, [data.boards, data.components]);
   const finishRename = (name: string, value: string | undefined) => {
     if (renamingNow.current !== name) return;
     setRenaming(undefined);
     navigation.viewport.current?.focus({ preventScroll: true });
-    const title = value?.trim(), before = titles[name] ?? data.boards.find(row => row.name === name)?.title;
+    const title = value?.trim(), before = titles[name] ?? titled(name)?.title;
     if (!title || title === before) return;
     setTitles(current => ({ ...current, [name]: title }));
     void store.renameResource(name, title).then(result => {
