@@ -20,12 +20,14 @@ function textLabel(node: DesignNode): string | undefined {
   return line ? (line.length > 40 ? `${line.slice(0, 40)}…` : line) : undefined;
 }
 
-export function Layers({ boards, selected, onSelect, apply, editable, locale }: {
+export function Layers({ boards, selected, onSelect, apply, editable, locale, renameRequest, onRenameFinished }: {
   boards: readonly LayerBoard[]; selected: readonly Selection[];
   onSelect(items: Selection[], mode: "replace" | "add" | "toggle"): void;
   /** Replace one board's root (one undo step). Returns whether it applied. */
   apply(board: string, before: DesignNode, after: DesignNode): boolean;
   editable: boolean; locale: "ja" | "en";
+  renameRequest?: { board: string; id: string; nonce: number };
+  onRenameFinished?(): void;
 }) {
   const t = (key: keyof typeof designText) => designText[key][locale];
   const [open, setOpen] = useState<ReadonlySet<string>>(new Set(boards.map(board => board.name)));
@@ -34,6 +36,8 @@ export function Layers({ boards, selected, onSelect, apply, editable, locale }: 
   const [dragging, setDragging] = useState<{ board: string; id: string }>();
   const [drop, setDrop] = useState<{ key: string; place: "above" | "below" | "inside" }>();
   const tree = useRef<HTMLUListElement>(null);
+  const canvasRename = useRef<string | undefined>(undefined);
+  const finishingRename = useRef<string | undefined>(undefined);
   const key = (board: string, id: string) => `${board}/${id}`;
   const isSelected = (board: string, id: string) => selected.some(item => item.board === board && item.id === id);
   // Show the selection: open its ancestors.
@@ -84,7 +88,36 @@ export function Layers({ boards, selected, onSelect, apply, editable, locale }: 
       tree.current?.querySelector<HTMLElement>(`[data-key="${CSS.escape(key(row.board, row.node.id))}"]`)?.focus();
     });
   };
-  const startRename = (id: string) => { cancelAnimationFrame(pendingFocus.current); setRenaming(id); };
+  const startRename = (id: string, fromCanvas = false) => {
+    cancelAnimationFrame(pendingFocus.current);
+    finishingRename.current = undefined;
+    canvasRename.current = fromCanvas ? id : undefined;
+    setFocus(id);
+    setRenaming(id);
+  };
+  // A canvas request may target a row hidden below a collapsed parent. Open the complete path first;
+  // the following effect starts editing after the row is present in the tree.
+  useEffect(() => {
+    if (!renameRequest || !editable) return;
+    const board = boards.find(row => row.name === renameRequest.board);
+    const item = board && indexBoard(board.root).get(renameRequest.id);
+    if (!board || !item || item.parentId === undefined) return;
+    setOpen(previous => {
+      const next = new Set(previous);
+      next.add(board.name);
+      const index = indexBoard(board.root);
+      for (let parent = item.parentId; parent !== undefined; parent = index.get(parent)?.parentId)
+        next.add(key(board.name, parent));
+      return next.size === previous.size ? previous : next;
+    });
+  }, [renameRequest, boards, editable]);
+  useEffect(() => {
+    if (!renameRequest || !editable) return;
+    const id = key(renameRequest.board, renameRequest.id);
+    const row = rows.find(item => key(item.board, item.node.id) === id);
+    if (!row || renaming === id) return;
+    startRename(id, true);
+  }, [renameRequest, rows, editable, renaming]);
   useEffect(() => {
     const row = rows.find(item => isSelected(item.board, item.node.id));
     if (row) tree.current?.querySelector(`[data-key="${CSS.escape(key(row.board, row.node.id))}"]`)?.scrollIntoView({ block: "nearest" });
@@ -94,6 +127,21 @@ export function Layers({ boards, selected, onSelect, apply, editable, locale }: 
     if (!board || !editable) return false;
     const after = make(board.root);
     return !!after && after !== board.root && apply(board.name, board.root, after);
+  };
+  const finishRename = (row: Row, value: string | undefined) => {
+    const id = key(row.board, row.node.id);
+    if (finishingRename.current === id) return;
+    finishingRename.current = id;
+    setRenaming(undefined);
+    if (value !== undefined)
+      change(row, root => updateNodes(root, new Map([[row.node.id, { name: value.trim() || undefined }]])));
+    if (canvasRename.current === id) {
+      canvasRename.current = undefined;
+      onRenameFinished?.();
+    } else {
+      canvasRename.current = undefined;
+      focusRow(row);
+    }
   };
   const toggle = (row: Row, prop: "visible" | "locked") => change(row, root => updateNodes(root, new Map([[row.node.id,
     prop === "visible" ? { visible: row.node.visible === false ? undefined : false } : { locked: row.node.locked ? undefined : true }]])));
@@ -178,19 +226,17 @@ export function Layers({ boards, selected, onSelect, apply, editable, locale }: 
         <span className="design-layer-row" style={{ paddingInlineStart: `${(row.level - 1) * 14 + 4}px` }}>
           {row.expandable ? <button type="button" tabIndex={-1} className="design-layer-twisty" aria-hidden="true"
             onClick={() => setOpenRow(row, !isOpen(row))}>{isOpen(row) ? "▾" : "▸"}</button> : <span className="design-layer-twisty" />}
-          {renaming === id ? <input className="design-layer-name-input" data-testid="design-layer-rename" autoFocus defaultValue={row.node.name ?? ""}
-            aria-label={t("layerRename")} placeholder={row.node.id}
-            onKeyDown={event => {
-              event.stopPropagation();
-              if (event.key === "Escape") { setRenaming(undefined); focusRow(row); }
-              if (event.key === "Enter") event.currentTarget.blur();
-            }}
-            onBlur={event => {
-              const value = event.currentTarget.value.trim();
-              setRenaming(undefined);
-              change(row, root => updateNodes(root, new Map([[row.node.id, { name: value || undefined }]])));
-              focusRow(row);
-            }} /> : <span className={`design-layer-name${row.node.visible === false ? " design-layer-hidden" : ""}`}>
+           {renaming === id ? <input className="design-layer-name-input" data-testid="design-layer-rename" autoFocus defaultValue={row.node.name ?? ""}
+             aria-label={t("layerRename")} placeholder={row.node.id}
+             onKeyDown={event => {
+               event.stopPropagation();
+               if (event.key === "Escape") { event.preventDefault(); finishRename(row, undefined); }
+               if (event.key === "Enter") { event.preventDefault(); finishRename(row, event.currentTarget.value); }
+             }}
+             onBlur={event => {
+               if (finishingRename.current === id) { finishingRename.current = undefined; return; }
+               finishRename(row, event.currentTarget.value);
+             }} /> : <span className={`design-layer-name${row.node.visible === false ? " design-layer-hidden" : ""}`}>
             <span className="design-layer-kind">{t(`kind_${row.level === 1 ? "board" : row.node.type}` as keyof typeof designText) ?? row.node.type}</span>
             {name}</span>}
           {editable && <span className="design-layer-actions">

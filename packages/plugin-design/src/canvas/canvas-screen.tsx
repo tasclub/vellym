@@ -68,6 +68,7 @@ export function CanvasScreen({ context }: PluginViewProps) {
 }
 
 const ARROWS: Readonly<Record<string, [number, number]>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+type LayerRenameRequest = { board: string; id: string; nonce: number };
 
 /** Assembles the canvas: state shared through the model, and the parts that act on it (see use-*.ts). */
 function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps & { data: CanvasRendererData; onDiscard(): void }) {
@@ -239,6 +240,8 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
   const structure = useStructure(m);
   const pen = usePen(m, () => setTool("select"));
   const [inspectorTab, setInspectorTab] = useState<InspectorTab>("design");
+  const [layerRenameRequest, setLayerRenameRequest] = useState<LayerRenameRequest>();
+  const layerRenameNonce = useRef(0);
   const proto = usePrototype(m, name => !componentNames.has(name));
   const typefaces = useFonts(m);
   const fontsButton = useRef<HTMLButtonElement>(null);
@@ -400,7 +403,7 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
       </span>
     </div>
     <div className="design-canvas-frame">
-      <LeftPanel locale={locale} initial={pages.length ? "pages" : "layers"}
+      <LeftPanel locale={locale} initial={pages.length ? "pages" : "layers"} activateLayers={layerRenameRequest?.nonce}
         components={<ComponentsPanel locale={locale} editable={store.editable}
           components={data.components.map(row => ({ name: row.name, title: row.title ?? row.name }))}
           onPlace={name => parts.place(name)} onGoTo={parts.goTo} />}
@@ -409,6 +412,11 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
           onDelete={id => { void pageOps.remove(id); }} boardCount={pageOps.boardCount} />}
         layers={<Layers locale={locale} editable={store.editable && !transform.transform.current}
           boards={boards.map(board => ({ name: board.name, title: titles[board.name] ?? board.title ?? board.name, root: board.spec.root }))}
+          renameRequest={layerRenameRequest}
+          onRenameFinished={() => {
+            setLayerRenameRequest(undefined);
+            navigation.viewport.current?.focus({ preventScroll: true });
+          }}
           selected={selected}
           onSelect={(items, mode) => {
             const usable = items.filter(item => {
@@ -429,7 +437,7 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
           {t(context.isStatic ? "emptyCanvasStatic" : "emptyCanvas")}
         </p>}
         <div ref={navigation.viewport} data-testid="design-viewport" role="region" aria-label={t("canvasNavigation")}
-          tabIndex={0} aria-keyshortcuts="H V F R O L P T Shift+R Shift+A Delete Control+C Control+X Control+V Control+D Control+Alt+K Control+G Shift+Control+G Control+Alt+G Control+Alt+M Shift+0 Shift+1 Shift+2 Enter Shift+Enter Escape ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown"
+          tabIndex={0} aria-keyshortcuts="H V F R O L P T F2 Shift+R Shift+A Delete Control+C Control+X Control+V Control+D Control+Alt+K Control+G Shift+Control+G Control+Alt+G Control+Alt+M Shift+0 Shift+1 Shift+2 Enter Shift+Enter Escape ArrowLeft ArrowRight ArrowUp ArrowDown Shift+ArrowLeft Shift+ArrowRight Shift+ArrowUp Shift+ArrowDown"
           onPointerDown={event => {
             // Portal events can reach React before the viewport's native pan listener.
             if (event.defaultPrevented || hand || space.current || event.button !== 0 || event.pointerType === "touch" || editableTarget(event)) return;
@@ -560,10 +568,22 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
               if ((event.key === "Enter" || event.key === "Escape") && pen.stopEditing()) { event.preventDefault(); return; }
             }
             if (editableTarget(event) || event.ctrlKey || event.metaKey || event.altKey) return;
-            if (event.key === "F2" && selected.length === 1 && selected[0]!.id === boardRoot(selected[0]!.board) && renamable(selected[0]!.board)) {
-              event.preventDefault();
-              setRenaming(selected[0]!.board);
-              return;
+            if (event.key === "F2" && selected.length === 1) {
+              const item = selected[0]!;
+              if (item.id === boardRoot(item.board) && renamable(item.board)) {
+                event.preventDefault();
+                setRenaming(item.board);
+                return;
+              }
+              const layerBoard = saved.find(board => board.name === item.board);
+              const layerIndex = layerBoard && indexBoard(layerBoard.spec.root);
+              const layerNode = layerIndex?.get(item.id);
+              if (store.editable && !transform.transform.current && layerIndex && layerNode?.parentId !== undefined &&
+                selectable(layerIndex, item.id)) {
+                event.preventDefault();
+                setLayerRenameRequest({ board: item.board, id: item.id, nonce: ++layerRenameNonce.current });
+                return;
+              }
             }
             if ((event.key === "Delete" || event.key === "Backspace") && store.editable && onlyNodes) {
               event.preventDefault();

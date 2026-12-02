@@ -1,15 +1,16 @@
-import { useState, type KeyboardEvent, type ReactNode } from "react";
+import { useEffect, useState, type KeyboardEvent, type ReactNode } from "react";
 import { designText } from "../i18n.js";
 
 type Tab = "pages" | "layers" | "components";
 const TABS: readonly [Tab, keyof typeof designText][] = [["pages", "pages"], ["layers", "layers"], ["components", "components"]];
 
 /** The left panel: pages, layers and (later) components, as tabs. */
-export function LeftPanel({ locale, pages, layers, components, initial }: {
-  locale: "ja" | "en"; pages: ReactNode; layers: ReactNode; components?: ReactNode; initial: Tab;
+export function LeftPanel({ locale, pages, layers, components, initial, activateLayers }: {
+  locale: "ja" | "en"; pages: ReactNode; layers: ReactNode; components?: ReactNode; initial: Tab; activateLayers?: number;
 }) {
   const [tab, setTab] = useState<Tab>(initial);
   const t = (key: keyof typeof designText) => designText[key][locale];
+  useEffect(() => { if (activateLayers !== undefined) setTab("layers"); }, [activateLayers]);
   const keys = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const next = event.key === "ArrowRight" ? (index + 1) % TABS.length : event.key === "ArrowLeft" ? (index + TABS.length - 1) % TABS.length
       : event.key === "Home" ? 0 : event.key === "End" ? TABS.length - 1 : -1;

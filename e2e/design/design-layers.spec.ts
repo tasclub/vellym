@@ -1,8 +1,9 @@
-import { mkdir, readFile, writeFile } from "node:fs/promises";
+import { execFileSync } from "node:child_process";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse, stringify } from "yaml";
 import AxeBuilder from "@axe-core/playwright";
-import { test as base, expect, openTreeRow } from "../fixtures.js";
+import { test as base, expect, cliPath, openTreeRow } from "../fixtures.js";
 import type { Page } from "@playwright/test";
 
 const test = base.extend({
@@ -123,6 +124,70 @@ test("the layer tree selects with the canvas, toggles, renames and reorders by k
   await settle(page);
   await expect.poll(async () => ids((await saved(project.content)).children[0])).toEqual(["b"]);
   expect((await new AxeBuilder({ page }).include('[data-testid="design-canvas"]').analyze()).violations).toEqual([]);
+});
+
+// F2 bridges canvas selection to the layer tree rename field.
+test("F2 on one selected canvas element starts a layer rename and returns focus @DESIGN-A01", async ({ page, server, project }) => {
+  await open(page, server);
+  await page.getByTestId("design-left-tab-layers").click();
+  const card = page.getByTestId("design-layer-card");
+  await expect(card).toHaveAttribute("aria-expanded", "false");
+  await page.getByTestId("design-left-tab-pages").click();
+  const inner = (await page.getByTestId("design-node-inner").boundingBox())!;
+  await page.keyboard.down("Control");
+  await page.mouse.click(inner.x + inner.width / 2, inner.y + inner.height / 2);
+  await page.keyboard.up("Control");
+  await expect(page.getByTestId("design-selection")).toHaveAttribute("data-node", "board/inner");
+  const viewport = page.getByTestId("design-viewport");
+  await viewport.focus();
+  await page.keyboard.press("F2");
+  await expect(page.getByTestId("design-left-tab-layers")).toHaveAttribute("aria-selected", "true");
+  await expect(card).toHaveAttribute("aria-expanded", "true");
+  const rename = page.getByTestId("design-layer-rename");
+  await expect(rename).toBeFocused();
+  await rename.fill("Nested");
+  await rename.press("Enter");
+  await expect(viewport).toBeFocused();
+  await expect.poll(async () => (await saved(project.content)).children[1]!.children?.[0]?.name).toBe("Nested");
+  await expect(page.getByTestId("design-layer-inner")).toContainText("Nested");
+  await settle(page);
+
+  await page.keyboard.press("F2");
+  await expect(rename).toBeFocused();
+  await rename.fill("Discarded");
+  await rename.press("Escape");
+  await expect(viewport).toBeFocused();
+  await expect(page.getByTestId("design-layer-inner")).toContainText("Nested");
+  await expect.poll(async () => (await saved(project.content)).children[1]!.children?.[0]?.name).toBe("Nested");
+
+  const a = (await page.getByTestId("design-node-a").boundingBox())!;
+  await page.keyboard.down("Shift");
+  await page.mouse.click(a.x + a.width / 2, a.y + a.height / 2);
+  await page.keyboard.up("Shift");
+  await expect(page.getByTestId("design-selection-status")).toHaveText("2 selected");
+  await viewport.focus();
+  await page.keyboard.press("F2");
+  await expect(page.getByTestId("design-layer-rename")).toHaveCount(0);
+});
+
+test("F2 on a selected canvas element does nothing when the canvas is read-only @DESIGN-A01", async ({ page, project, staticServer }) => {
+  test.setTimeout(120_000);
+  execFileSync(process.execPath, [cliPath, "build", "--config", project.config], { timeout: 90_000 });
+  const [build] = await readdir(path.join(project.root, "dist"));
+  const origin = await staticServer(path.join(project.root, "dist", build!), "/site");
+  await page.setViewportSize({ width: 1600, height: 1100 });
+  await page.goto(`${origin}/site/`);
+  await openTreeRow(page, { name: /layers-canvas/ });
+  await expect(page.getByTestId("design-node-inner")).toBeVisible();
+  const inner = (await page.getByTestId("design-node-inner").boundingBox())!;
+  await page.keyboard.down("Control");
+  await page.mouse.click(inner.x + inner.width / 2, inner.y + inner.height / 2);
+  await page.keyboard.up("Control");
+  await expect(page.getByTestId("design-selection")).toHaveAttribute("data-node", "board/inner");
+  await page.getByTestId("design-viewport").focus();
+  await page.keyboard.press("F2");
+  await expect(page.getByTestId("design-layer-rename")).toHaveCount(0);
+  await expect(page.getByTestId("design-board-rename")).toHaveCount(0);
 });
 
 // A text without a name is listed by its first line, not its id; a name, when given, wins.

@@ -12,6 +12,7 @@ beta版のあいだは、文書形式・CLI・Plugin APIに破壊的変更が入
 
 ### 追加
 
+- デザインキャンバスで要素を選んでF2を押すと、レイヤーの欄で名前を変更できる（Enterで確定、Escで取り消し）。
 - プラグインの画面から画像をプロジェクトのassetsへ取り込める（`PluginRenderContext.uploadAsset`。静的版には無い）。
 - 詳細のビューも`paperWidth`で紙面の幅（`wide`・`full`）を選べる。
 - プラグインのimport mapの`react`が既定のexportも渡し、`import React from "react"`で読める。
