@@ -248,7 +248,7 @@
 
   /*
    * A plugin's workspace view fills the content area: no padding, no page scroll. Notices that the
-   * document view shows as a corner toast sit at the top centre here, clear of the view's side panels.
+   * document view shows as a corner toast stack at the bottom centre here, clear of the side panels.
    */
   /* `.workspace` (styles.css) pads the document view; the workspace view has none. */
   :global(.workspace).plugin-workspace,
@@ -272,11 +272,10 @@
     pointer-events: none;
   }
   .workspace-notices > * { pointer-events: auto; max-width: min(640px, calc(100% - 2 * var(--space-4))); box-shadow: var(--shadow-overlay); }
-  .plugin-workspace .saved-toast {
-    inset-block-start: auto;
-    inset-block-end: var(--space-4);
-    inset-inline-start: 50%;
-    inset-inline-end: auto;
-    transform: translateX(-50%);
+  /* The saved notice stacks with the others (not fixed on top of them). */
+  .workspace-notices .saved-toast {
+    position: static;
+    inset: auto;
+    transform: none;
   }
 }

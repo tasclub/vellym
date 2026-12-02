@@ -106,5 +106,13 @@ test("a notice over the workspace (the file watch is down) does not move the can
   const moved = (await other.getByTestId("design-viewport").boundingBox())!;
   expect(moved.y).toBe(normal.y);
   expect(moved.height).toBe(normal.height);
+  // A save meanwhile: its notice stacks with the watch notice instead of covering it.
+  await other.getByTestId("design-board-label-home").click();
+  await other.getByTestId("design-field-width").fill("420");
+  await other.getByTestId("design-field-width").press("Enter");
+  const saved = other.getByTestId("workspace-notices").locator(".notice.success");
+  await expect(saved).toBeVisible({ timeout: 10_000 });
+  const a = (await saved.boundingBox())!, b = (await other.getByTestId("workspace-notices").locator(".notice.warning").boundingBox())!;
+  expect(a.y + a.height <= b.y || b.y + b.height <= a.y).toBe(true);
   await other.close();
 });
