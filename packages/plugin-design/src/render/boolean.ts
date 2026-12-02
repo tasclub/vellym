@@ -14,7 +14,7 @@ export interface BooleanChild extends Pick<VectorPath, "d"> {
 }
 
 let paperModule: Promise<typeof import("paper/dist/paper-core")> | undefined;
-function loadPaper(): Promise<typeof import("paper/dist/paper-core")> {
+export function loadPaper(): Promise<typeof import("paper/dist/paper-core")> {
   if (typeof window === "undefined" || typeof document === "undefined") {
     return Promise.reject(new Error("Boolean geometry is only available in the browser"));
   }

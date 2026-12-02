@@ -423,6 +423,8 @@ export const designText = {
   sectionPosition: { ja: "位置と大きさ", en: "Position and size" },
   sectionLayer: { ja: "重なり", en: "Layer" },
   fieldClip: { ja: "はみ出しを隠す", en: "Clip content" },
+  svgUnreadable: { ja: "SVGを読めませんでした", en: "Could not read the SVG" },
+  svgSkipped: { ja: "SVGを図形にしました。取り込めない要素（文字・画像・グラデーションなど）を{count}個飛ばしました", en: "The SVG is now shapes. {count} elements it cannot keep (text, images, gradients…) were left out" },
   sectionRadius: { ja: "角丸", en: "Corner radius" },
   sectionBoards: { ja: "このページのボード", en: "Boards on this page" },
   noBoards: { ja: "ボードはまだありません", en: "No boards yet." },

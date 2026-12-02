@@ -2,7 +2,8 @@ import { useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { DesignNode, TextNode, TextSpan } from "../model/types.js";
 import { DESIGN_BOARD_KIND } from "../model/index.js";
 import { boardResourceName, folderOf } from "../model/names.js";
-import { indexBoard } from "../edit/selection.js";
+import { indexBoard, type BoardIndex } from "../edit/selection.js";
+import { isSvgFile, svgToFrame } from "../import/svg-import.js";
 import { isInside, removeVariant, writeOverride } from "../edit/components.js";
 import { splitVariantRow } from "../edit/operations.js";
 import { removeNode, updateNodes } from "../edit/transform.js";
@@ -213,10 +214,41 @@ export function useDrawing(m: CanvasModel, tool: Tool, setTool: (tool: Tool) => 
   };
   const cancelDraw = () => { draw.current = undefined; m.setMarquee(undefined); clearTarget(); };
 
+  /** Free node ids in a board for several new nodes at once. */
+  const idsFor = (index: BoardIndex) => {
+    const used = new Set<string>();
+    return (base: "frame" | "path") => {
+      for (let n = 1; ; n++) {
+        const id = `${base}-${n}`;
+        if (!index.has(id) && !used.has(id)) { used.add(id); return id; }
+      }
+    };
+  };
+  /** An SVG becomes shapes (never an uploaded file): a frame of its size, centred on `local` in the target. */
+  const placeSvg = async (text: string, name: string, target: NonNullable<ReturnType<typeof parentAt>>, local: Point) => {
+    const imported = await svgToFrame(text, name, idsFor(target.board.index));
+    if (!imported) { m.setStatus(t("svgUnreadable")); return; }
+    const { node } = imported;
+    const placed = flows(target.board.index.get(target.parentId)?.node)
+      ? node : { ...node, x: Math.round(local.x - (node.width ?? 0) / 2), y: Math.round(local.y - (node.height ?? 0) / 2) };
+    insert(target.board.name, target.parentId, placed as DesignNode);
+    m.setStatus(imported.skipped ? t("svgSkipped").replace("{count}", String(imported.skipped)) : "");
+  };
+  /** Pasted SVG text: into the selected frame (or its parent), else the first board, at its centre. */
+  const placeSvgText = async (text: string) => {
+    if (!store.editable) return;
+    const first = selected[0], board = geometry.find(item => item.name === (first?.board ?? m.boards[0]?.name));
+    if (!board) { m.setStatus(t("drawOnBoard")); return; }
+    const chosen = first ? board.index.get(first.id) : undefined;
+    const parentId = chosen?.node.type === "frame" ? first!.id : chosen?.parentId ?? [...board.index.values()].find(item => item.depth === 0)!.node.id;
+    const target = parentAt({ board: board.name, chain: [parentId] });
+    if (!target) return;
+    await placeSvg(text, "SVG", target, { x: target.box.width / 2, y: target.box.height / 2 });
+  };
   const placeImages = async (files: FileList | File[], client?: Point) => {
-    if (!context.uploadAsset || !store.editable) return;
+    if (!store.editable) return;
     const world = m.world.current;
-    for (const file of [...files].filter(item => item.type.startsWith("image/"))) {
+    for (const file of [...files].filter(item => item.type.startsWith("image/") || isSvgFile(item))) {
       // Drop point → the frame under it; otherwise the centre of the selected (or first) board.
       const hit = client && m.hitAt(client.x, client.y);
       const fallback = selected[0]?.board ?? m.boards[0]?.name;
@@ -228,6 +260,8 @@ export function useDrawing(m: CanvasModel, tool: Tool, setTool: (tool: Tool) => 
       if (!target) return;
       const centre = client ? m.worldPoint(client.x, client.y) : { x: target.box.cx, y: target.box.cy };
       const local = toParent({ x: centre.x, y: centre.y, width: 0, height: 0 }, target.box);
+      if (isSvgFile(file)) { await placeSvg(await file.text(), file.name.replace(/\.svg$/i, ""), target, local); continue; }
+      if (!context.uploadAsset) return;
       m.setStatus("");
       const [uploaded, natural] = await Promise.all([context.uploadAsset(file), naturalSize(file)]);
       if (!uploaded.ok) { m.setStatus(`${t("uploadFailed")}: ${uploaded.message}`); return; }
@@ -241,6 +275,6 @@ export function useDrawing(m: CanvasModel, tool: Tool, setTool: (tool: Tool) => 
     draw, keys, busy, confirmDelete, setConfirmDelete, cancelDelete, added, clearAdded: () => setAdded(undefined),
     target, aim, clearTarget,
     editingText, textRange, setTextRange, textEditing, startEditing, finishEditing,
-    addBoard, deleteBoards, beginDraw, moveDraw, finishDraw, cancelDraw, placeImages
+    addBoard, deleteBoards, beginDraw, moveDraw, finishDraw, cancelDraw, placeImages, placeSvgText
   };
 }

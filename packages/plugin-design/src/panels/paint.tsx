@@ -61,7 +61,7 @@ export function PaintListEditor({ context, list, allowImage, fallback }: {
     if (path) write(items => items.map((paint, i) => i === index ? { ...convertPaint(paint, "solid"), type: "image", asset: path, fit: "cover" } as Paint : paint));
   };
   return <>{head}
-    {allowImage && <input ref={file} type="file" hidden accept="image/png,image/jpeg,image/gif,image/webp,image/svg+xml"
+    {allowImage && <input ref={file} type="file" hidden accept="image/png,image/jpeg,image/gif,image/webp"
       data-testid={`${prefix}-image-input`} onChange={event => { void upload(event.target.files); event.target.value = ""; }} />}
     <ol className="design-paint-list">
       {paints.map((paint, index) => ({ paint, index })).reverse().map(({ paint, index }) => {

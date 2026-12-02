@@ -6,9 +6,10 @@ import { movable } from "../edit/transform.js";
 import { enclosing, measureNode } from "./overlay.js";
 import type { Bounds } from "./viewport.js";
 import { byBoard, editableTarget, type CanvasModel } from "./model.js";
+import { isSvgText } from "../import/svg-import.js";
 
 /** Copy, cut, paste, duplicate and delete nodes, and align or distribute them. */
-export function useClipboard(m: CanvasModel) {
+export function useClipboard(m: CanvasModel, onSvg?: (text: string) => void) {
   const { store, selected, geometry } = m;
   const clipboard = useRef<Copied | undefined>(undefined);
 
@@ -77,6 +78,8 @@ export function useClipboard(m: CanvasModel) {
     onPaste(event: ClipboardEvent<HTMLDivElement>) {
       if (editableTarget(event) || !store.editable) return;
       const text = event.clipboardData.getData("text/plain");
+      // SVG text (from an editor or a page) becomes shapes.
+      if (onSvg && text && isSvgText(text)) { event.preventDefault(); onSvg(text); return; }
       // Our nodes from the system clipboard, else (nothing readable there) this screen's own copy.
       const copied = text ? parseClipboard(text) : clipboard.current;
       if (!copied) return;

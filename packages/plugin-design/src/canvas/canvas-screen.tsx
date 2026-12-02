@@ -230,7 +230,7 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
     setSelected([{ board: board.name, id: board.spec.root.id }]);
     navigation.show({ x: board.spec.x, y: board.spec.y, width: board.spec.root.width ?? 0, height: board.spec.root.height ?? 0 });
   }, [drawn.added, boards]);
-  const clip = useClipboard(m);
+  const clip = useClipboard(m, text => { void drawn.placeSvgText(text); });
   const onPage = (id: string) => { setPage(id); setSelected([]); setHover(undefined); selection.cancel(); };
   const pageOps = usePages(m, onPage);
   const auto = useAutoLayout(m);

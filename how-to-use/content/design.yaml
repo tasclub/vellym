@@ -52,7 +52,7 @@ spec:
 
         ## 画面の使い方
 
-        上部のツールバー（1段のアイコン。ポインタを乗せると名前とショートカットが出ます）で選択、フレーム、矩形、楕円、線、多角形、星、ペン、文字、画像の挿入、手のひらを切り替えます。左側にはページ・レイヤー・部品のタブがあり、中央のキャンバスでボードや要素を配置します。右側の「デザイン」では位置・サイズ・レイアウト・見た目・塗り・線（「線を引く辺」で上だけ・辺ごとなども選べます）・効果・文字・部品を編集し、「プロトタイプ」では画面遷移、「コード」では選択要素やボードのCSS、トークン変数、`implementedBy`を確認します。
+        上部のツールバー（1段のアイコン。ポインタを乗せると名前とショートカットが出ます）で選択、フレーム、矩形、楕円、線、多角形、星、ペン、文字、画像の挿入、手のひらを切り替えます。SVG（アイコン・ロゴなど）は画像の挿入で選ぶか、キャンバスへ落とすか、SVGの文字列を貼り付けると、フレームとその中のパス（図形）として入り、色や線を直せます（文字・画像・グラデーションは取り込みません）。左側にはページ・レイヤー・部品のタブがあり、中央のキャンバスでボードや要素を配置します。右側の「デザイン」では位置・サイズ・レイアウト・見た目・塗り・線（「線を引く辺」で上だけ・辺ごとなども選べます）・効果・文字・部品を編集し、「プロトタイプ」では画面遷移、「コード」では選択要素やボードのCSS、トークン変数、`implementedBy`を確認します。
 
         ### キー操作
 
@@ -150,7 +150,7 @@ spec:
 
             ## Using the canvas
 
-            The top toolbar (one row of icons; point at one for its name and shortcut) switches between selection, frame, rectangle, ellipse, line, polygon, star, pen, text, image insertion, and hand tools. The left panel has Pages, Layers, and Components tabs; arrange boards and elements on the center canvas. Use **Design** on the right to edit position, size, layout, appearance, fills, strokes (Sides draws one side only, or a width per side), effects, text, and components. **Prototype** configures navigation; **Code** shows CSS for the selection or board, token variables, and `implementedBy`.
+            The top toolbar (one row of icons; point at one for its name and shortcut) switches between selection, frame, rectangle, ellipse, line, polygon, star, pen, text, image insertion, and hand tools. An SVG (an icon, a logo) chosen with image insertion, dropped on the canvas, or pasted as text comes in as a frame of paths (shapes) whose colours and strokes you can change (text, images and gradients in it are left out). The left panel has Pages, Layers, and Components tabs; arrange boards and elements on the center canvas. Use **Design** on the right to edit position, size, layout, appearance, fills, strokes (Sides draws one side only, or a width per side), effects, text, and components. **Prototype** configures navigation; **Code** shows CSS for the selection or board, token variables, and `implementedBy`.
 
             ### Keyboard shortcuts
 
