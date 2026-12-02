@@ -184,6 +184,16 @@ registerSection({
           </select>
         </div>
       </div>
+      {/* Frames: what goes past the edge is hidden (Figma's "Clip content"). */}
+      {context.targets.every(target => target.node.type === "frame") && (() => {
+        const clip = shared(context.targets, node => (node as { clip?: boolean }).clip === true);
+        return <div className="design-checks"><label>
+          <input type="checkbox" data-testid="design-field-clip" disabled={!context.editable} checked={clip === true}
+            ref={element => { if (element) element.indeterminate = clip === MIXED; }}
+            onChange={event => context.update(() => ({ clip: event.target.checked || undefined }) as Partial<DesignNode>)} />
+          {t(context, "fieldClip")}
+        </label></div>;
+      })()}
     </section>;
   }
 });

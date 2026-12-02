@@ -152,3 +152,20 @@ textTest("texts are listed by their first line @DESIGN-A01", async ({ page, serv
   await expect(page.getByTestId("design-layer-text-3")).toContainText("見出し");
   await expect(page.getByTestId("design-layer-text-3")).not.toContainText("本文");
 });
+
+test("a frame clips its content from the panel (Clip content) @DESIGN-A01", async ({ page, server, project }) => {
+  await open(page, server);
+  await page.getByTestId("design-layer-card").click();
+  const clip = page.getByTestId("design-field-clip");
+  await expect(clip).not.toBeChecked();
+  await clip.check();
+  await settle(page);
+  await expect.poll(async () => (await saved(project.content)).children.find((child: { id: string }) => child.id === "card")?.clip).toBe(true);
+  await expect.poll(() => page.getByTestId("design-node-card").evaluate(element => getComputedStyle(element).overflow)).toBe("hidden");
+  await clip.uncheck();
+  await settle(page);
+  await expect.poll(async () => (await saved(project.content)).children.find((child: { id: string }) => child.id === "card")?.clip).toBeUndefined();
+  // Not offered for a shape.
+  await page.getByTestId("design-layer-a").click();
+  await expect(clip).toHaveCount(0);
+});

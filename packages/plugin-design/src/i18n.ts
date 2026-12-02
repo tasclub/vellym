@@ -422,6 +422,7 @@ export const designText = {
   mixed: { ja: "混在", en: "Mixed" },
   sectionPosition: { ja: "位置と大きさ", en: "Position and size" },
   sectionLayer: { ja: "重なり", en: "Layer" },
+  fieldClip: { ja: "はみ出しを隠す", en: "Clip content" },
   sectionRadius: { ja: "角丸", en: "Corner radius" },
   sectionBoards: { ja: "このページのボード", en: "Boards on this page" },
   noBoards: { ja: "ボードはまだありません", en: "No boards yet." },

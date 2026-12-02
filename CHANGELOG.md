@@ -17,6 +17,7 @@ beta版のあいだは、文書形式・CLI・Plugin APIに破壊的変更が入
 - プラグインのimport mapの`react`が既定のexportも渡し、`import React from "react"`で読める。
 - プラグインの検証の文脈（`PluginDefinitionContext`）が`assetExists(path)`を渡し、assetsにファイルがあるかを調べられる（`vellym validate`と開発サーバー）。
 - デザインキャンバスで、線を辺ごとに引ける（`strokeWidths`。ヘッダーの下線など。矩形・フレーム・画像・インスタンス）。
+- デザインキャンバスのフレームに「はみ出しを隠す」（`clip`。Figmaの「Clip content」）を右の欄から付けられる。
 - プラグインの詳細のビューが`paperWidth: "workspace"`で専用の作業画面を使える（文書ツリー・パンくず・目次・題名の帯を出さず、「戻る」・題名・履歴の帯と画面いっぱいの領域）。デザインキャンバスはこれで開く。
 - プラグインの画面からリソースの名前（`metadata.title`）を変えられる（`PluginRenderContext.renameResource`。静的版・下書きには無い）。デザインキャンバスでは、ボードの札のダブルクリックかF2でボードの名前を変える。
 - デザインキャンバスのプラグイン`@vellym/design`を公式プラグインとして公開する。`vellym init --plugins design`と初期設定の画面で選べる。
