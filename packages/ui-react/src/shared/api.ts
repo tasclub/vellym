@@ -687,7 +687,7 @@ export async function runPluginCommand(
 /** 未作成Resourceを初めて正本へする。null baselineにより同名を上書きしない */
 export function createPluginResource(
   draft: PluginPendingResource
-): Promise<Envelope<{ name: string; relativePath: string }>> {
+): Promise<Envelope<{ name: string; relativePath: string; hash?: string }>> {
   return request("/api/v1/plugins/resources", {
     method: "POST",
     headers: { "Content-Type": "application/json" },

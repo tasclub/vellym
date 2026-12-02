@@ -1,4 +1,5 @@
 import { mkdtemp, mkdir, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
+import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -28,11 +29,12 @@ describe("plugin resource creation", () => {
     const root = await mkdtemp(path.join(tmpdir(), "vellym-resource-"));
     roots.push(root);
     const draft = { kind: "Page", name: "example", title: "Example", spec: {}, folder: "one/two" };
-    await expect(createPluginResource(root, draft)).resolves.toEqual({
-      name: "example", relativePath: "one/two/example.yaml"
-    });
+    const created = await createPluginResource(root, draft);
+    expect(created).toMatchObject({ name: "example", relativePath: "one/two/example.yaml" });
     const file = path.join(root, "one/two/example.yaml");
     expect(await readFile(file, "utf8")).toContain("name: example");
+    // The hash of what was written: the baseHash for the resource's next save.
+    expect(created.hash).toBe(createHash("sha256").update(await readFile(file, "utf8")).digest("hex"));
     await writeFile(file, "original");
     await expect(createPluginResource(root, draft)).rejects.toMatchObject({
       status: 409, code: "RESOURCE_CREATE_CONFLICT"

@@ -91,6 +91,18 @@ export class DesignStore {
   }
   shape(name: string) { return this.shapes.get(name); }
   styles(name: string) { return this.styleSets.get(name); }
+  /**
+   * A `DesignStyles` we just created, known before the refreshed view data shows it: its styles and
+   * hash, so the next style can be added to it at once. A refresh not showing it yet is out of date.
+   */
+  /** A `DesignStyles` being created: the next style waits for it, then joins it. */
+  stylesCreation?: Promise<unknown>;
+  adoptCreatedStyles(name: string, styles: Record<string, SharedStyle>, hash: string) {
+    this.known.set(name, hash);
+    this.replaced.set(name, new Set([...this.replaced.get(name) ?? [], undefined]));
+    this.styleSets.set(name, styles);
+    this.emit();
+  }
   /** The canvas's `DesignStyles` name as edited: `null` when unknown. */
   stylesRef(name: string): string | undefined | null { return this.stylesRefs.has(name) ? this.stylesRefs.get(name) : null; }
   tokensRef(name: string): CanvasTokens | undefined | null { return this.tokensRefs.has(name) ? this.tokensRefs.get(name) : null; }

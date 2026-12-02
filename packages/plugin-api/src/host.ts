@@ -305,7 +305,11 @@ export type PluginSaveResult =
   | { ok: false; message: string; reason: "conflict" | "error" };
 
 export type PluginCreateResult =
-  | { ok: true; name: string }
+  /**
+   * `hash` is the new file's content hash (the `baseHash` for its next save), so the plugin can
+   * save the resource again before the refreshed view data shows it.
+   */
+  | { ok: true; name: string; hash?: string }
   | { ok: false; reason: "conflict" | "error"; message: string };
 
 export type PluginUploadResult =

@@ -13,8 +13,12 @@ import { everyTree as trees } from "./trees.js";
 export function useStyles(m: CanvasModel) {
   const { store, context, data, t } = m;
   const [open, setOpen] = useState(false);
-  const resource = data.canvas?.spec.styles;
-  const styles: Record<string, SharedStyle> = (resource ? data.styles.find(row => row.name === resource)?.spec.styles : undefined) ?? {};
+  // The store's state first: a DesignStyles made a moment ago is linked and known there before the
+  // refreshed view data shows it (making a second style then joins it, instead of creating it again).
+  const ref = data.canvas ? store.stylesRef(data.canvas.name) : null;
+  const resource = ref === null ? data.canvas?.spec.styles : ref;
+  const styles: Record<string, SharedStyle> = (resource
+    ? store.styles(resource) ?? data.styles.find(row => row.name === resource)?.spec.styles : undefined) ?? {};
   const names = Object.keys(styles).sort((a, b) => a.localeCompare(b));
 
   const everyTree = (edit: (root: DesignNode) => DesignNode) => trees(store, data, edit);
@@ -38,26 +42,38 @@ export function useStyles(m: CanvasModel) {
 
   /** A new style from the node's current look; the node then uses it instead of its own values. */
   const create = async (board: string, id: string, wanted: string) => {
-    const root = m.currentRoot(board), node = root && indexBoard(root).get(id)?.node;
+    // A DesignStyles still being created (the first style): wait, then join it.
+    while (store.stylesCreation) await store.stylesCreation.catch(() => undefined);
     const canvas = data.canvas;
-    if (!node || !canvas || !store.editable) return;
-    const name = freshStyleName(wanted, new Set(names));
+    if (!canvas || !store.editable) return;
+    // Read the state now (not this render's): the wait above may have linked a new DesignStyles.
+    const ref = store.stylesRef(canvas.name);
+    const current = ref === null ? canvas.spec.styles : ref;
+    const known = current ? store.styles(current) ?? data.styles.find(row => row.name === current)?.spec.styles : undefined;
+    const root = m.currentRoot(board), node = root && indexBoard(root).get(id)?.node;
+    if (!node) return;
+    const name = freshStyleName(wanted, new Set(Object.keys(known ?? {})));
     const { style, rest } = extractStyle(node);
-    const use = (current: DesignNode) => ({ ...replace(current, rest), styles: [...current.styles ?? [], name] } as Partial<DesignNode>);
-    const own = setStyles({ ...styles, [name]: style });
-    if (own) {
+    const use = (now: DesignNode) => ({ ...replace(now, rest), styles: [...now.styles ?? [], name] } as Partial<DesignNode>);
+    if (current && known) {
       const change = nodeChange(board, id, use);
+      const own: DesignChange = { targetName: current, field: "styles", before: known, after: { ...known, [name]: style } };
       store.apply({ changes: change ? [own, change] : [own] });
       return;
     }
     // No DesignStyles yet: make one with this style, then link it from the canvas with the node's change.
     if (!context.createResourceNow) return;
-    const created = await context.createResourceNow({ kind: DESIGN_STYLES_KIND, name: `${canvas.name}-styles`,
+    const creating = context.createResourceNow({ kind: DESIGN_STYLES_KIND, name: `${canvas.name}-styles`,
       title: t("stylesResourceTitle"), folder: folderOf(canvas.relativePath), spec: { styles: { [name]: style } } });
-    if (!created.ok) { m.setStatus(created.message); return; }
-    const link: DesignChange = { targetName: canvas.name, field: "stylesRef", before: store.stylesRef(canvas.name) ?? undefined, after: created.name };
-    const change = nodeChange(board, id, use);
-    store.apply({ changes: change ? [link, change] : [link] });
+    const linked = creating.then(created => {
+      if (!created.ok) { m.setStatus(created.message); return; }
+      if (created.hash) store.adoptCreatedStyles(created.name, { [name]: style }, created.hash);
+      const link: DesignChange = { targetName: canvas.name, field: "stylesRef", before: store.stylesRef(canvas.name) ?? undefined, after: created.name };
+      const change = nodeChange(board, id, use);
+      store.apply({ changes: change ? [link, change] : [link] });
+    });
+    store.stylesCreation = linked;
+    try { await linked; } finally { if (store.stylesCreation === linked) store.stylesCreation = undefined; }
   };
   /** The node's own values go into the style (every user then shows them). */
   const update = (board: string, id: string, name: string) => {

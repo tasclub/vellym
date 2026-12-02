@@ -109,7 +109,7 @@ export function parsePluginResourceDraft(
 export async function createPluginResource(
   contentRoot: string,
   draft: PluginResourceDraft & { name: string }
-): Promise<{ name: string; relativePath: string }> {
+): Promise<{ name: string; relativePath: string; hash: string }> {
   const relativePath = pluginResourceRelativePath(draft);
   const rootReal = await realpath(contentRoot);
   const parts = relativePath.split("/");
@@ -155,5 +155,5 @@ export async function createPluginResource(
     }
     throw error;
   }
-  return { name: draft.name, relativePath };
+  return { name: draft.name, relativePath, hash: contentHash(output) };
 }

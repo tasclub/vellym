@@ -139,7 +139,7 @@ export function createRenderContext(options: {
         try {
           const result = await createPluginResource(draft);
           await options.onSaved();
-          return { ok: true, name: result.data.name };
+          return { ok: true, name: result.data.name, ...(result.data.hash ? { hash: result.data.hash } : {}) };
         } catch (error) {
           return {
             ok: false,

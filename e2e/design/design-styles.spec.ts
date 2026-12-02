@@ -93,3 +93,28 @@ test("create, apply, update from a node, rename and delete shared styles @DESIGN
   await expect(page.getByTestId("design-styles-dialog")).toHaveCount(0);
   await expect(page.getByTestId("design-styles-open")).toBeFocused();
 });
+
+// Styles made one after another, before the first one's file and link are saved and read back:
+// the second goes into the same DesignStyles (no second create, no 409), and both can be applied.
+test("a second style made right after the canvas's first one joins the same styles @DESIGN-C02", async ({ page, server, project }) => {
+  await page.setViewportSize({ width: 1600, height: 1000 });
+  const conflicts: string[] = [];
+  page.on("response", response => { if (response.status() === 409) conflicts.push(`${response.request().method()} ${response.url()}`); });
+  await page.goto(server);
+  await openTreeRow(page, { name: /styles-canvas/ });
+  await expect(drawn(page, "a")).toBeVisible();
+  await select(page, "a");
+  await type(page.getByTestId("design-style-create"), "first");
+  await select(page, "b");
+  await type(page.getByTestId("design-style-create"), "second");
+  await settle(page);
+  await expect.poll(async () => Object.keys((await yaml(project.content, "styles-canvas-styles")).spec?.styles ?? {}).sort()).toEqual(["first", "second"]);
+  await expect.poll(async () => (await node(project.content, "b")).styles).toEqual(["second"]);
+  // The other one is offered to apply at once (a already uses "first").
+  await select(page, "a");
+  await expect(page.getByTestId("design-style-apply")).toBeEnabled();
+  await page.getByTestId("design-style-apply").selectOption("second");
+  await settle(page);
+  await expect.poll(async () => (await node(project.content, "a")).styles).toEqual(["first", "second"]);
+  expect(conflicts).toEqual([]);
+});
