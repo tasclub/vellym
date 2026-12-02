@@ -22,7 +22,9 @@ import "./effects.js";
 const TABS: readonly [InspectorTab, keyof typeof designText][] = [["design", "tabDesign"], ["prototype", "tabPrototype"], ["code", "tabCode"]];
 
 /** The right panel: tabs, then every registered section that applies to the selection. */
-export function Inspector({ context, onTab }: { context: InspectorContext; onTab?: (tab: InspectorTab) => void }) {
+export function Inspector({ context, onTab, focusCanvas }: {
+  context: InspectorContext; onTab?: (tab: InspectorTab) => void; focusCanvas: () => void;
+}) {
   const [tab, setShown] = useState<InspectorTab>("design");
   // The canvas shows prototype connections only while the Prototype tab is open.
   const setTab = (next: InspectorTab) => { setShown(next); onTab?.(next); };
@@ -37,7 +39,13 @@ export function Inspector({ context, onTab }: { context: InspectorContext; onTab
     (event.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
   };
   return <InspectorLocale.Provider value={context.locale}>
-    <aside className="design-inspector" aria-label={t("inspector")} data-testid="design-inspector">
+    <aside className="design-inspector" aria-label={t("inspector")} data-testid="design-inspector"
+       onKeyDown={event => {
+         if (event.key !== "Escape" || !(event.target instanceof HTMLElement)
+           || !["INPUT", "SELECT", "TEXTAREA"].includes(event.target.tagName)) return;
+         // Let the field restore its controlled value before focusing the canvas triggers blur.
+         queueMicrotask(focusCanvas);
+       }}>
       <div role="tablist" aria-label={t("inspector")} className="design-inspector-tabs">
         {TABS.map(([id, label], index) => <button key={id} type="button" role="tab" id={`design-tab-${id}`}
           aria-selected={tab === id} aria-controls="design-inspector-panel" tabIndex={tab === id ? 0 : -1}

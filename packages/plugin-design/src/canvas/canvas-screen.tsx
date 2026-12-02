@@ -664,7 +664,8 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
           </div>
         </div>
       </div>
-      <Inspector context={inspector} onTab={setInspectorTab} />
+      <Inspector context={inspector} onTab={setInspectorTab}
+        focusCanvas={() => navigation.viewport.current?.focus({ preventScroll: true })} />
     </div>
     {shared.open && <StylesDialog locale={locale} styles={shared.styles} usage={shared.usage} editable={store.editable}
       onRename={shared.rename} onDelete={shared.remove} onClose={() => { shared.setOpen(false); stylesButton.current?.focus(); }} />}
