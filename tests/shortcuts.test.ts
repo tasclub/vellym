@@ -38,6 +38,19 @@ describe("default keyboard shortcuts", () => {
     expect(matchShortcut(key({ key: "s", ctrlKey: true }, input), false)).toBe("save");
     expect(matchShortcut(key({ key: "k", ctrlKey: true }, input), false)).toBe("search");
     expect(matchShortcut(key({ key: "e", isComposing: true }), false)).toBeUndefined();
+    // Typing inside a shadow root (a design board's text): the listener sees the host as `target`.
+    const host = document.createElement("div");
+    document.body.append(host);
+    const field = document.createElement("input");
+    host.attachShadow({ mode: "open" }).append(field);
+    const seen: (string | undefined)[] = [];
+    const listen = (event: Event) => seen.push(matchShortcut(event as KeyboardEvent, false));
+    document.addEventListener("keydown", listen);
+    for (const typed of ["/", "?", "e"]) field.dispatchEvent(new KeyboardEvent("keydown", { key: typed, bubbles: true, composed: true }));
+    field.dispatchEvent(new KeyboardEvent("keydown", { key: "s", ctrlKey: true, bubbles: true, composed: true }));
+    document.removeEventListener("keydown", listen);
+    host.remove();
+    expect(seen).toEqual([undefined, undefined, undefined, "save"]);
     expect(matchShortcut(key({ key: "Process", keyCode: 229 }), false)).toBeUndefined();
   });
 

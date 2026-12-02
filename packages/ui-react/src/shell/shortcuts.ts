@@ -64,7 +64,8 @@ function matchesKey(event: KeyboardEvent, key: string, isMac: boolean): boolean 
 /** The shortcut this key press means, or undefined. Never matches during IME composition. */
 export function matchShortcut(event: KeyboardEvent, isMac: boolean): ShortcutId | undefined {
   if (event.isComposing || event.keyCode === 229) return undefined;
-  const typing = isTyping(event.target);
+  // The element really typed in: inside a shadow root (a design board's text), `target` is the host.
+  const typing = isTyping(event.composedPath?.()[0] ?? event.target);
   for (const shortcut of SHORTCUTS) {
     const keys = !typing || shortcut.inInput === true ? shortcut.keys
       : shortcut.inInput === false ? [] : shortcut.inInput;

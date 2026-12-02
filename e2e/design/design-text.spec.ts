@@ -82,6 +82,20 @@ test("T places text and edits at once; Japanese input composes without touching 
   expect(await node(project.content, "text-2")).toBeUndefined();
 });
 
+test("typing / ? e and [ in a text stays in the text (no app shortcut opens) @DESIGN-A01", async ({ page, server, project }) => {
+  await open(page, server);
+  const board = (await page.getByTestId("design-board-board").boundingBox())!;
+  await page.getByTestId("design-viewport").focus();
+  await page.keyboard.press("t");
+  await page.mouse.click(board.x + 40, board.y + 40);
+  await expect(page.getByTestId("design-text-editor")).toBeFocused();
+  await page.keyboard.type("a/b?c e[d]");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await settle(page);
+  await expect.poll(async () => (await node(project.content, "text-1"))?.text).toBe("a/b?c e[d]");
+});
+
 test("formatting: whole text from the panel, a selected part becomes its own run @DESIGN-A01", async ({ page, server, project }) => {
   await open(page, server);
   const title = page.getByTestId("design-node-title");
