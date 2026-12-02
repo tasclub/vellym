@@ -164,3 +164,28 @@ test("a component is renamed like a board: F2 on its label, or a double-click @D
   await page.getByTestId("design-board-rename").press("Enter");
   await expect.poll(async () => (await components(project.content))[0].metadata.title).toBe("カード（大）");
 });
+
+test("a component that hugs its content: every instance hugs, the one made and new ones @DESIGN-C01", async ({ page, server, project }) => {
+  await open(page, server);
+  await click(page, board(page).getByTestId("design-node-card"));
+  await page.getByTestId("design-autolayout-add").click();
+  await page.getByTestId("design-sizing-width").selectOption("hug");
+  await page.getByTestId("design-sizing-height").selectOption("hug");
+  await settle(page);
+  await page.getByTestId("design-viewport").focus();
+  await page.keyboard.press("Control+Alt+KeyK");
+  await expect.poll(async () => (await components(project.content)).length).toBe(1);
+  await settle(page);
+  const [made] = await components(project.content);
+  expect(made.spec.root.sizing).toEqual({ width: "hug", height: "hug" });
+  await expect.poll(async () => (await instance(project.content, "card"))?.type).toBe("instance");
+  expect((await instance(project.content, "card"))?.sizing).toBeUndefined();
+  // A new instance from the Components tab is as wide as the one made from the card.
+  await page.getByTestId("design-left-tab-components").click();
+  await page.getByTestId(`design-component-${made.metadata.name}`).press("Enter");
+  await settle(page);
+  const placed = (await children(project.content)).filter(child => child.type === "instance").map(child => child.id);
+  expect(placed).toHaveLength(2);
+  const widths = await Promise.all(placed.map(id => board(page).getByTestId(`design-node-${id}`).evaluate(element => element.getBoundingClientRect().width)));
+  expect(Math.abs(widths[0]! - widths[1]!)).toBeLessThan(1);
+});

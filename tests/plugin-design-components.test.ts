@@ -56,6 +56,16 @@ describe("making components and instances", () => {
     const after = replaceWithInstance(board, made.parentId, ["b"], { ...made.instance, component: "box" });
     expect((after as FrameNode).children.map(child => [child.id, child.type])).toEqual([["a", "instance"], ["b", "instance"]]);
   });
+  it("keeps hugging as the component's own shape; filling the parent stays with the instance", () => {
+    const chip: DesignNode = { id: "root", type: "frame", layout: { display: "flex" }, children: [
+      { id: "c", type: "frame", x: 4, y: 4, width: 60, height: 26, layout: { display: "flex" }, sizing: { width: "hug", height: "fill" }, children: [] }] };
+    const made = componentFrom(chip, ["c"], () => undefined)!;
+    expect(made.component).toMatchObject({ id: "c", sizing: { width: "hug" } });
+    expect(made.instance).toEqual({ id: "c", type: "instance", component: "", x: 4, y: 4, sizing: { height: "fill" } });
+    const hugging = componentFrom({ ...chip, children: [{ ...(chip as FrameNode).children[0]!, sizing: { width: "hug", height: "hug" } } as DesignNode] }, ["c"], () => undefined)!;
+    expect(hugging.component).toMatchObject({ sizing: { width: "hug", height: "hug" } });
+    expect(hugging.instance).not.toHaveProperty("sizing");
+  });
   it("wraps several nodes in a frame at the box around them", () => {
     const tree: DesignNode = { id: "root", type: "frame", children: [
       { id: "p", type: "rectangle", x: 20, y: 30, width: 10, height: 10 }, { id: "q", type: "rectangle", x: 40, y: 35, width: 10, height: 20 }] };

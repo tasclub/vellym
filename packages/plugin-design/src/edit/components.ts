@@ -106,8 +106,14 @@ export function componentFrom(root: DesignNode, ids: readonly string[], measure:
   };
   if (nodes.length === 1) {
     const node = nodes[0]!;
-    const place = Object.fromEntries(PLACE.filter(key => node[key] !== undefined).map(key => [key, node[key]]));
-    return { parentId, component: strip(node),
+    const place: Record<string, unknown> = Object.fromEntries(PLACE.filter(key => node[key] !== undefined).map(key => [key, node[key]]));
+    // Hugging its content is the component's own shape (every instance hugs); filling the parent is
+    // where this one instance sits. Only "fill" goes with the instance.
+    const sizing = Object.entries(node.sizing ?? {});
+    const own = Object.fromEntries(sizing.filter(([, value]) => value === "hug"));
+    const placed = Object.fromEntries(sizing.filter(([, value]) => value !== "hug"));
+    if (Object.keys(placed).length) place.sizing = placed; else delete place.sizing;
+    return { parentId, component: { ...strip(node), ...(Object.keys(own).length ? { sizing: own } : {}) } as DesignNode,
       instance: { id: node.id, type: "instance", component: "", ...(node.name ? { name: node.name } : {}), ...place } as InstanceNode };
   }
   const boxes = nodes.map(node => measure(node.id));
