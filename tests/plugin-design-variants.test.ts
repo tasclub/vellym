@@ -4,6 +4,7 @@ import { pickVariant } from "../packages/plugin-design/src/render/resolve.js";
 import {
   addAxis, addOption, addProperty, detach, duplicateVariant, instanceChoice, removeProperty, removeVariant, setVariantValue
 } from "../packages/plugin-design/src/edit/components.js";
+import { validateDesign } from "../packages/plugin-design/src/model/validate.js";
 
 const root: DesignNode = { id: "root", type: "frame", width: 80, height: 30, children: [{ id: "label", type: "text", text: "Go" }] };
 
@@ -18,6 +19,10 @@ describe("variants", () => {
     const copy = duplicateVariant(both, "medium")!;
     expect(copy.id).toBe("medium-2-default");
     expect(copy.shape.variants!.map(variant => variant.values.size)).toEqual(["medium", "medium-2"]);
+    // The copy keeps the node ids (overrides follow a variant switch), and the file stays valid.
+    expect(copy.shape.variants![1]!.root).toEqual(copy.shape.variants![0]!.root);
+    const record = { kind: "DesignComponent", name: "button", relativePath: "design/+components/button.yaml", spec: { canvas: "c", ...copy.shape } };
+    expect(validateDesign({ records: kind => (kind === "DesignComponent" ? [record] : []) as never }).map(item => item.code)).not.toContain("DESIGN_NODE_ID_DUPLICATE");
     expect((copy.shape.properties!.size as { options: string[] }).options).toEqual(["medium", "medium-2"]);
     const small = setVariantValue(copy.shape, copy.id, "size", "small")!;
     expect(small.variants![1]!.values.size).toBe("small");

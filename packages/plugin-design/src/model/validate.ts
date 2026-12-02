@@ -72,11 +72,16 @@ export function validateDesign(context: Pick<PluginDefinitionContext, "records" 
       const property = object(value);
       if (property.type === "instanceSwap") reference(property.default, `/spec/properties/${key}/default`);
     }
-    const ids = new Set<unknown>();
+    // Unique within each tree: a component's variants share the ids of the nodes that play the same
+    // part, so an instance's overrides (keyed by id paths) still apply when it switches variants.
+    const ids = new Map<string, Set<unknown>>();
     for (const { node, path } of nodesOf(record.spec)) {
       if (typeof node.id === "string") {
-        if (ids.has(node.id)) report(record, `${path}/id`, "DESIGN_NODE_ID_DUPLICATE", "duplicateId");
-        ids.add(node.id);
+        const tree = path.match(/^\/spec\/variants\/\d+/)?.[0] ?? "";
+        const seen = ids.get(tree) ?? new Set<unknown>();
+        if (seen.has(node.id)) report(record, `${path}/id`, "DESIGN_NODE_ID_DUPLICATE", "duplicateId");
+        seen.add(node.id);
+        ids.set(tree, seen);
       }
       if (node.type === "instance") {
         reference(node.component, `${path}/component`);

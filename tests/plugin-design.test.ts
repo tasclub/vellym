@@ -133,9 +133,12 @@ describe("cross-resource validation", () => {
       ...frame, children: [{ id: "button", type: "instance", component: "button", styles: ["primary"] }]
     } }), component()])).toEqual([]);
   });
-  it("checks node IDs across variants but not across files or opaque extension data", () => {
+  it("checks node IDs within each tree: not across variants, files or opaque extension data", () => {
+    // Variants share the ids of the same parts (a duplicated variant keeps them): overrides follow a variant switch.
     const variants = [{ id: "a", values: {}, root: frame }, { id: "b", values: {}, root: frame }];
-    expect(codes([canvas, styles, component("button", { root: undefined, variants })])).toContain("DESIGN_NODE_ID_DUPLICATE");
+    expect(codes([canvas, styles, component("button", { root: undefined, variants })])).toEqual([]);
+    const doubled = [{ id: "a", values: {}, root: frame }, { id: "b", values: {}, root: { ...frame, children: [frame] } }];
+    expect(codes([canvas, styles, component("button", { root: undefined, variants: doubled })])).toEqual(["DESIGN_NODE_ID_DUPLICATE"]);
     expect(codes([canvas, styles, board(), component()])).toEqual([]);
     expect(codes([canvas, styles, board({ extensions: { root: frame } })])).toEqual([]);
     expect(codes([canvas, styles, board({ root: { ...frame, children: [frame] } })])).toEqual(["DESIGN_NODE_ID_DUPLICATE"]);
