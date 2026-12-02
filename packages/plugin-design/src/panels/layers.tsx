@@ -13,6 +13,13 @@ interface Row { board: string; node: DesignNode; level: number; parent?: string;
  * The layer tree of the current page: boards, then their nodes top-most first (as drawn).
  * Selection is the canvas's; every change is one model operation for its board.
  */
+/** A text without a name is listed by its first line (as in Figma), not by its id. */
+function textLabel(node: DesignNode): string | undefined {
+  if (node.type !== "text" || typeof node.text !== "string") return undefined;
+  const line = node.text.split("\n").map(part => part.trim()).find(Boolean);
+  return line ? (line.length > 40 ? `${line.slice(0, 40)}…` : line) : undefined;
+}
+
 export function Layers({ boards, selected, onSelect, apply, editable, locale }: {
   boards: readonly LayerBoard[]; selected: readonly Selection[];
   onSelect(items: Selection[], mode: "replace" | "add" | "toggle"): void;
@@ -137,7 +144,7 @@ export function Layers({ boards, selected, onSelect, apply, editable, locale }: 
   if (!rows.length) return <p className="design-inspector-empty" data-testid="design-layers-empty">{t("noBoards")}</p>;
   return <ul ref={tree} role="tree" aria-label={t("layers")} aria-multiselectable="true" className="design-layers" data-testid="design-layers">
     {rows.map(row => {
-      const id = key(row.board, row.node.id), name = row.boardTitle ?? row.node.name ?? row.node.id;
+      const id = key(row.board, row.node.id), name = row.boardTitle ?? row.node.name ?? textLabel(row.node) ?? row.node.id;
       const target = drop?.key === id ? drop.place : undefined;
       return <li key={id} role="treeitem" data-key={id} data-testid={`design-layer-${row.node.id}`} aria-level={row.level}
         aria-selected={isSelected(row.board, row.node.id)} aria-expanded={row.expandable ? isOpen(row) : undefined}

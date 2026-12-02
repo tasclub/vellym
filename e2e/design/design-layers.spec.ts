@@ -124,3 +124,31 @@ test("the layer tree selects with the canvas, toggles, renames and reorders by k
   await expect.poll(async () => ids((await saved(project.content)).children[0])).toEqual(["b"]);
   expect((await new AxeBuilder({ page }).include('[data-testid="design-canvas"]').analyze()).violations).toEqual([]);
 });
+
+// A text without a name is listed by its first line, not its id; a name, when given, wins.
+const textTest = base.extend({
+  project: async ({ project }, use) => {
+    await mkdir(path.join(project.content, "design/+boards"), { recursive: true });
+    const write = (file: string, kind: string, name: string, spec: unknown) =>
+      writeFile(path.join(project.content, `design/${file}.yaml`), stringify({ apiVersion: "vellym.tasclub.com/v1", kind, metadata: { name, title: name }, spec }));
+    await write("canvas", "DesignCanvas", "text-layers", { formatVersion: 1 });
+    await write("+boards/board", "DesignBoard", "board", { canvas: "text-layers", x: 40, y: 40,
+      root: { id: "root", type: "frame", width: 500, height: 300, children: [
+        { id: "text-1", type: "text", x: 10, y: 10, text: "\n現在のUI・UX基準\n二行目", fontSize: 20 },
+        { id: "text-2", type: "text", x: 10, y: 60, text: "x".repeat(60), fontSize: 12 },
+        { id: "text-3", type: "text", name: "見出し", x: 10, y: 120, text: "本文", fontSize: 12 }
+      ] } });
+    await use(project);
+  }
+});
+textTest.use({ plugins: ["design"] });
+textTest("texts are listed by their first line @DESIGN-A01", async ({ page, server }) => {
+  await page.setViewportSize({ width: 1600, height: 1100 });
+  await page.goto(server);
+  await openTreeRow(page, { name: /text-layers/ });
+  await expect(page.getByTestId("design-layer-text-1")).toContainText("現在のUI・UX基準");
+  await expect(page.getByTestId("design-layer-text-1")).not.toContainText("二行目");
+  await expect(page.getByTestId("design-layer-text-2")).toContainText(`${"x".repeat(40)}…`);
+  await expect(page.getByTestId("design-layer-text-3")).toContainText("見出し");
+  await expect(page.getByTestId("design-layer-text-3")).not.toContainText("本文");
+});
