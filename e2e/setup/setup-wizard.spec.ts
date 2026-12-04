@@ -47,6 +47,16 @@ test("recommended setup creates only the frame and opens the entry @CORE-MANUAL-
   await page.getByTestId("setup-create").click();
   await expect(page.getByTestId("setup-wizard")).toHaveCount(0);
   await expect(page.getByRole("heading", { level: 1, name: "文書の入口" })).toBeVisible();
+  const tree = page.getByRole("treegrid", { name: "文書", exact: true });
+  const topLevelRows = await tree.locator('[role="row"][aria-level="1"]').allTextContents();
+  const expectedTopLevel = [
+    "文書の入口", "概要", "管理", "要求", "アーキテクチャ",
+    "設計", "開発", "品質", "リリース", "運用"
+  ];
+  expect(topLevelRows).toHaveLength(expectedTopLevel.length);
+  for (const [index, label] of expectedTopLevel.entries()) {
+    expect(topLevelRows[index]).toContain(label);
+  }
   const docs = path.join(project.root, "docs");
   expect(parse(await readFile(path.join(docs, "vellym.config.yaml"), "utf8")).setup.structure).toBe("by-type");
   expect(await readFile(path.join(docs, "VELLYM.md"), "utf8")).toContain("概要");

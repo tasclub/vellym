@@ -118,17 +118,26 @@ export async function planInit(projectRoot: string, input: InitRequest): Promise
   const map: string[] = [];
   const names: Record<string, string> = { ...request.folderNames };
   const validIds = new Set<string>();
+  const folderLabel = (folder: FolderDef, index: number): string => {
+    const label = names[folder.id] ??
+      `${request.numbered ? `${String(index).padStart(2, "0")}_` : ""}${folder.name[request.language]}`;
+    if (typeof label !== "string" || !label.trim() || label.startsWith(".") || /[/\\\0\r\n]/.test(label)) invalid();
+    names[folder.id] = label;
+    return label;
+  };
+  const topLevelFolders: string[] = [];
   const visit = async (folders: FolderDef[], parent = ""): Promise<void> => {
     for (const [index, folder] of folders.entries()) {
       validIds.add(folder.id);
-      const label = names[folder.id] ?? `${request.numbered ? `${String(index).padStart(2, "0")}_` : ""}${folder.name[request.language]}`;
-      if (typeof label !== "string" || !label.trim() || label.startsWith(".") || /[/\\\0\r\n]/.test(label)) invalid();
-      names[folder.id] = label;
+      const label = folderLabel(folder, index);
       const directory = parent ? `${parent}/${label}` : label;
       map.push(`- \`${directory}/\`: ${folder.description[request.language]}`);
       await add(`${prefix}${directory}/_index.yaml`, stringify({
         apiVersion: STABLE_API_VERSION, kind: "Folder", metadata: { title: label },
-        spec: { locale: request.language, order: [] }
+        spec: {
+          locale: request.language,
+          order: (folder.children ?? []).map((child, childIndex) => folderLabel(child, childIndex))
+        }
       }));
       await visit(folder.children ?? [], directory);
     }
@@ -136,10 +145,16 @@ export async function planInit(projectRoot: string, input: InitRequest): Promise
   let supplementMap: string[] = [];
   for (const structure of structures) {
     const start = map.length;
+    topLevelFolders.push(...structure.folders.map((folder, index) => folderLabel(folder, index)));
     await visit(structure.folders);
     if (structure.supplement) supplementMap = map.slice(start);
   }
   if (Object.keys(request.folderNames ?? {}).some(id => !validIds.has(id))) invalid();
+  const managementRootName = request.root === "." ? path.basename(projectRoot) : request.root;
+  await add(`${prefix}_index.yaml`, stringify({
+    apiVersion: STABLE_API_VERSION, kind: "Folder", metadata: { title: managementRootName },
+    spec: { locale: request.language, order: ["index.yaml", ...topLevelFolders] }
+  }));
   await add(`${prefix}vellym.config.yaml`, stringify({
     schemaVersion: "1.0", ui: { language: request.language }, plugins: plugins.map(plugin => plugin.name),
     setup: { structure: request.structure, numbered: request.numbered,

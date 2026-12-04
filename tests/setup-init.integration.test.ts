@@ -3,9 +3,15 @@ import * as fs from "node:fs/promises";
 import path from "node:path";
 import { tmpdir } from "node:os";
 import { parse } from "yaml";
+import { buildDocumentNavigation } from "@vellym-internal/core";
 import { planInit, applyInit, type InitRequest } from "../packages/runtime-node/src/setup-init.js";
 import { loadCatalog } from "../packages/runtime-node/src/catalog/load.js";
 import { loadConfig } from "../packages/runtime-node/src/config.js";
+import {
+  loadRepository,
+  localizedFolderSummaries,
+  pageSummaries
+} from "../packages/runtime-node/src/repository.js";
 
 const faults = vi.hoisted(() => ({ renames: 0, failAt: 0, failWrite: false }));
 vi.mock("node:fs/promises", async importOriginal => {
@@ -30,6 +36,14 @@ const request = (overrides: Partial<InitRequest> = {}): InitRequest => ({
   root: "docs", structure: "by-type", numbered: false, language: "en", plugins: [], ...overrides
 });
 const read = (relative: string) => fs.readFile(path.join(root, relative), "utf8");
+const folderLabel = (
+  folder: { id: string; name: { ja: string; en: string } },
+  index: number,
+  language: "ja" | "en",
+  numbered: boolean,
+  folderNames: Record<string, string> = {}
+) => folderNames[folder.id] ??
+  `${numbered ? `${String(index).padStart(2, "0")}_` : ""}${folder.name[language]}`;
 beforeEach(async () => {
   root = await fs.mkdtemp(path.join(tmpdir(), "vellym-init-"));
   Object.assign(faults, { renames: 0, failAt: 0, failWrite: false });
@@ -49,6 +63,18 @@ describe("init planning and execution", () => {
         expect(plan.files.every(file => file.status === "create")).toBe(true);
         const folders = plan.files.filter(file => file.relativePath.endsWith("/_index.yaml"));
         expect(folders.length).toBeGreaterThan(5);
+        const definition = loadCatalog().structures.find(item => item.id === structure)!;
+        const rootIndex = plan.files.find(file => file.relativePath === `${prefix}_index.yaml`)!;
+        expect(parse(rootIndex.source)).toMatchObject({
+          kind: "Folder",
+          metadata: { title: location === "." ? path.basename(root) : location },
+          spec: {
+            order: [
+              "index.yaml",
+              ...definition.folders.map((folder, index) => folderLabel(folder, index, "en", false))
+            ]
+          }
+        });
         expect(plan.files.filter(file => file.relativePath.endsWith(".yaml") && !file.relativePath.endsWith("_index.yaml")))
           .toHaveLength(2);
         await applyInit(JSON.parse(JSON.stringify(plan)));
@@ -69,9 +95,60 @@ describe("init planning and execution", () => {
       });
     }
   }
+  for (const structure of ["by-type", "by-phase", "by-feature"] as const) {
+    for (const language of ["ja", "en"] as const) {
+      for (const numbered of [false, true]) {
+        it(`writes folder order and loads ${structure} (${language}, numbered=${numbered}) in definition order`, async () => {
+          const initRequest = request({ structure, language, numbered });
+          const plan = await planInit(root, initRequest);
+          const definition = loadCatalog().structures.find(item => item.id === structure)!;
+          const prefix = "docs/";
+          const rootIndex = plan.files.find(file => file.relativePath === `${prefix}_index.yaml`)!;
+          const topLevelNames = definition.folders.map((folder, index) =>
+            folderLabel(folder, index, language, numbered)
+          );
+          expect(parse(rootIndex.source)).toMatchObject({
+            kind: "Folder",
+            metadata: { title: "docs" },
+            spec: { order: ["index.yaml", ...topLevelNames] }
+          });
+
+          const checkFolderOrders = (folders: typeof definition.folders, parent = "") => {
+            for (const [index, folder] of folders.entries()) {
+              const label = folderLabel(folder, index, language, numbered);
+              const relativePath = `${prefix}${parent ? `${parent}/` : ""}${label}/_index.yaml`;
+              const folderIndex = plan.files.find(file => file.relativePath === relativePath)!;
+              expect(parse(folderIndex.source).spec.order).toEqual(
+                (folder.children ?? []).map((child, childIndex) =>
+                  folderLabel(child, childIndex, language, numbered)
+                )
+              );
+              checkFolderOrders(folder.children ?? [], parent ? `${parent}/${label}` : label);
+            }
+          };
+          checkFolderOrders(definition.folders);
+
+          await applyInit(plan);
+          const repository = await loadRepository(path.join(root, "docs"));
+          expect(repository.diagnostics).toEqual([]);
+          const navigation = buildDocumentNavigation(
+            pageSummaries(repository),
+            new Map(),
+            localizedFolderSummaries(repository, language, language)
+          );
+          expect(navigation.tree.map(node => node.title)).toEqual([
+            language === "ja" ? "文書の入口" : "Documentation",
+            ...topLevelNames
+          ]);
+        });
+      }
+    }
+  }
   it("uses Japanese, numbering, custom folder labels and the guide supplement", async () => {
     const plan = await planInit(root, request({
-      language: "ja", numbered: true, folderNames: { architecture: "構想" }, supplementGuide: true,
+      language: "ja", numbered: true,
+      folderNames: { architecture: "構想", tutorials: "入門" },
+      supplementGuide: true,
       plugins: [{ name: "@vellym/tickets", version: "0.3.0-beta", id: "tickets" }]
     }));
     expect(plan.files.some(file => file.relativePath.startsWith("docs/構想/"))).toBe(true);
@@ -79,8 +156,17 @@ describe("init planning and execution", () => {
     const supplement = loadCatalog().structures.find(item => item.supplement)!;
     const guideLabel = `${String(0).padStart(2, "0")}_${supplement.folders[0]!.name.ja}`;
     expect(plan.files.some(file => file.relativePath.startsWith(`docs/${guideLabel}/`))).toBe(true);
+    expect(parse(plan.files.find(file => file.relativePath === "docs/_index.yaml")!.source).spec.order).toEqual([
+      "index.yaml", "00_概要", "01_管理", "02_要求", "構想", "04_設計",
+      "05_開発", "06_品質", "07_リリース", "08_運用", guideLabel
+    ]);
+    expect(parse(plan.files.find(file => file.relativePath === "docs/構想/_index.yaml")!.source).spec.order)
+      .toEqual(["00_決定記録"]);
+    expect(parse(plan.files.find(file => file.relativePath === `docs/${guideLabel}/_index.yaml`)!.source).spec.order)
+      .toEqual(["入門", "01_使い方", "02_リファレンス", "03_解説"]);
     await applyInit(plan);
-    expect(parse(await read("docs/vellym.config.yaml")).setup.folderNames).toEqual({ architecture: "構想" });
+    expect(parse(await read("docs/vellym.config.yaml")).setup.folderNames)
+      .toEqual({ architecture: "構想", tutorials: "入門" });
     expect(await read("docs/VELLYM.md")).toContain("構想/");
     expect(await read("docs/VELLYM.md")).toContain(`${guideLabel}/`);
     expect(JSON.parse(await read("package.json")).dependencies).toEqual({ "@vellym/tickets": "^0.3.0-beta" });
@@ -94,6 +180,15 @@ describe("init planning and execution", () => {
     await applyInit(plan);
     expect(await read("docs/index.yaml")).toBe("user source");
     expect((await fs.readdir(path.join(root, "docs"))).some(name => name.endsWith(".tmp"))).toBe(false);
+  });
+  it("skips and preserves an existing management-root _index.yaml", async () => {
+    await fs.mkdir(path.join(root, "docs"));
+    const existing = "custom root folder metadata\n";
+    await fs.writeFile(path.join(root, "docs/_index.yaml"), existing);
+    const plan = await planInit(root, request());
+    expect(plan.files.find(file => file.relativePath === "docs/_index.yaml")).toMatchObject({ status: "skip" });
+    await applyInit(plan);
+    expect(await read("docs/_index.yaml")).toBe(existing);
   });
   it("only adds missing dependencies and preserves the user's package data and versions", async () => {
     const original = { name: "custom", scripts: { test: "keep" }, custom: [1],
