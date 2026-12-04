@@ -3,7 +3,7 @@ import { spawnSync } from "node:child_process";
 import { access, mkdir, mkdtemp, readFile, readdir, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type {
   PluginCommandContext,
   PluginResourceDraft,
@@ -16,6 +16,10 @@ import { validateKindSpec, validatePluginManifest } from "@vellym-internal/core"
 import { loadRepository, startDevServer } from "@vellym-internal/runtime-node";
 import plugin from "@vellym/design";
 import browserPlugin from "../packages/plugin-design/src/browser.js";
+// The browser host supplies this shared entry via its import map. Node has no
+// host, and the public package intentionally throws from its runtime stub.
+// Use the same real Dialog here; modal behavior is covered in Playwright.
+vi.mock("@vellym/plugin-api/ui", () => import("../packages/ui-react/src/shared/dialog.js"));
 import {
   CREATE_BOARD_COMMAND_ID,
   CREATE_CANVAS_COMMAND_ID,
