@@ -18,7 +18,10 @@ const test = base.extend({
       resolutionOrder: [{ $ref: "#/sets/base" }, { $ref: "#/modifiers/surface" }] });
     await write("canvas", "DesignCanvas", "bar-canvas", { formatVersion: 1, tokens: { files: ["bar.tokens.json"], resolver: "bar.resolver.json" } });
     await write("+boards/home", "DesignBoard", "home", { canvas: "bar-canvas", x: 40, y: 40,
-      root: { id: "root", type: "frame", width: 400, height: 300, fills: [{ color: "#ffffff" }], children: [] } });
+      root: { id: "root", type: "frame", width: 400, height: 300, fills: [{ color: "#ffffff" }], children: [
+        { id: "toolbar-a", type: "rectangle", x: 20, y: 20, width: 40, height: 40, fills: [{ color: "#cc3333" }] },
+        { id: "toolbar-b", type: "ellipse", x: 100, y: 20, width: 40, height: 40, fills: [{ color: "#3333cc" }] }
+      ] } });
     await use(project);
   }
 });
@@ -31,6 +34,12 @@ async function open(page: Page, server: string, width: number, height: number) {
   await expect(page.getByTestId("design-canvas")).toBeVisible();
 }
 const box = async (page: Page, testId: string) => (await page.getByTestId(testId).boundingBox())!;
+async function selectNode(page: Page, id: string, shift = false) {
+  const bounds = await box(page, `design-node-${id}`);
+  if (shift) await page.keyboard.down("Shift");
+  await page.mouse.click(bounds.x + bounds.width / 2, bounds.y + bounds.height / 2);
+  if (shift) await page.keyboard.up("Shift");
+}
 
 test("one row of tools; the drawing area, the panel tabs and the mode field have room @DESIGN-WORKSPACE", async ({ page, server }, info) => {
   await open(page, server, 1440, 900);
@@ -56,7 +65,7 @@ test("one row of tools; the drawing area, the panel tabs and the mode field have
   expect((await new AxeBuilder({ page }).include('[data-testid="design-canvas"]').analyze()).violations).toEqual([]);
 });
 
-test("the toolbar is one tab stop and the arrow keys move along it", async ({ page, server }) => {
+test("the toolbar is one tab stop; buttons move along it and Tab enters and exits", async ({ page, server }) => {
   await open(page, server, 1440, 900);
   const select = page.getByTestId("design-tool-select");
   await select.focus();
@@ -79,6 +88,71 @@ test("the toolbar is one tab stop and the arrow keys move along it", async ({ pa
   await expect(page.getByTestId("design-tool-frame")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByTestId("design-tool-frame")).toHaveAttribute("aria-pressed", "true");
+  const toolbar = page.getByRole("toolbar", { name: "Canvas toolbar" });
+  await page.keyboard.press("Tab");
+  expect(await toolbar.evaluate(element => element.contains(document.activeElement))).toBe(false);
+  await page.keyboard.press("Shift+Tab");
+  await expect(page.getByTestId("design-tool-frame")).toBeFocused();
+  expect(await toolbar.evaluate(element => element.contains(document.activeElement))).toBe(true);
+});
+
+test("select Home/End stays native while arrows still move through the toolbar", async ({ page, server }) => {
+  await open(page, server, 1440, 900);
+  const mode = page.getByTestId("design-mode-surface");
+  await mode.selectOption("chrome");
+  await mode.focus();
+  await page.keyboard.press("End");
+  await expect(mode).toHaveValue("paper");
+  await expect(mode).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(mode).toHaveValue("");
+  await expect(mode).toBeFocused();
+
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByTestId("design-tokens-open")).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(mode).toBeFocused();
+
+  // A handled or modified event must not be turned into toolbar navigation.
+  await mode.evaluate(element => {
+    const stop = (event: Event) => event.preventDefault();
+    element.addEventListener("keydown", stop, { once: true });
+    element.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+  });
+  await expect(mode).toBeFocused();
+  await mode.evaluate(element => element.dispatchEvent(new KeyboardEvent("keydown", {
+    key: "ArrowRight", bubbles: true, cancelable: true, ctrlKey: true
+  })));
+  await expect(mode).toBeFocused();
+});
+
+test("shape and enabled boolean selects keep native Home/End behavior", async ({ page, server }) => {
+  await open(page, server, 1440, 900);
+  const shapes = page.getByTestId("design-tool-more");
+  await shapes.focus();
+  await page.keyboard.press("End");
+  await expect(shapes).toHaveValue("star");
+  await expect(shapes).toBeFocused();
+  await page.keyboard.press("Home");
+  await expect(shapes).toBeFocused();
+
+  await page.getByTestId("design-tool-select").click();
+  await selectNode(page, "toolbar-a");
+  await selectNode(page, "toolbar-b", true);
+  await expect(page.getByTestId("design-selection-status")).toHaveText("2 selected");
+  const boolean = page.getByTestId("design-tool-boolean");
+  await expect(boolean).toBeEnabled();
+  await boolean.focus();
+  await page.keyboard.press("End");
+  await expect(page.getByTestId("design-node-boolean-1")).toBeVisible();
+  await expect(page.getByTestId("design-selection-status")).toHaveText("1 selected");
+  await expect(boolean).toBeDisabled();
+  await expect(boolean).toHaveValue("");
+  await expect(page.getByTestId("design-present")).not.toBeFocused();
+  const tabStops = await page.getByRole("toolbar", { name: "Canvas toolbar" })
+    .locator("button:not([disabled]), select:not([disabled])")
+    .evaluateAll(items => items.filter(item => (item as HTMLElement).offsetParent !== null && (item as HTMLElement).tabIndex === 0).length);
+  expect(tabStops).toBe(1);
 });
 
 test("at 1024px the drawing area keeps 400px", async ({ page, server }) => {

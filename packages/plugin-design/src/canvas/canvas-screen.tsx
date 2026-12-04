@@ -322,6 +322,8 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
   });
   const toolbarKeys = (event: ReactKeyboardEvent<HTMLDivElement>) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    if (event.defaultPrevented || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
+    if (event.target instanceof HTMLSelectElement && (event.key === "Home" || event.key === "End")) return;
     const items = toolbarItems(), at = items.indexOf(event.target as HTMLElement);
     if (at < 0) return;
     event.preventDefault();
