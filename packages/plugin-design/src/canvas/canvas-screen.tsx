@@ -690,14 +690,14 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
         focusCanvas={() => navigation.viewport.current?.focus({ preventScroll: true })} />
     </div>
     {shared.open && <StylesDialog locale={locale} styles={shared.styles} usage={shared.usage} editable={store.editable}
-      onRename={shared.rename} onDelete={shared.remove} onClose={() => { shared.setOpen(false); stylesButton.current?.focus(); }} />}
-    {typefaces.open && <FontsDialog locale={locale} api={typefaces} onClose={() => { typefaces.setOpen(false); fontsButton.current?.focus(); }} />}
+      onRename={shared.rename} onDelete={shared.remove} onClose={() => { shared.setOpen(false); }} />}
+    {typefaces.open && <FontsDialog locale={locale} api={typefaces} onClose={() => { typefaces.setOpen(false); }} />}
     {exporting && <ExportDialog locale={locale} hasSelection={selected.length > 0} busy={exporting === "busy"}
       initial={(() => {
         const first = selected[0], node = first && geometry.find(row => row.name === first.board)?.index.get(first.id)?.node;
         return node?.exports?.[0] ?? {};
       })()}
-      onClose={() => { setExporting(undefined); exportButton.current?.focus(); }}
+      onClose={() => { setExporting(undefined); }}
       onExport={choice => {
         const world = navigation.world.current;
         if (!world) return;
@@ -738,7 +738,7 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
         })();
       }} />}
     {tokens.open && <TokensDialog locale={locale} api={tokens} resolve={path => resolution.context.tokens?.[path]}
-      onClose={() => { tokens.setOpen(false); tokensButton.current?.focus(); }} />}
+      onClose={() => { tokens.setOpen(false); }} />}
     {presenting && <Presentation data={data} start={presenting} context={resolution.context} fontsCss={fonts}
       locale={context.locale} onClose={() => { setPresenting(undefined); presentButton.current?.focus(); }} />}
   </section>;

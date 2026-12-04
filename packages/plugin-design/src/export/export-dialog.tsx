@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useState } from "react";
+import { Dialog } from "@vellym/plugin-api/ui";
 import { designText } from "../i18n.js";
 
 export type ExportRange = "selection" | "page";
@@ -16,20 +17,16 @@ export function ExportDialog({ locale, hasSelection, initial, busy, onExport, on
   const t = (key: keyof typeof designText) => designText[key][locale];
   const [choice, setChoice] = useState<ExportChoice>({ format: initial.format === "png" || initial.format === "pdf" ? initial.format : "svg", scale: initial.scale && initial.scale > 0 ? initial.scale : 1,
     range: hasSelection ? "selection" : "page", embedImages: true, embedFonts: true });
-  const first = useRef<HTMLSelectElement>(null);
-  useEffect(() => { first.current?.focus(); }, []);
   const set = (patch: Partial<ExportChoice>) => setChoice(previous => ({ ...previous, ...patch }));
-  return <div className="design-dialog-backdrop">
-    <div className="design-dialog" role="dialog" aria-modal="true" aria-labelledby="design-export-title" data-testid="design-export-dialog"
-      onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
+  return <Dialog isOpen title={t("exportTitle")} dismissable={!busy} onClose={() => { if (!busy) onClose(); }}>
+    <div className="design-dialog" data-testid="design-export-dialog">
       <div className="design-section-head">
-        <h2 id="design-export-title">{t("exportTitle")}</h2>
-        <button type="button" data-testid="design-export-close" onClick={onClose}>{t("closeDialog")}</button>
+        <button type="button" data-testid="design-export-close" disabled={busy} onClick={onClose}>{t("closeDialog")}</button>
       </div>
       <div className="design-field-grid">
         <div className="design-field">
           <label htmlFor="design-export-format">{t("exportFormat")}</label>
-          <select ref={first} id="design-export-format" data-testid="design-export-format" value={choice.format}
+          <select id="design-export-format" data-testid="design-export-format" value={choice.format}
             onChange={event => set({ format: event.target.value as ExportFormat })}>
             <option value="svg">SVG</option>
             <option value="png">PNG</option>
@@ -66,5 +63,5 @@ export function ExportDialog({ locale, hasSelection, initial, busy, onExport, on
         <button type="button" data-testid="design-export-run" disabled={busy} onClick={() => onExport(choice)}>{t("exportRun")}</button>
       </div>
     </div>
-  </div>;
+  </Dialog>;
 }

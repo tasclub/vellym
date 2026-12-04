@@ -303,9 +303,10 @@
 .design-override-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-1, 4px); }
 .design-override-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
 .design-subheading { margin: var(--space-3) 0 var(--space-2); font-size: var(--text-small, 0.875rem); }
-.design-dialog-backdrop { position: fixed; inset: 0; z-index: 30; display: grid; place-items: center; background: rgb(0 0 0 / 0.25); }
-.design-dialog { width: min(640px, calc(100% - 32px)); max-height: calc(100% - 32px); overflow: auto; padding: var(--space-4);
-  background: var(--surface-raised); color: var(--text-primary); border: var(--border-width) solid var(--border-strong); border-radius: var(--radius-sm); }
+.design-dialog { position: relative; min-width: 0; color: var(--text-primary); }
+.design-dialog button:focus-visible, .design-dialog select:focus-visible {
+  outline: 2px solid var(--text-primary); outline-offset: 2px;
+}
 .design-style-list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
 .design-style-list li { display: flex; flex-wrap: wrap; align-items: end; gap: var(--space-2); }
 .design-style-swatch { width: 24px; height: 24px; border: var(--border-width) solid var(--border-strong); border-radius: 2px; flex: none; }

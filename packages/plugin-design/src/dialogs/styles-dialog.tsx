@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef, useState } from "react";
+import { Dialog } from "@vellym/plugin-api/ui";
 import type { SharedStyle } from "../model/types.js";
 import { designText } from "../i18n.js";
 import { TextInput } from "../panels/component-properties.js";
@@ -22,13 +23,11 @@ export function StylesDialog({ locale, styles, usage, editable, onRename, onDele
   const dialog = useRef<HTMLDivElement>(null), close = useRef<HTMLButtonElement>(null);
   /** The confirmation goes: focus stays in the dialog (on its close button), so Escape still closes it. */
   const done = () => { setConfirm(undefined); requestAnimationFrame(() => { if (!dialog.current?.contains(document.activeElement)) close.current?.focus(); }); };
-  useEffect(() => { dialog.current?.querySelector<HTMLElement>("input, button")?.focus(); }, []);
   const names = Object.keys(styles).sort((a, b) => a.localeCompare(b));
-  return <div className="design-dialog-backdrop">
-    <div ref={dialog} className="design-dialog" role="dialog" aria-modal="true" aria-labelledby="design-styles-title" data-testid="design-styles-dialog"
-      onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); if (confirm) done(); else onClose(); } }}>
+  return <Dialog isOpen title={t("stylesList")} dismissable={!confirm} onClose={() => { if (!confirm) onClose(); }}>
+    <div ref={dialog} className="design-dialog" data-testid="design-styles-dialog"
+      onKeyDown={event => { if (event.key === "Escape" && confirm) { event.stopPropagation(); done(); } }}>
       <div className="design-section-head">
-        <h2 id="design-styles-title">{t("stylesList")}</h2>
         <button ref={close} type="button" data-testid="design-styles-close" onClick={onClose}>{t("closeDialog")}</button>
       </div>
       {names.length ? <ul className="design-style-list">
@@ -49,5 +48,5 @@ export function StylesDialog({ locale, styles, usage, editable, onRename, onDele
         </div>
       </div>}
     </div>
-  </div>;
+  </Dialog>;
 }

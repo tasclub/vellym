@@ -37,7 +37,7 @@
     "THIRD-PARTY-NOTICES.md"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && esbuild src/node.ts --bundle --format=esm --platform=node --outfile=dist/node.js --external:@vellym/plugin-api --metafile=.build/meta-node.json && esbuild src/browser.ts --bundle --splitting --format=esm --platform=browser --jsx=automatic --outdir=dist/browser --entry-names=index --loader:.css=text --external:react --external:react-dom --external:react-dom/client --external:react/jsx-runtime --external:@vellym/plugin-api --external:@vellym/plugin-api/react --metafile=.build/meta-browser.json && esbuild src/render/vector.ts src/render/boolean.ts --bundle --splitting --format=esm --platform=browser --outdir=dist/browser/render --metafile=.build/meta-render.json"
+    "build": "tsc -p tsconfig.build.json && esbuild src/node.ts --bundle --format=esm --platform=node --outfile=dist/node.js --external:@vellym/plugin-api --metafile=.build/meta-node.json && esbuild src/browser.ts --bundle --splitting --format=esm --platform=browser --jsx=automatic --outdir=dist/browser --entry-names=index --loader:.css=text --external:react --external:react-dom --external:react-dom/client --external:react/jsx-runtime --external:@vellym/plugin-api --external:@vellym/plugin-api/react --external:@vellym/plugin-api/ui --metafile=.build/meta-browser.json && esbuild src/render/vector.ts src/render/boolean.ts --bundle --splitting --format=esm --platform=browser --outdir=dist/browser/render --metafile=.build/meta-render.json"
   },
   "publishConfig": {
     "access": "public"

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Dialog } from "@vellym/plugin-api/ui";
 import { designText } from "../i18n.js";
 import { readTokens } from "../tokens/dtcg.js";
 import { EDITABLE_TYPES, checkValue, getToken, hexFromColor, modeValue, textOf, validPath, type Doc, type EditableType } from "../tokens/edit.js";
@@ -98,7 +99,6 @@ export function TokensDialog({ locale, api, resolve, onClose }: {
   const [axis, setAxis] = useState("theme");
   const [importing, setImporting] = useState<ImportCheck>();
   const dialog = useRef<HTMLDivElement>(null), close = useRef<HTMLButtonElement>(null);
-  useEffect(() => { close.current?.focus(); }, []);
   const done = () => { setConfirm(undefined); requestAnimationFrame(() => { if (!dialog.current?.contains(document.activeElement)) close.current?.focus(); }); };
   // Numbers in names in their order (step-2 before step-10).
   const tokens = readTokens(api.tokenDoc ?? {}).sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
@@ -132,6 +132,7 @@ export function TokensDialog({ locale, api, resolve, onClose }: {
           onKeyDown={event => {
             if (event.key !== "Escape") return;
             event.stopPropagation();
+            if (confirm) { done(); return; }
             setExpanded(undefined);
             requestAnimationFrame(() => dialog.current?.querySelector<HTMLElement>(`[data-testid="design-token-toggle-${CSS.escape(token.path)}"]`)?.focus());
           }}>
@@ -153,11 +154,10 @@ export function TokensDialog({ locale, api, resolve, onClose }: {
       })}
     </ul>;
   };
-  return <div className="design-dialog-backdrop">
-    <div ref={dialog} className="design-dialog" role="dialog" aria-modal="true" aria-labelledby="design-tokens-title" data-testid="design-tokens-dialog"
-      onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); if (confirm) done(); else onClose(); } }}>
+  return <Dialog isOpen title={t("tokensList")} dismissable={!confirm} onClose={() => { if (!confirm) onClose(); }}>
+    <div ref={dialog} className="design-dialog" data-testid="design-tokens-dialog"
+      onKeyDown={event => { if (event.key === "Escape" && confirm) { event.stopPropagation(); done(); } }}>
       <div className="design-section-head">
-        <h2 id="design-tokens-title">{t("tokensList")}</h2>
         <button ref={close} type="button" data-testid="design-tokens-close" onClick={onClose}>{t("closeDialog")}</button>
       </div>
       {editable && <form className="design-field-grid design-token-add" data-testid="design-token-add-form" noValidate
@@ -252,5 +252,5 @@ export function TokensDialog({ locale, api, resolve, onClose }: {
         </div>
       </div>}
     </div>
-  </div>;
+  </Dialog>;
 }

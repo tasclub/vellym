@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { Dialog } from "@vellym/plugin-api/ui";
 import { designText } from "../i18n.js";
 import type { FontsApi } from "../canvas/use-fonts.js";
 import { TextInput } from "../panels/component-properties.js";
@@ -20,8 +21,6 @@ export function FontsDialog({ locale, api, onClose }: { locale: "ja" | "en"; api
   const [family, setFamily] = useState<string>(), [weights, setWeights] = useState<number[]>([]);
   const [bytes, setBytes] = useState<number>(), [message, setMessage] = useState(""), [busy, setBusy] = useState(false);
   const [local, setLocal] = useState<{ file?: File; family: string; weight: number }>({ family: "", weight: 400 });
-  const close = useRef<HTMLButtonElement>(null);
-  useEffect(() => { close.current?.focus(); }, []);
   // The list is loaded only when the dialog opens (about 2,000 families).
   useEffect(() => { void import("../fonts/google-fonts.json").then(module => setCatalog((module.default ?? module) as unknown as CatalogEntry[])); }, []);
   const matches = useMemo(() => (catalog ?? []).filter(entry => (!query || entry.family.toLowerCase().includes(query.toLowerCase()))
@@ -29,12 +28,10 @@ export function FontsDialog({ locale, api, onClose }: { locale: "ja" | "en"; api
   const chosen = catalog?.find(entry => entry.family === family);
   const pick = (name: string) => { setFamily(name); setWeights([]); setBytes(undefined); setMessage(""); };
   const run = async (task: () => Promise<void>) => { setBusy(true); setMessage(""); try { await task(); } finally { setBusy(false); } };
-  return <div className="design-dialog-backdrop">
-    <div className="design-dialog" role="dialog" aria-modal="true" aria-labelledby="design-fonts-title" data-testid="design-fonts-dialog"
-      onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); onClose(); } }}>
+  return <Dialog isOpen title={t("fontsTitle")} dismissable={!busy} onClose={() => { if (!busy) onClose(); }}>
+    <div className="design-dialog" data-testid="design-fonts-dialog">
       <div className="design-section-head">
-        <h2 id="design-fonts-title">{t("fontsTitle")}</h2>
-        <button ref={close} type="button" data-testid="design-fonts-close" onClick={onClose}>{t("closeDialog")}</button>
+        <button type="button" data-testid="design-fonts-close" disabled={busy} onClick={onClose}>{t("closeDialog")}</button>
       </div>
       <h3 className="design-subheading">{t("fontsSaved")}</h3>
       {api.families.length ? <ul className="design-override-list">{api.families.map(name => <li key={name} data-testid={`design-font-saved-${name}`}>
@@ -107,5 +104,5 @@ export function FontsDialog({ locale, api, onClose }: { locale: "ja" | "en"; api
       </>}
       {message && <p role="alert" className="design-inspector-note">{message}</p>}
     </div>
-  </div>;
+  </Dialog>;
 }
