@@ -27,9 +27,11 @@ async function context(contentRoot: string) {
     }
   }
   const root = path.join(probe, ...missing);
-  const repo = (await git(probe, ["rev-parse", "--show-toplevel"])).trim();
+  const repo = await realpath((await git(probe, ["rev-parse", "--show-toplevel"])).trim());
   const prefix = path.relative(repo, root).split(path.sep).join("/");
-  if (!isInside(repo, root)) throw new Error("Unavailable");
+  // isInside intentionally excludes equality. Permit only the exact physical repo root here;
+  // child-root and file-level checks retain their strict boundaries.
+  if (path.resolve(repo) !== path.resolve(root) && !isInside(repo, root)) throw new Error("Unavailable");
   const indexed = await git(repo, ["ls-files", "-z", "--", prefix || "."]);
   // A staged deletion of the last file still needs to be inspectable and committable.
   if (!indexed && !(await git(repo, ["ls-tree", "-r", "--name-only", "HEAD", "--", prefix || "."]))) throw new Error("Unavailable");

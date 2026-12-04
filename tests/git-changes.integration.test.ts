@@ -24,6 +24,28 @@ async function fixture() {
 }
 afterEach(async () => { for (const dir of dirs.splice(0)) await rm(dir, { recursive: true, force: true }); });
 describe("content-root Git writes", () => {
+  it("serves Git status when the content root is the repository root", async () => {
+    const { repo } = await fixture();
+    const configPath = path.join(repo, "vellym.config.yaml");
+    await writeFile(configPath, 'schemaVersion: "1.0"\ncontentRoot: .\noutputDir: dist\nui:\n  language: en\nplugins: []\n');
+    await git(repo, "add", "vellym.config.yaml");
+    await git(repo, "commit", "-qm", "configure project");
+    const server = await startDevServer({ configPath, uiRoot: repo, port: 0 });
+    try {
+      const response = await fetch(`${server.url}/api/v1/git/status`);
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({ data: { available: true, files: [] } });
+    } finally { await server.close(); }
+  });
+  it("keeps child content roots available and Git-unmanaged roots unavailable", async () => {
+    const { repo, root } = await fixture();
+    expect(await readGitChanges(root)).toMatchObject({ available: true });
+    expect(await readGitChanges(repo)).toMatchObject({ available: true });
+
+    const unmanaged = await mkdtemp(path.join(tmpdir(), "unmanaged-content-")); dirs.push(unmanaged);
+    await writeFile(path.join(unmanaged, "page.yaml"), "not in a Git repository\n");
+    expect(await readGitChanges(unmanaged)).toEqual({ available: false });
+  });
   it("commits only selected worktree paths, including new/deleted/renamed paths, and preserves unrelated staged files", async () => {
     const { repo, root } = await fixture();
     await writeFile(path.join(root, "one.yaml"), "changed\n");
