@@ -253,18 +253,28 @@ function nodeSvg(node: DesignNode, element: HTMLElement, parent: HTMLElement | u
   return `<g data-id="${esc(node.id)}"${transform}${opacity}${blend}>${body}</g>`;
 }
 
-async function dataUri(url: string): Promise<string | undefined> {
+export class SvgEmbedError extends Error {
+  constructor(readonly kind: "image" | "font", readonly asset: string) {
+    super(`Failed to embed ${kind}: ${asset}`);
+    this.name = "SvgEmbedError";
+  }
+}
+
+async function dataUri(asset: string, kind: "image" | "font", assetUrl?: SvgOptions["assetUrl"]): Promise<string> {
   try {
+    const url = assetUrl?.(asset);
+    if (!url) throw new Error("Unresolved asset URL");
     const response = await fetch(url);
-    if (!response.ok) return;
+    if (!response.ok) throw new Error(`HTTP ${response.status}`);
     const blob = await response.blob();
-    return await new Promise(resolve => {
+    return await new Promise<string>((resolve, reject) => {
       const reader = new FileReader();
-      reader.onload = () => resolve(String(reader.result));
-      reader.onerror = () => resolve(undefined);
+      reader.onload = () => typeof reader.result === "string" ? resolve(reader.result) : reject(new Error("Invalid data URI"));
+      reader.onerror = () => reject(new Error("FileReader failed"));
+      reader.onabort = () => reject(new Error("FileReader aborted"));
       reader.readAsDataURL(blob);
     });
-  } catch { return; }
+  } catch { throw new SvgEmbedError(kind, asset); }
 }
 function assetsOf(node: DesignNode, out = new Set<string>()): Set<string> {
   if (node.type === "image") out.add(node.asset);
@@ -277,8 +287,7 @@ function assetsOf(node: DesignNode, out = new Set<string>()): Set<string> {
 export async function exportSvg(target: SvgTarget, ctx: ResolveContext, options: SvgOptions): Promise<string> {
   const images = new Map<string, string>();
   if (options.embedImages) for (const asset of assetsOf(target.node)) {
-    const url = options.assetUrl?.(asset), data = url && await dataUri(url);
-    if (data) images.set(asset, data);
+    images.set(asset, await dataUri(asset, "image", options.assetUrl));
   }
   const w = new Writer(ctx, options, images);
   const body = nodeSvg(target.node, target.element, undefined, w, true);
@@ -286,10 +295,10 @@ export async function exportSvg(target: SvgTarget, ctx: ResolveContext, options:
   let fonts = "";
   if (options.embedFonts && options.fonts?.length) {
     const embedded = await Promise.all(options.fonts.map(async font => {
-      const url = options.assetUrl?.(font.path), data = url && await dataUri(url);
-      return data ? { ...font, path: data } : undefined;
+      const data = await dataUri(font.path, "font", options.assetUrl);
+      return { ...font, path: data };
     }));
-    fonts = fontFaceCss(embedded.filter((font): font is DesignFont => !!font), path => path);
+    fonts = fontFaceCss(embedded, path => path);
   }
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${n(width * options.scale)}" height="${n(height * options.scale)}" viewBox="0 0 ${n(width)} ${n(height)}">`
     + (fonts ? `<style>${esc(fonts).replace(/&quot;/g, "\"")}</style>` : "")

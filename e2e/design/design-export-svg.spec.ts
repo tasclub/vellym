@@ -3,6 +3,7 @@ import path from "node:path";
 import { stringify } from "yaml";
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, openTreeRow } from "../fixtures.js";
+import type { Page } from "@playwright/test";
 
 const test = base.extend({
   project: async ({ project }, use) => {
@@ -142,4 +143,233 @@ strokeTest("inside, outside and per-side strokes in the SVG look like the canvas
   await other.close();
   info.annotations.push({ type: "pixel-difference", description: `${(ratio * 100).toFixed(2)}%` });
   expect(ratio).toBeLessThanOrEqual(0.05);
+});
+
+const embedTest = base.extend({
+  project: async ({ project }, use) => {
+    await mkdir(path.join(project.content, "design/+boards"), { recursive: true });
+    const write = (file: string, kind: string, name: string, spec: unknown) =>
+      writeFile(path.join(project.content, `design/${file}.yaml`), stringify({ apiVersion: "vellym.tasclub.com/v1", kind, metadata: { name, title: name }, spec }));
+    await write("canvas", "DesignCanvas", "embed-canvas", { formatVersion: 1 });
+    await write("+boards/board", "DesignBoard", "board", { canvas: "embed-canvas", x: 40, y: 40,
+      root: { id: "root", type: "frame", width: 200, height: 100, children: [
+        { id: "image", type: "image", asset: "review.png", width: 50, height: 50 },
+        { id: "paint", type: "rectangle", x: 60, width: 50, height: 50, fills: [{ type: "image", asset: "review.png" }] }
+      ] } });
+    await use(project);
+  }
+});
+embedTest.describe("single-board image embedding", () => {
+embedTest.use({ plugins: ["design"], allowedErrors: async ({}, use) => {
+  await use([/^Failed to load resource: the server responded with a status of 500 \(Internal Server Error\) \(http:\/\/127\.0\.0\.1:\d+\/api\/v1\/assets\?path=review\.png\)$/]);
+} });
+embedTest("embedding failures stop export and retry succeeds @DESIGN-E02", async ({ page, server }, info) => {
+  const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aRsAAAAASUVORK5CYII=", "base64");
+  let fail = false;
+  let requests = 0;
+  await page.route("**/api/v1/assets?path=review.png", route => { requests++; return fail
+    ? route.fulfill({ status: 500 })
+    : route.fulfill({ status: 200, contentType: "image/png", body: png }); });
+  await page.goto(server);
+  await openTreeRow(page, { name: /embed-canvas/ });
+  await expect(page.getByTestId("design-node-image")).toBeVisible();
+  await page.getByTestId("design-export-open").click();
+  const downloads: string[] = [];
+  page.on("download", download => downloads.push(download.suggestedFilename()));
+  fail = true;
+  for (const format of ["svg", "png", "pdf"]) {
+    await page.getByTestId("design-export-format").selectOption(format);
+    await page.getByTestId("design-export-run").click();
+    await expect(page.getByTestId("design-export-error")).toContainText("review.png");
+    await expect(page.getByTestId("design-export-run")).toBeEnabled();
+    expect(downloads).toEqual([]);
+  }
+  fail = false;
+  await page.getByTestId("design-export-format").selectOption("svg");
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("design-export-run").click()]);
+  const file = info.outputPath("embedded.svg");
+  await download.saveAs(file);
+  expect(await readFile(file, "utf8")).toContain("data:image/png;base64,");
+  await expect(page.getByTestId("design-export-error")).toHaveCount(0);
+  await page.getByTestId("design-export-embed-images").uncheck();
+  requests = 0;
+  const [external] = await Promise.all([page.waitForEvent("download"), page.getByTestId("design-export-run").click()]);
+  const externalFile = info.outputPath("external.svg");
+  await external.saveAs(externalFile);
+  expect(await readFile(externalFile, "utf8")).toContain("/api/v1/assets?path=review.png");
+  expect(requests).toBe(0);
+});
+});
+
+// Synthetic unused font: embedding must collect registered fonts even when no text uses them.
+// Not rendering this family avoids invalid-font browser errors; no external font service is used.
+const failureTest = base.extend({
+  project: async ({ project }, use) => {
+    await mkdir(path.join(project.content, "design/+boards"), { recursive: true });
+    const write = (file: string, kind: string, name: string, spec: unknown) =>
+      writeFile(path.join(project.content, `design/${file}.yaml`), stringify({
+        apiVersion: "vellym.tasclub.com/v1", kind, metadata: { name, title: name }, spec
+      }));
+    await write("canvas", "DesignCanvas", "failure-canvas", { formatVersion: 1,
+      fonts: [{ family: "Unused fixture", source: "local", weights: [400], path: "fixture.woff2" }] });
+    for (const [index, name] of ["first", "second"].entries()) {
+      await write(`+boards/${name}`, "DesignBoard", name, { canvas: "failure-canvas", x: 40 + index * 240, y: 40,
+        root: { id: "root", type: "frame", width: 200, height: 100, children: [
+          { id: `${name}-image`, type: "image", asset: `${name}.png`, width: 50, height: 50 },
+          { id: `${name}-paint`, type: "rectangle", x: 60, width: 50, height: 50,
+            fills: [{ type: "image", asset: `${name}.png` }] }
+        ] } });
+    }
+    await use(project);
+  }
+});
+failureTest.describe("embedding failure contracts", () => {
+failureTest.use({ plugins: ["design"], allowedErrors: async ({}, use) => { await use([
+  /^Failed to load resource: net::ERR_FAILED \(http:\/\/127\.0\.0\.1:\d+\/api\/v1\/assets\?path=second\.png\)$/,
+  /^Failed to load resource: the server responded with a status of 500 \(Internal Server Error\) \(http:\/\/127\.0\.0\.1:\d+\/api\/v1\/assets\?path=(second\.png|fixture\.woff2)\)$/
+]); } });
+const fixturePng = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/aRsAAAAASUVORK5CYII=", "base64");
+
+async function openFailureExport(page: Page, server: string) {
+  await page.goto(server);
+  await openTreeRow(page, { name: /failure-canvas/ });
+  await expect(page.getByTestId("design-node-second-image")).toBeVisible();
+  await page.getByTestId("design-export-open").click();
+}
+
+async function expectEmbedFailure(page: Page, kind: "image" | "font", asset: string) {
+  const alert = page.getByTestId("design-export-error");
+  await expect(alert).toHaveAttribute("role", "alert");
+  await expect(alert).toContainText(`Could not embed ${kind}: ${asset}`);
+  await expect(alert).toContainText("Check the file and try exporting again.");
+  await expect(page.getByTestId("design-export-run")).toBeEnabled();
+  await expect(page.getByTestId("design-export-close")).toBeEnabled();
+}
+
+for (const failure of ["network", "reader-error", "reader-abort"] as const) {
+  failureTest(`late-board ${failure} stops all files and permits retry @DESIGN-E02`, async ({ page, server }, info) => {
+    let fail = false;
+    const requests: string[] = [];
+    await page.route("**/api/v1/assets?path=*", async route => {
+      const asset = new URL(route.request().url()).searchParams.get("path")!;
+      requests.push(asset);
+      if (fail && failure === "network" && asset === "second.png") return route.abort("failed");
+      await route.fulfill({ contentType: asset.endsWith(".png") ? "image/png" : "font/woff2",
+        body: asset.endsWith(".png") ? fixturePng : Buffer.from("synthetic unused font") });
+    });
+    await openFailureExport(page, server);
+    const downloads: string[] = [];
+    page.on("download", download => downloads.push(download.suggestedFilename()));
+    fail = true;
+    if (failure !== "network") {
+      // Only readAsDataURL calls during export are affected; blob reads elsewhere remain native.
+      // Fail the second PNG read, after the first board (including its font) was prepared.
+      await page.evaluate(mode => {
+        const original = FileReader.prototype.readAsDataURL;
+        let images = 0;
+        FileReader.prototype.readAsDataURL = function (blob) {
+          if (blob.type === "image/png" && ++images === 2) {
+            queueMicrotask(() => this.dispatchEvent(new ProgressEvent(mode === "reader-error" ? "error" : "abort")));
+          } else original.call(this, blob);
+        };
+        (window as unknown as { restoreReader: () => void }).restoreReader = () => { FileReader.prototype.readAsDataURL = original; };
+      }, failure);
+    }
+    requests.length = 0;
+    await page.getByTestId("design-export-run").click();
+    await expectEmbedFailure(page, "image", "second.png");
+    expect(requests).toContain("first.png");
+    expect(requests).toContain("second.png");
+    expect(downloads).toEqual([]);
+    await expect(page.getByTestId("design-export-embed-images")).toBeChecked();
+    fail = false;
+    if (failure !== "network") await page.evaluate(() => (window as unknown as { restoreReader: () => void }).restoreReader());
+    await page.getByTestId("design-export-run").click();
+    await expect.poll(() => downloads.length).toBe(2);
+    await expect(page.getByTestId("design-export-error")).toHaveCount(0);
+    await expect(page.getByTestId("design-export-run")).toBeEnabled();
+    await page.screenshot({ path: info.outputPath("retried-dialog.png") });
+    await page.getByTestId("design-export-close").click();
+    await expect(page.getByTestId("design-export-dialog")).toHaveCount(0);
+  });
+}
+
+failureTest("font embedding succeeds, fails explicitly, and OFF never fetches @DESIGN-E02", async ({ page, server }, info) => {
+  let failFont = false, fontRequests = 0;
+  await page.route("**/api/v1/assets?path=*", async route => {
+    const font = new URL(route.request().url()).searchParams.get("path") === "fixture.woff2";
+    if (font) fontRequests++;
+    await route.fulfill({ status: font && failFont ? 500 : 200,
+      contentType: font ? "font/woff2" : "image/png", body: font ? Buffer.from("synthetic unused font") : fixturePng });
+  });
+  await openFailureExport(page, server);
+  const downloads: string[] = [];
+  page.on("download", download => downloads.push(download.suggestedFilename()));
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("design-export-run").click()]);
+  await expect.poll(() => downloads.length).toBe(2);
+  const file = info.outputPath("font-embedded.svg");
+  await download.saveAs(file);
+  const svg = await readFile(file, "utf8");
+  expect(svg).toContain("data:font/woff2;base64,");
+  expect(svg).toContain("Unused fixture");
+  expect((svg.match(/data:image\/png;base64,/g) ?? []).length).toBe(2); // node and paint
+  failFont = true;
+  downloads.length = 0;
+  await page.getByTestId("design-export-run").click();
+  await expectEmbedFailure(page, "font", "fixture.woff2");
+  expect(downloads).toEqual([]);
+  await page.getByTestId("design-export-embed-fonts").uncheck();
+  fontRequests = 0;
+  const [external] = await Promise.all([page.waitForEvent("download"), page.getByTestId("design-export-run").click()]);
+  await expect.poll(() => downloads.length).toBe(2);
+  const offFile = info.outputPath("font-off.svg");
+  await external.saveAs(offFile);
+  expect(await readFile(offFile, "utf8")).not.toContain("@font-face");
+  expect(fontRequests).toBe(0);
+  await expect(page.getByTestId("design-export-error")).toHaveCount(0);
+});
+
+failureTest("busy ignores Escape; late-board HTTP failure saves nothing in SVG PNG PDF @DESIGN-E02", async ({ page, server }, info) => {
+  let fail = false;
+  let entered!: () => void, release!: () => void;
+  let gate: Promise<void>;
+  const requests: string[] = [];
+  await page.route("**/api/v1/assets?path=*", async route => {
+    const asset = new URL(route.request().url()).searchParams.get("path")!;
+    requests.push(asset);
+    if (fail && asset === "second.png") {
+      entered();
+      await gate;
+      await route.fulfill({ status: 500 });
+    } else await route.fulfill({ contentType: asset.endsWith(".png") ? "image/png" : "font/woff2",
+      body: asset.endsWith(".png") ? fixturePng : Buffer.from("synthetic unused font") });
+  });
+  await openFailureExport(page, server);
+  const downloads: string[] = [];
+  page.on("download", download => downloads.push(download.suggestedFilename()));
+  fail = true;
+  for (const format of ["svg", "png", "pdf"]) {
+    const reached = new Promise<void>(resolve => { entered = resolve; });
+    gate = new Promise<void>(resolve => { release = resolve; });
+    requests.length = 0;
+    await page.getByTestId("design-export-format").selectOption(format);
+    // Raster formats must embed images even when the checkbox is explicitly OFF.
+    if (format !== "svg") await page.getByTestId("design-export-embed-images").uncheck();
+    await page.getByTestId("design-export-run").click();
+    await reached;
+    await expect(page.getByTestId("design-export-error")).toHaveCount(0);
+    await expect(page.getByTestId("design-export-run")).toBeDisabled();
+    await expect(page.getByTestId("design-export-close")).toBeDisabled();
+    await page.keyboard.press("Escape");
+    await expect(page.getByTestId("design-export-dialog")).toBeVisible();
+    expect(requests).toContain("first.png");
+    release();
+    await expectEmbedFailure(page, "image", "second.png");
+    expect(downloads).toEqual([]);
+    await expect(page.getByTestId("design-export-format")).toHaveValue(format);
+  }
+  await page.screenshot({ path: info.outputPath("failure-dialog.png") });
+  await page.getByTestId("design-export-close").click();
+  await expect(page.getByTestId("design-export-dialog")).toHaveCount(0);
+});
 });

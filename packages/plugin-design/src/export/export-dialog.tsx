@@ -10,8 +10,9 @@ export interface ExportChoice { format: ExportFormat; scale: number; range: Expo
  * Export: format, scale and what to export (the selection, or every board on the page), and whether
  * images and fonts are embedded. The defaults come from the first selected node's `exports`.
  */
-export function ExportDialog({ locale, hasSelection, initial, busy, onExport, onClose }: {
+export function ExportDialog({ locale, hasSelection, initial, busy, error, onExport, onClose }: {
   locale: "ja" | "en"; hasSelection: boolean; initial: { format?: string; scale?: number }; busy: boolean;
+  error?: string;
   onExport(choice: ExportChoice): void; onClose(): void;
 }) {
   const t = (key: keyof typeof designText) => designText[key][locale];
@@ -59,6 +60,7 @@ export function ExportDialog({ locale, hasSelection, initial, busy, onExport, on
         <label><input type="checkbox" data-testid="design-export-embed-fonts" checked={choice.embedFonts} onChange={event => set({ embedFonts: event.target.checked })} />{t("exportEmbedFonts")}</label>
       </div>
       {choice.format === "pdf" && <p className="design-inspector-note" data-testid="design-export-pdf-note">{t("exportPdfNote")}</p>}
+      {error && <p role="alert" data-testid="design-export-error">{error}</p>}
       <div className="design-checks">
         <button type="button" data-testid="design-export-run" disabled={busy} onClick={() => onExport(choice)}>{t("exportRun")}</button>
       </div>
