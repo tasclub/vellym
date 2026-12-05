@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, readFile, readdir, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
-import { stringify } from "yaml";
+import { parse, stringify } from "yaml";
 import { cliPath, test as base, expect } from "../fixtures.js";
 
 const test = base.extend({
@@ -133,11 +133,19 @@ test.describe("plugin contributions", () => {
     await expect(addResource).toHaveText("Create ticket management");
     await addResource.click();
     await expect(page.getByRole("heading", { name: "Create ticket management", exact: true })).toBeVisible();
+    await expect(page.getByTestId("template-add-dialog")).toContainText("Preview writes nothing; Create saves immediately.");
     await page.getByTestId("template-add-option-tickets:work").check();
     await expect(page.getByTestId("template-add-create")).toBeEnabled();
+    expect(await readdir(path.join(project.content, "target"))).toEqual(["_index.yaml"]);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
     await page.getByTestId("template-add-create").click();
     await expect(page.getByTestId("plugin-list")).toBeVisible();
+    const trackerFile = (await readdir(path.join(project.content, "target"))).find(file => file !== "_index.yaml" && file.endsWith(".yaml"));
+    expect(trackerFile).toBeTruthy();
+    const tracker = parse(await readFile(path.join(project.content, "target", trackerFile!), "utf8"));
+    expect(tracker.kind).toBe("TicketTracker");
+    expect(tracker.spec.statuses.length).toBeGreaterThan(0);
+    expect(tracker.spec.fields.length).toBeGreaterThan(0);
     await page.getByTestId("plugin-list").getByRole("button", { name: /create|new|add/i }).first().click();
     await expect(page.getByTestId("document-save")).toBeVisible();
     await page.getByRole("textbox", { name: "Page title", exact: true }).fill("New fixture task");

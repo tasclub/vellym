@@ -146,6 +146,8 @@ spec:
 
         追加したいフォルダを開き、「追加」から「文書を作る」（文書1つの雛形）、「チケット管理を作る」などプラグイン提供のグループ（リソースの雛形）、または「まとめて作る」（複数の雛形のセット）を選びます。プラグインがなければそのグループは表示されません。Trackerは生成後の管理定義、Ticketはそこで管理する作業項目です。テンプレートやセットを選ぶと、作成するファイル・飛ばすファイル・行き先を確認できます。繰り返しセットでは名前を入力してから内容を確認し、「作る」を選びます。同じ場所にファイルがある場合は上書きせず飛ばします。
 
+        雛形のプレビューは書き込まず、「作る」で直ちに保存します。別の入口として文書ツリーの「チケット管理を最小構成で作る」は3状態・追加項目なしの設定を開き、初回保存までファイルを作りません。
+
         確認画面の「VELLYM.mdにこの使い方を追記する」を選ぶと、既存の`VELLYM.md`の末尾に使い方を追加します。既存の本文は置き換えず、同じ節は重ねて追加しません。ファイルがない場合は作成しません。
 
         ## CLIから追加する
@@ -318,6 +320,8 @@ spec:
             ## Add from the UI
 
             Open the destination folder and under "Add" choose "Create a document" (a template for one document), a plugin-provided group such as "Create ticket management" (a resource template), or "Create multiple items" (a set of templates). Plugin groups are absent when the plugin is not enabled. A tracker is the resulting management definition; a ticket is a work item managed by it. Select the template or set to see the files to create or skip and their destinations. For a repeatable set, enter a name before reviewing the plan, then choose "Create." Existing files at the same path are skipped rather than overwritten.
+
+            Preview writes nothing; Create saves immediately. Alternatively, the document tree's "Create ticket management with minimal setup" opens settings with three statuses and no additional fields and writes no file until the first save.
 
             Select "Append this usage to VELLYM.md" in the confirmation dialog to add usage instructions to the end of an existing `VELLYM.md`. Existing content is preserved and the same section is not added twice. If the file does not exist, Vellym does not create it.
 

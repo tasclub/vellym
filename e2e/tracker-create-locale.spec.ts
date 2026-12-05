@@ -85,7 +85,7 @@ test("creates trackers with the requested locale and preserves custom labels thr
 
   await page.goto(`${server}/en/pages/topic/`);
   await page.getByRole("button", { name: "Create in review", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Ticket tracker", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Create ticket management with minimal setup", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox").fill("English review tracker");
   await dialog.getByRole("button", { name: "Create", exact: true }).click();

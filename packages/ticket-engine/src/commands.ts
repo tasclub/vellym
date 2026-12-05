@@ -58,13 +58,13 @@ export function createTicketCommand(): PluginCommandContribution {
 export function createTrackerCommand(settingsViewId: string): PluginCommandContribution {
   return {
     id: CREATE_TRACKER_COMMAND_ID,
-    title: { ja: "チケット管理", en: "Ticket tracker" },
+    title: { ja: "チケット管理を最小構成で作る", en: "Create ticket management with minimal setup" },
     static: false,
     placement: "document-tree",
     inputs: [
       {
         id: "title",
-        label: { ja: "名前", en: "Name" },
+        label: { ja: "名前（3つの状態から設定し、保存して作成）", en: "Name (configure the three statuses and save to create)" },
         type: "text",
         path: ["title"],
         required: true

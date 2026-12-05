@@ -4,6 +4,7 @@
   "templateAdd.setAction": "まとめて作る",
   "templateAdd.templateDescription": "文書1つの雛形を選ぶ",
   "templateAdd.resourceDescription": "プラグインのリソースを雛形から作る",
+  "templateAdd.resourceSaveHint": "雛形から設定済みの管理を作ります。確認中は保存されず、「作る」を押すとすぐに保存されます。",
   "templateAdd.setDescription": "複数の文書・リソース・フォルダをまとめて追加",
   "templateAdd.chooseTemplate": "雛形を選ぶ",
   "templateAdd.chooseSet": "セットを選ぶ",

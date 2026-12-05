@@ -101,6 +101,7 @@ export function AddFromTemplateDialog(props: {
         disabled={!plan || busy || conflict}>{t("templateAdd.create")}</Button>
     </>}>
     <div data-testid="template-add-dialog" style={{ display: "grid", gap: "var(--space-4)" }}>
+      {props.mode.kind === "resource" && <p>{t("templateAdd.resourceSaveHint")}</p>}
       {roles.length > 0 && <label>{t("templateAdd.role")}
         <select data-testid="template-add-role" value={role} onChange={event => {
           setRole(event.target.value); setId(""); setPlan(undefined); setName(""); setGuide(false);

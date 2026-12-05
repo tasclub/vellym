@@ -18,7 +18,9 @@ spec:
         [[using-plugins|プラグインを使う]]を参照。
 
         `vellym dev`の文書ツリーで、管理したい工程のフォルダにある追加メニューから
-        「チケット管理」を選ぶ。たとえば開発、テスト、リリース準備の各フォルダへ
+        「チケット管理を最小構成で作る」を選ぶ。名前を入力すると3状態・追加項目なしの設定画面が開き、初回保存までファイルは作られない。取消や保存せず離脱しても作成されない。
+        またはフォルダ画面の「追加」から「チケット管理を作る」を選び、設定済みの雛形から作れる。プレビューは書き込まず、「作る」で直ちに保存する。
+        たとえば開発、テスト、リリース準備の各フォルダへ
         一つずつ置けば、工程ごとに別のチケット管理を持てる。
         Ticket管理テンプレートの一覧と追加方法は[[templates|テンプレートとセット]]を参照。
 
@@ -246,7 +248,8 @@ spec:
             [[using-plugins|Using Plugins]] for the steps.
 
             In the `vellym dev` document tree, open the add menu on the folder for the stage
-            you want to manage and choose "Ticket tracker." Place one in each of your
+            you want to manage and choose "Create ticket management with minimal setup." Enter a name to open settings with three statuses and no extra fields; no file is written until the first save, including when you cancel or leave without saving.
+            Alternatively, use "Add" in the folder and choose "Create ticket management" to select a preconfigured template. Preview writes nothing; Create saves immediately. Place one in each of your
             development, testing, and release-preparation folders to manage those stages
             separately.
             See [[templates|Templates and Sets]] for the ticket-management template catalog and how to add one.
