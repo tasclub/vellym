@@ -59,7 +59,7 @@ jobs:
                 ...context.repo, run_id: run.id, filter: 'latest', per_page: 100
               });
               const required = [
-                'test (22)', 'test (24)', 'core', 'unit (22)', 'unit (24)',
+                'auxiliary', 'unit (22)', 'unit (24)',
                 'integration-security', 'e2e', 'release-regression', 'release-perf',
                 ...['core', 'tickets', 'kanban', 'wbs', 'design', 'all'].map(c => `packed (${c})`)
               ];
@@ -75,8 +75,6 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm test
       - run: npm run pack:smoke
-      - run: npm run verify:core
-      - run: npm run verify:browser
       # OIDCへ乗る前提条件を失敗前に確認する。
       # npm 11.5.1以降と、id-token: writeによるOIDC要求URLの両方が必要。
       - name: Show npm auth configuration

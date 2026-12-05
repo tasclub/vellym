@@ -285,7 +285,8 @@ errors can contain absolute paths outside the project.
 | `npm run test:e2e:smoke` | Build and run the critical `@smoke` journeys |
 | `npx playwright test <spec>` | One E2E spec, using already-built artifacts |
 | `npm run coverage` | Same, with coverage reporting |
-| `npm run verify:core` | Real browser: accessibility, keyboard, Japanese IME, CommonMark round-trip, search response time at 100 pages |
+| `npx playwright test e2e/core/verify-core-legacy.spec.ts` | Real browser: accessibility, keyboard, committed Japanese text, CommonMark round-trip at 100 pages |
+| `npm run test:e2e:perf` | Isolated search response and other performance checks |
 | `npm run pack:smoke` | Packed CLI and libraries: publint, attw, and isolated core, individual plugin, and all-plugin browser checks |
 | `npm run site:verify` | The generated static site, in a real browser |
 
@@ -297,9 +298,8 @@ Playwright E2E tests exercise the actual UI with isolated projects and servers.
 CI separates Unit/typecheck (Node 22/24), Integration/Security, six packed-consumer
 configurations (core, tickets, kanban, wbs, design, all), and functional E2E.
 PRs run `@smoke`; `main`/`release/**` pushes run all functional E2E.
-Legacy `test`/`core` jobs (including browser, locale, scale and site checks)
-intentionally remain as a migration safety net until plan 21 removes the old
-runners and jobs together; new screen tests belong in `e2e/`.
+The auxiliary job retains locale, scale and generated-site checks on PRs.
+Browser and acceptance tests use Playwright in `e2e/`, rather than independent runners.
 Release-candidate manual CI adds the remaining full regression and runs `@perf`
 alone after all other jobs. Publishing requires successful evidence from that
 exact commit, in addition to the retained pre-publish checks.

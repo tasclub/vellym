@@ -35,24 +35,22 @@ Unit tests use memory and may read repository files; they do not start processes
 servers or create temporary files. Integration tests use files, processes or servers
 and are named `tests/**/*.integration.test.ts`; other `tests/**/*.test.ts` are unit tests.
 
-Run `npm run pack:smoke` for packaging changes: it checks the packed CLI and libraries with publint and attw, and exercises core, each plugin alone, and all plugins together in isolated consumer projects and Chromium. Use `node scripts/smoke-pack.mjs --combo <core|tickets|kanban|wbs|design|all>` after building to run one combination. Run `npm run verify:core` for browser, accessibility, and 100-page verification, `npm run verify:browser` for all `tests/*.browser.mjs` checks (including Git commit/push and image upload), `npm run verify:ui-locale` to check that an English-only project shows no Japanese UI text on the main screens, and `npm run verify:scale:git` to check that related commits stay fast in a 10,000-commit repository. The browser checks require Playwright Chromium; see *Seeing the screen* below. Pull requests must describe YAML read/write and compatibility impact.
+Run `npm run pack:smoke` for packaging changes: it checks the packed CLI and libraries with publint and attw, and exercises core, each plugin alone, and all plugins together in isolated consumer projects and Chromium. Use `node scripts/smoke-pack.mjs --combo <core|tickets|kanban|wbs|design|all>` after building to run one combination. Run `npm run test:e2e:smoke` for critical browser paths or `npm run test:e2e` for all functional paths; run `npm run test:e2e:perf` separately for performance. Run `npm run verify:ui-locale` to check that an English-only project shows no Japanese UI text on the main screens, and `npm run verify:scale:git` to check that related commits stay fast in a 10,000-commit repository. The browser checks require Playwright Chromium; see *Seeing the screen* below. Pull requests must describe YAML read/write and compatibility impact.
 
 ### Writing tests
 
 CI runs Unit/typecheck (Node 22/24), Integration/Security, six packed-consumer
 combinations (`core`, `tickets`, `kanban`, `wbs`, `design`, `all`), and Playwright
 on PRs and pushes to `main`/`release/**`. PRs use `@smoke`; pushes and manual
-runs use all functional E2E (never `@perf`). Legacy `test`/`core` jobs,
-including browser, locale, scale and site checks, intentionally overlap these
-layers until migration plan 21 removes the old runners and jobs together.
+runs use all functional E2E (never `@perf`). The auxiliary job retains
+locale, scale and site checks on PRs.
 E2E reports and first-retry traces are retained as workflow artifacts.
 CodeQL separately analyzes JavaScript/TypeScript with restricted permissions.
 `bench.yml` runs isolated performance weekly or manually for trends only.
 
 - When adding an API, classify it in the read-only or write table in `tests/security/http-boundary.integration.test.ts`; unclassified literal routes fail the coverage test. Add a method/path entry for every write.
 
-- Write new screen/browser tests and automated acceptance steps in `e2e/`, not
-  new `tests/*.browser.mjs` files or `scripts/acceptance/` modules. Use
+- Write screen/browser tests and automated acceptance steps in `e2e/`. Use
   `e2e/setup/` for setup, `e2e/design/` for design screens, and `e2e/acceptance/`
   for acceptance scenarios. Include the acceptance step ID in each test title,
   e.g. `opens a document @CORE-A01` or `edits a diagram @DESIGN-A01`.
@@ -77,29 +75,12 @@ CodeQL separately analyzes JavaScript/TypeScript with restricted permissions.
 
 ## Changing the UI
 
-Run `npm run verify:acceptance` for the automated manual-acceptance scenarios in
-`scripts/acceptance/`. It builds the CLI, uses disposable projects and headless
-Chromium, and prints PASS / FAIL / BLOCKED / NOT RUN counts. Evidence (commit,
-execution time, per-check details and durations) is in `dist/acceptance/result.json`.
-Any FAIL exits with code 1; BLOCKED and NOT RUN are reported, not counted as passes.
-Run only selected modules with `node scripts/verify-acceptance.mjs --file core-a`
-(repeat `--file`, e.g. `--file core-a --file ticket-d`). Build first when changing
-code. Unknown module names exit with code 2 and list available names.
-Each module runs in its own process group with fresh state, browser and servers.
-The parent prints each step's start/end and kills the whole group if no worker
-line arrives for 10 minutes (`--step-timeout-ms 600000` to override), escalating
-from SIGTERM to SIGKILL after 5 seconds. The active step becomes FAIL and remaining
-steps in that module become NOT RUN; subsequent modules still run. Server shutdown
-also escalates after 5 seconds and records a warning in detail.
-`result.json` is replaced at startup, on progress, after each module, and at the end.
-It includes `runId`, `startedAt`, `filter`, `running`, and `complete`; only
-`complete: true` means the run finished. SIGINT/SIGTERM stop the active group,
-save `complete: false, interrupted: true`, and exit 130.
-Modules export `steps = [{ id, title, run(ctx) }]`; `ctx` provides temporary roots,
-CLI/Git commands, filesystem access, dev servers on available ports, browser pages,
-`check(title, fn)` (aggregated assertions), `note(text)`, and `blocked(reason)`.
-Real macOS IME candidate selection is not emulated; unautomated parts are recorded
-in each scenario's detail. Scenario expectations must not be weakened to fit the UI.
+Run `npm run test:e2e:smoke` for critical automated acceptance paths, or
+`npm run test:e2e` for the full functional suite. For a selected scenario,
+build first and run `npx playwright test e2e/acceptance/<name>.spec.ts`.
+Playwright provides isolated projects, traces and test results. Run
+`npm run test:e2e:perf` separately; functional results do not prove performance.
+Real macOS IME candidate selection is not emulated.
 
 A green `npm run typecheck` and `npm test` do not mean a screen is finished.
 Open the affected screen in a browser before proposing the change — see
@@ -136,7 +117,7 @@ cleared rows instead of hiding them.
 Accessibility is not optional here: `role="tree"`/`treeitem`/`group`,
 `aria-level`, `aria-expanded`, `aria-checked` (`mixed` for partial), roving
 tabindex, and arrow/Home/End/Space/Enter handling are all verified by
-`tests/setup-tree.test.ts` and `npm run verify:core`.
+`tests/setup-tree.test.ts` and `e2e/core/verify-core-legacy.spec.ts`.
 
 ### Seeing the screen
 

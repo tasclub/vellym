@@ -127,7 +127,9 @@ Core verification (automated WCAG checks, search response time with 100 pages, a
 
 ```bash
 npx playwright install chromium
-npm run verify:core
+npm run build
+npx playwright test e2e/core/verify-core-legacy.spec.ts
+npm run test:e2e:perf
 ```
 
 ### Dev Container
@@ -294,7 +296,9 @@ Core の検証（WCAG 自動検査、100 ページ時の検索応答、エディ
 
 ```bash
 npx playwright install chromium
-npm run verify:core
+npm run build
+npx playwright test e2e/core/verify-core-legacy.spec.ts
+npm run test:e2e:perf
 ```
 
 ### Dev Container
