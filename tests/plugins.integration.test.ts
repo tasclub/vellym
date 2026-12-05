@@ -1,4 +1,5 @@
-import { mkdir, mkdtemp, readFile, writeFile, symlink, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, readdir, writeFile, symlink, rm } from "node:fs/promises";
+import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -66,6 +67,62 @@ async function projectWith(plugins: FakePlugin[]): Promise<string> {
 }
 
 const ticketManifest = { id: "tickets", contributes: { kinds: [{ kind: "Ticket" }] } };
+
+// Legacy D02/D03: CLI and static artifacts are checked on disk, not inferred from UI.
+describe("Ticket plugin failure CLI isolation @TICKET-MANUAL-D02 @TICKET-MANUAL-D03", () => {
+  it.each(["disabled", "missing-package", "out-of-range", "throws", "bad-bundle"])(
+    "%s keeps validate/build successful and all source bytes intact",
+    async (variant) => {
+      const root = await mkdtemp(path.join(tmpdir(), "vellym-plugin-cli-"));
+      try {
+        await mkdir(path.join(root, "node_modules"));
+        await symlink(path.resolve("node_modules/@vellym"), path.join(root, "node_modules/@vellym"));
+        const names = variant === "disabled" ? [] : ["@vellym/tickets", variant];
+        if (!["disabled", "missing-package"].includes(variant)) {
+          await installPlugin(root, {
+            name: variant, engines: variant === "out-of-range" ? ">=99.0.0" : ">=0.5.0-beta",
+            manifest: { id: variant },
+            entry: variant === "throws" ? 'export function activate() { throw new Error("D03 activation failure"); }' : "export function activate() {}",
+            browser: variant === "bad-bundle"
+          });
+          if (variant === "bad-bundle") await writeFile(path.join(root, "node_modules/bad-bundle/browser/index.js"), "export default {{{ syntax error");
+        }
+        await writeFile(path.join(root, "vellym.config.yaml"), `schemaVersion: "1.0"\ncontentRoot: content\noutputDir: dist\nui:\n  language: ja\ni18n:\n  defaultLocale: ja\nplugins: ${JSON.stringify(names)}\n`);
+        const content = path.join(root, "content");
+        await mkdir(path.join(content, "work/+tickets"), { recursive: true });
+        await writeFile(path.join(content, "work/tracker.yaml"), 'apiVersion: vellym.tasclub.com/v1\nkind: TicketTracker\nmetadata: { name: work, title: 作業 }\nspec:\n  statuses: [{ id: open, label: 未着手, category: open }]\n  fields: []\n');
+        await writeFile(path.join(content, "work/+tickets/one.yaml"), 'apiVersion: vellym.tasclub.com/v1\nkind: Ticket\nmetadata: { name: one, title: 通知 }\nspec:\n  status: open\n  fields: {}\n  blocks:\n    - { id: body, type: rich-text, content: 通知の本文 }\n');
+        await writeFile(path.join(content, "guide.yaml"), 'apiVersion: vellym.tasclub.com/v1\nkind: Page\nmetadata: { name: guide, title: 案内 }\nspec:\n  locale: ja\n  blocks:\n    - { id: body, type: rich-text, content: "[[one]]" }\n');
+        const bytes = async () => Object.fromEntries(await Promise.all((await readdir(content, { recursive: true }))
+          .filter(f => f.endsWith(".yaml")).sort().map(async f => [f, await readFile(path.join(content, f), "utf8")])));
+        const before = await bytes();
+        const cli = (command: string) => {
+          const result = spawnSync(process.execPath, [path.resolve("packages/vellym/dist/cli.mjs"), command, "--json"], { cwd: root, encoding: "utf8", timeout: 120_000 });
+          expect(result.status, result.stdout + result.stderr).toBe(0);
+          return JSON.parse(result.stdout);
+        };
+        const validation = cli("validate");
+        if (variant === "disabled") expect(validation.diagnostics).toContainEqual(expect.objectContaining({ code: "UNKNOWN_RESOURCE_KIND", severity: "warning" }));
+        if (["missing-package", "out-of-range", "throws"].includes(variant)) {
+          expect(JSON.stringify(validation.diagnostics)).toContain(variant);
+          expect(validation.diagnostics.every((d: { severity: string }) => d.severity === "warning")).toBe(true);
+        }
+        const output = cli("build").data.outputDir;
+        if (variant === "disabled") {
+          const info = JSON.parse(await readFile(path.join(output, "vellym-build.json"), "utf8"));
+          const data = path.join(output, "data", info.buildId, "ja");
+          expect(await readFile(path.join(data, "pages/one.json"), "utf8")).toContain("通知の本文");
+          const tree = await readFile(path.join(data, "repository.json"), "utf8");
+          expect(tree).not.toContain('"one"');
+          expect(JSON.parse(tree).data.pages.map((p: { name: string }) => p.name)).not.toContain("work");
+          expect(await readFile(path.join(data, "pages/guide.json"), "utf8")).toContain("one");
+          expect(await readFile(path.join(output, "pages/one/index.html"), "utf8")).toContain("<html");
+        }
+        expect(await bytes()).toEqual(before);
+      } finally { await rm(root, { recursive: true, force: true }); }
+    }, 120_000
+  );
+});
 
 describe("loadPlugins", () => {
   it("serves only real files inside the browser asset directory", async () => {
