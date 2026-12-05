@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Button } from "@vellym/plugin-api/ui";
 import type { DesignNode } from "../model/types.js";
 import { designText } from "../i18n.js";
 import { nodeCode } from "../render/code.js";
@@ -12,9 +13,9 @@ export function CodeBlock({ context, code, testId }: { context: InspectorContext
   return <div className="design-code">
     <pre data-testid={testId} tabIndex={0}><code>{code}</code></pre>
     <div className="design-checks">
-      <button type="button" data-testid={`${testId}-copy`} onClick={() => {
+      <Button data-testid={`${testId}-copy`} onClick={() => {
         void navigator.clipboard.writeText(code).then(() => setCopied("done"), () => setCopied("failed"));
-      }}>{t(context, "codeCopy")}</button>
+      }}>{t(context, "codeCopy")}</Button>
       <span role="status">{copied ? t(context, copied === "done" ? "codeCopied" : "codeCopyFailed") : ""}</span>
     </div>
   </div>;

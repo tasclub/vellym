@@ -211,7 +211,7 @@
 /* Paint, stroke and effect rows. */
 .design-section-head { display: flex; align-items: center; justify-content: space-between; margin-bottom: var(--space-3); }
 .design-section-head h2 { margin: 0; font-size: var(--text-body); }
-.design-section-head button, .design-paint-actions button, .design-inline-button {
+.design-section-head:not(.design-export-head) button, .design-paint-actions button, .design-inline-button {
   min-width: 28px; min-height: 28px; padding: 0 var(--space-2); font: inherit; cursor: pointer;
   border: var(--border-width) solid var(--border-strong); border-radius: var(--radius-sm);
   background: var(--surface-raised); color: var(--text-primary);

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Dialog } from "@vellym/plugin-api/ui";
+import { Button, Dialog } from "@vellym/plugin-api/ui";
 import { designText } from "../i18n.js";
 
 export type ExportRange = "selection" | "page";
@@ -21,8 +21,8 @@ export function ExportDialog({ locale, hasSelection, initial, busy, error, onExp
   const set = (patch: Partial<ExportChoice>) => setChoice(previous => ({ ...previous, ...patch }));
   return <Dialog isOpen title={t("exportTitle")} dismissable={!busy} onClose={() => { if (!busy) onClose(); }}>
     <div className="design-dialog" data-testid="design-export-dialog">
-      <div className="design-section-head">
-        <button type="button" data-testid="design-export-close" disabled={busy} onClick={onClose}>{t("closeDialog")}</button>
+      <div className="design-section-head design-export-head">
+        <Button data-testid="design-export-close" disabled={busy} onClick={onClose}>{t("closeDialog")}</Button>
       </div>
       <div className="design-field-grid">
         <div className="design-field">
@@ -62,7 +62,7 @@ export function ExportDialog({ locale, hasSelection, initial, busy, error, onExp
       {choice.format === "pdf" && <p className="design-inspector-note" data-testid="design-export-pdf-note">{t("exportPdfNote")}</p>}
       {error && <p role="alert" data-testid="design-export-error">{error}</p>}
       <div className="design-checks">
-        <button type="button" data-testid="design-export-run" disabled={busy} onClick={() => onExport(choice)}>{t("exportRun")}</button>
+        <Button tone="primary" data-testid="design-export-run" disabled={busy} onClick={() => onExport(choice)}>{t("exportRun")}</Button>
       </div>
     </div>
   </Dialog>;

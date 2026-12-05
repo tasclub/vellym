@@ -27,6 +27,48 @@ test.use({ plugins: ["design"] });
 const board = async (content: string) => parse(await readFile(path.join(content, "design/+boards/home.yaml"), "utf8")).spec;
 const settle = (page: Page) => expect(page.getByTestId("design-save-status")).toHaveAttribute("data-state", "saved");
 
+test("design controls match host buttons in each state @DESIGN-E02", async ({ page, server }, info) => {
+  await page.goto(server);
+  await openTreeRow(page, { name: /code-canvas/ });
+  await page.getByTestId("design-tab-code").click();
+  for (const id of ["design-code-canvas-copy", "design-export-close", "design-export-run"]) {
+    if (id === "design-export-close") await page.getByTestId("design-export-open").click();
+    const target = page.getByTestId(id);
+    await target.evaluate(async (element, id) => {
+      // Resolve the same public import-map entry used by external plugins.
+      const load = new Function("specifier", "return import(specifier)") as (s: string) => Promise<any>;
+      const [React, ReactDOM, ui] = await Promise.all([load("react"), load("react-dom/client"), load("@vellym/plugin-api/ui")]);
+      const mount = document.createElement("span");
+      element.after(mount);
+      ReactDOM.createRoot(mount).render(React.createElement(ui.Button, {
+        "data-testid": `${id}-reference`, tone: id === "design-export-run" ? "primary" : "default"
+      }, element.textContent));
+    }, id);
+    const reference = page.getByTestId(`${id}-reference`);
+    await expect(reference).toBeVisible();
+    const style = (locator: typeof target) => locator.evaluate(element => {
+      const s = getComputedStyle(element);
+      return [s.backgroundColor, s.border, s.borderRadius, s.font, s.padding, s.color, s.opacity, s.outline];
+    });
+    for (const state of ["normal", "hover", "focus", "disabled"] as const) {
+      if (state === "hover") await target.hover({ force: true });
+      if (state === "focus") { await page.mouse.move(0, 0); await page.keyboard.press("Tab"); await target.focus(); }
+      if (state === "disabled") await target.evaluate((e: HTMLButtonElement) => { e.disabled = true; e.blur(); });
+      if (state === "focus") expect(await target.evaluate(e => e.matches(":focus-visible"))).toBe(true);
+      const actual = await style(target);
+      await info.attach(`${id}-${state}`, { body: await target.screenshot(), contentType: "image/png" });
+      if (state === "hover") await reference.hover({ force: true });
+      if (state === "focus") await reference.focus();
+      if (state === "disabled") await reference.evaluate((e: HTMLButtonElement) => { e.disabled = true; });
+      if (state === "focus") expect(await reference.evaluate(e => e.matches(":focus-visible"))).toBe(true);
+      expect(actual, `${id} ${state}`).toEqual(await style(reference));
+      await info.attach(`${id}-reference-${state}`, { body: await reference.screenshot(), contentType: "image/png" });
+    }
+    await target.evaluate((e: HTMLButtonElement) => { e.disabled = false; });
+    await reference.evaluate(e => e.parentElement!.remove());
+  }
+});
+
 test("the code tab shows and copies CSS with token variables and classes, and edits implementation files @DESIGN-E02", async ({ page, server, project, context }) => {
   await context.grantPermissions(["clipboard-read", "clipboard-write"], { origin: server });
   await page.setViewportSize({ width: 1600, height: 1000 });
@@ -44,7 +86,7 @@ test("the code tab shows and copies CSS with token variables and classes, and ed
   await expect(css).toContainText("width: 120px;");
   await expect(page.getByTestId("design-code-classes")).toContainText(".card");
   await page.getByTestId("design-code-css-copy").click();
-  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toContain("var(--color-brand)");
+  await expect.poll(() => page.evaluate(() => navigator.clipboard.readText())).toBe(await css.textContent());
   expect((await new AxeBuilder({ page }).include('[data-testid="design-canvas"]').analyze()).violations).toEqual([]);
 
   // Nothing selected: the canvas CSS, and the boards' implementation files.
