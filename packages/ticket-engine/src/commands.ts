@@ -89,6 +89,7 @@ export function createTrackerCommand(settingsViewId: string): PluginCommandContr
       const requested =
         typeof context.input?.folder === "string" ? context.input.folder.trim() : "";
       const folder = requested || (context.target ? folderOf(context.target.relativePath) : "");
+      const japanese = context.locale === "ja";
       return context
         .createResource({
           kind: TRACKER_KIND,
@@ -97,9 +98,9 @@ export function createTrackerCommand(settingsViewId: string): PluginCommandContr
           ...(folder ? { folder } : {}),
           spec: {
             statuses: [
-              { id: "todo", label: "未着手", category: "open" },
-              { id: "doing", label: "対応中", category: "open" },
-              { id: "done", label: "完了", category: "closed" }
+              { id: "todo", label: japanese ? "未着手" : "To do", category: "open" },
+              { id: "doing", label: japanese ? "対応中" : "In progress", category: "open" },
+              { id: "done", label: japanese ? "完了" : "Done", category: "closed" }
             ],
             fields: []
           }

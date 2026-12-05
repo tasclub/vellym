@@ -583,7 +583,11 @@ describe("ticket plugin", () => {
     expect(pluginResourceRelativePath(result.draft)).toBe(`${result.draft.name}.yaml`);
   });
 
-  it("creates a tracker with the standard statuses and opens its settings", async () => {
+  it.each([
+    { locale: "ja", labels: ["未着手", "対応中", "完了"] },
+    { locale: "en", labels: ["To do", "In progress", "Done"] },
+    { locale: "fr-CA", labels: ["To do", "In progress", "Done"] }
+  ])("creates a locale-appropriate tracker draft for $locale", async ({ locale, labels }) => {
     const command = activate().commands.get("ticket.create-tracker");
     if (!command) throw new Error("ticket.create-tracker was not registered");
     const stage = vi.fn(async (draft: import("@vellym/plugin-api").PluginResourceDraft) => {
@@ -591,8 +595,8 @@ describe("ticket plugin", () => {
       return { ok: true as const, name: draft.name, draft: { ...draft, name: draft.name } };
     });
     const result = await command.run({
-      locale: "ja",
-      input: { title: "開発チケット", folder: "30-実装" },
+      locale,
+      input: { title: "Development tickets", folder: "30-implementation" },
       records: () => [],
       createResource: stage
     });
@@ -603,12 +607,12 @@ describe("ticket plugin", () => {
       openView: "ticket-tracker-settings",
       draft: {
         kind: "TicketTracker",
-        folder: "30-実装",
+        folder: "30-implementation",
         spec: {
           statuses: [
-            { id: "todo", label: "未着手", category: "open" },
-            { id: "doing", label: "対応中", category: "open" },
-            { id: "done", label: "完了", category: "closed" }
+            { id: "todo", label: labels[0], category: "open" },
+            { id: "doing", label: labels[1], category: "open" },
+            { id: "done", label: labels[2], category: "closed" }
           ],
           fields: []
         }
