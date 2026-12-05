@@ -112,6 +112,7 @@ test.describe("DESIGN-A02", () => {
   test.use({ files: empty });
   test("shapes and Japanese text are drawn, styled, nudged, and saved within a second as drawn @DESIGN-A02", async ({ page, server, project }) => {
     await openCanvas(page, server, /accept-a/);
+    await page.getByTestId("design-zoom-trigger").click();
     await page.getByTestId("design-zoom-reset").click();
     const file = path.join(project.content, "design/+boards/home.yaml");
     const children = async () => (await readYaml(file)).spec.root.children as Saved[];
@@ -181,6 +182,7 @@ test.describe("DESIGN-A03", () => {
       { id: "hole", type: "ellipse", x: 380, y: 60, width: 60, height: 60, fills: [{ color: "#cc3333" }] }] } }) } });
   test("a pen curve, a subtract boolean that follows its children, and the exported result @DESIGN-A03", async ({ page, server, project }) => {
     await openCanvas(page, server, /accept-a/);
+    await page.getByTestId("design-zoom-trigger").click();
     await page.getByTestId("design-zoom-reset").click();
     const file = path.join(project.content, "design/+boards/home.yaml");
     const children = async () => (await readYaml(file)).spec.root.children as Saved[];

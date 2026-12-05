@@ -39,6 +39,7 @@ test.describe("DESIGN-C01", () => {
     // Making a component writes three files; under a full parallel run it can take more than 5s.
     await expect.poll(async () => (await componentFile().catch(() => undefined))?.kind, { timeout: 15_000 }).toBe("DesignComponent");
     const name = (await componentFile()).metadata.name as string;
+    await page.getByTestId("design-zoom-trigger").click();
     await page.getByTestId("design-zoom-fit").click();
 
     // Variants size: medium and small; a text property "label" bound in both.
@@ -53,6 +54,7 @@ test.describe("DESIGN-C01", () => {
     await type(page.getByTestId("design-property-name"), "label");
     await type(page.getByTestId("design-property-label-default"), "ボタン");
     // Both variants in view (the copy is drawn to the right of the first).
+    await page.getByTestId("design-zoom-trigger").click();
     await page.getByTestId("design-zoom-fit").click();
     for (const variant of ["medium", "medium-2"]) {
       await deep(page, board(`${name}#${variant}`).getByTestId("design-node-label"));
@@ -69,6 +71,7 @@ test.describe("DESIGN-C01", () => {
     await settle(page);
     await expect.poll(async () => (await instances()).length).toBe(2);
     const second = (await instances())[1]!.id;
+    await page.getByTestId("design-zoom-trigger").click();
     await page.getByTestId("design-zoom-fit").click();
     const placed = (await board("home").getByTestId(`design-node-${second}`).boundingBox())!;
     await page.mouse.click(placed.x + 3, placed.y + 3);
@@ -127,6 +130,7 @@ test.describe("DESIGN-C02", () => {
 
   test("a token with a dark mode, a shared text style on two texts, and switching the mode @DESIGN-C02", async ({ page, server, project }) => {
     await openCanvas(page, server, /tokens/);
+    await page.getByTestId("design-zoom-trigger").click();
     await page.getByTestId("design-zoom-reset").click();
     const host = page.getByTestId("design-board-home");
     const click = async (id: string) => { const b = (await host.getByTestId(`design-node-${id}`).boundingBox())!; await page.mouse.click(b.x + 4, b.y + 4); };
