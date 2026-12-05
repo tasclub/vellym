@@ -65,6 +65,20 @@ describe("file transactions", () => {
     expect(await fs.readdir(root)).toEqual(["old"]);
     expect(await fs.readFile(path.join(root, "old"), "utf8")).toBe("external change");
   });
+  it("retries the same input after an atomic save failure without leftovers", async () => {
+    const before = "# original comment\nbody: before\n";
+    const input = "# original comment\nbody: retained input\n";
+    await fs.writeFile(path.join(root, "page.yaml"), before);
+    const operations = [{ type: "update" as const, path: "page.yaml", content: input, expectedHash: fileHash(before) }];
+    faults.failAt = 1;
+    await expect(applyFileTransaction(root, operations)).rejects.toThrow("injected failure");
+    expect(await fs.readFile(path.join(root, "page.yaml"), "utf8")).toBe(before);
+    expect(await fs.readdir(root)).toEqual(["page.yaml"]);
+    faults.failAt = 0;
+    await applyFileTransaction(root, operations);
+    expect(await fs.readFile(path.join(root, "page.yaml"), "utf8")).toBe(input);
+    expect(await fs.readdir(root)).toEqual(["page.yaml"]);
+  });
   it("does not overwrite existing creates", async () => {
     await fs.writeFile(path.join(root, "old"), "before");
     await expect(applyFileTransaction(root, [{ type: "create", path: "old", content: "after" }]))
