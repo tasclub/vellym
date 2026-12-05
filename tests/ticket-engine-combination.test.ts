@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import type { PluginResourceRecord } from "@vellym/plugin-api";
-import { validateTrackerCombinations } from "../packages/ticket-engine/src/definitions.js";
+import { initialTicketSpec, readTrackers, validateTrackerCombinations } from "../packages/ticket-engine/src/definitions.js";
+import { buildTicketDraft } from "../packages/ticket-engine/src/commands.js";
+import { projectTicket } from "../packages/ticket-engine/src/projection.js";
 
 const statuses = [{ id: "open", category: "open" }, { id: "done", category: "closed" }];
 function tracker(relativePath: string, spec: Record<string, unknown> = {}): PluginResourceRecord {
@@ -55,5 +57,55 @@ describe("tracker combination warnings", () => {
       kanban: { orderField: "rank" },
       wbs: { orderField: "tree" }
     })])).toEqual([]);
+  });
+});
+
+describe("TICKET-MANUAL-B definition/draft boundaries", () => {
+  const fields = [
+    { id: "priority", type: "select", required: true, listColumn: true, options: [{ value: "high" }, { value: "low" }] },
+    { id: "owner", type: "text", required: true },
+    { id: "flag", type: "boolean" },
+    { id: "due", type: "date", listColumn: true },
+    { id: "points", type: "number", listColumn: true }
+  ];
+  const definition = (ordered = statuses) => readTrackers({ records: () => [
+    tracker("work/tracker.yaml", { statuses: ordered, fields })
+  ] })[0]!;
+
+  it("B01/B01b creates flat typed defaults in the owning +tickets folder with a ULID", () => {
+    const owner = definition();
+    const before = structuredClone(owner);
+    const draft = buildTicketDraft(owner, undefined, "ja");
+    expect(draft).toMatchObject({ kind: "Ticket", folder: "work/+tickets",
+      spec: { status: "open", fields: { priority: "high", flag: false } } });
+    expect(draft.name).toMatch(/^ticket-[0-9a-hjkmnp-tv-z]{26}$/);
+    expect(draft.spec).not.toHaveProperty("ticket");
+    expect(draft.spec.fields).toEqual({ priority: "high", flag: false });
+    expect(initialTicketSpec(definition([...statuses].reverse()))).toEqual({
+      status: "done", fields: { priority: "high", flag: false }
+    });
+    expect(owner).toEqual(before);
+    expect(draft.spec.status).toBe("open"); // Existing draft is not rewritten by reordered definitions.
+  });
+
+  it("B01c/B08 resolves column order and defaults without promoting non-list fields", () => {
+    expect(definition().fields.filter(f => f.listColumn).map(f => f.id)).toEqual(["priority", "due", "points"]);
+    expect(definition().fields.find(f => f.id === "owner")).toMatchObject({ required: true, listColumn: false });
+    const empty = readTrackers({ records: () => [tracker("empty/tracker.yaml", { statuses: [], fields: [] })] })[0]!;
+    expect(empty.fields).toEqual([]);
+    expect(empty.statuses).toEqual([]);
+    expect(initialTicketSpec(empty)).toEqual({});
+  });
+
+  it.each([undefined, "unknown", "open", "done"])("B01d/B06 indexes status %s and missing required values without mutating the record", status => {
+    const record: PluginResourceRecord = { kind: "Ticket", name: "ticket-example", title: "Example",
+      relativePath: "work/+tickets/ticket-example.yaml", readOnly: false,
+      spec: { ...(status === undefined ? {} : { status }), fields: { priority: "low", points: 9, due: "2026-09-01" } } };
+    const before = structuredClone(record);
+    const result = projectTicket([definition()], record)!;
+    expect(result.values).toMatchObject({ status: status ?? "", "field:points": 9, "field:due": "2026-09-01" });
+    expect(result.values.statusCategory).toBe(status === "done" ? "closed" : status === "open" ? "open" : undefined);
+    expect(result.diagnostics?.every(d => d.severity === "warning")).toBe(true);
+    expect(record).toEqual(before);
   });
 });
