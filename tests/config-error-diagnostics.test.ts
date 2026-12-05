@@ -1,7 +1,7 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { ConfigErrorDiagnostics } from "../packages/ui-react/src/shell/app.js";
+import { ConfigErrorDiagnostics, countUnreadableDocumentFiles } from "../packages/ui-react/src/shell/app.js";
 import type { Diagnostic } from "@vellym-internal/core";
 
 function renderDiagnostic(code: string, message: string): string {
@@ -20,6 +20,17 @@ function renderDiagnostic(code: string, message: string): string {
 }
 
 describe("configuration error diagnostics", () => {
+  it("counts one isolated unreadable document once, without counting unrelated diagnostics", () => {
+    const diagnostic = (file: string, code: string, severity: Diagnostic["severity"] = "error"): Diagnostic =>
+      ({ file, code, severity, message: "parser details" });
+    expect(countUnreadableDocumentFiles([
+      diagnostic("broken.yaml", "YAML_PARSE"),
+      diagnostic("broken.yaml", "READ_ERROR"),
+      diagnostic("valid.yaml", "INVALID_LOCALE"),
+      diagnostic("warning.yaml", "YAML_PARSE", "warning")
+    ])).toBe(1);
+    expect(countUnreadableDocumentFiles([])).toBe(0);
+  });
   it("shows the translated summary and original parser detail", () => {
     const html = renderDiagnostic(
       "CONFIG_YAML",

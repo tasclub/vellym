@@ -7,6 +7,8 @@ import path from "node:path";
 import AxeBuilder from "@axe-core/playwright";
 import { chromium } from "@playwright/test";
 
+// Checks migrated to e2e/core/{verify-core-legacy,search-perf}.spec.ts.
+// Keep this script and verify:core until batch 21 switches the old CI jobs.
 const LIMITS = {
   repositoryMs: 2_000,
   searchApiMs: 1_000,
