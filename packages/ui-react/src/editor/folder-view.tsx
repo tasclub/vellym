@@ -1,6 +1,7 @@
 import type { DocumentNavigationFolder } from "@vellym-internal/core";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { Button as AriaButton, Dialog, DialogTrigger, Popover } from "react-aria-components";
 import { fetchInitCatalog, type InitCatalog } from "../shared/api.js";
 import type { AddMode } from "./add-from-template-dialog.js";
 import { Icon } from "../shared/icon.js";
@@ -19,6 +20,7 @@ export function FolderView(props: {
   const { t } = useTranslation();
   const [catalog, setCatalog] = useState<InitCatalog>();
   const [failed, setFailed] = useState(false);
+  const [addOpen, setAddOpen] = useState(false);
   useEffect(() => {
     if (!props.onAdd) return;
     const controller = new AbortController();
@@ -29,27 +31,31 @@ export function FolderView(props: {
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
   }, [!!props.onAdd, props.language]);
-  const actions = props.onAdd && <section aria-label={t("templateAdd.add")}>
-    <h2>{t("templateAdd.add")}</h2>
-    <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-3)" }}>
+  const actions = props.onAdd && <DialogTrigger isOpen={addOpen} onOpenChange={setAddOpen}>
+    <AriaButton data-testid="folder-add" className={styles.addButton}>{t("templateAdd.add")}</AriaButton>
+    <Popover className={styles.addPopover}>
+    <Dialog aria-label={t("templateAdd.add")} className={styles.addDialog}>
+    <div>
     <div>
     <Button data-testid="folder-add-template" disabled={!catalog}
-      onClick={() => catalog && props.onAdd?.({ kind: "template" }, catalog)}>{t("templateAdd.templateAction")}</Button>
+      onClick={() => { if (catalog) { setAddOpen(false); props.onAdd?.({ kind: "template" }, catalog); } }}>{t("templateAdd.templateAction")}</Button>
     <p>{t("templateAdd.templateDescription")}</p>
     </div>
     {[...new Set(catalog?.resources.map(item => item.group) ?? [])].map(group =>
       <div key={group}><Button data-testid="folder-add-resource"
-        onClick={() => catalog && props.onAdd?.({ kind: "resource", group }, catalog)}>
+        onClick={() => { if (catalog) { setAddOpen(false); props.onAdd?.({ kind: "resource", group }, catalog); } }}>
         {group}
       </Button><p>{t("templateAdd.resourceDescription")}</p></div>)}
     <div>
     <Button data-testid="folder-add-set" disabled={!catalog}
-      onClick={() => catalog && props.onAdd?.({ kind: "set" }, catalog)}>{t("templateAdd.setAction")}</Button>
+      onClick={() => { if (catalog) { setAddOpen(false); props.onAdd?.({ kind: "set" }, catalog); } }}>{t("templateAdd.setAction")}</Button>
     <p>{t("templateAdd.setDescription")}</p>
     </div>
     {failed && <p role="alert">{t("templateAdd.failed")}</p>}
     </div>
-  </section>;
+    </Dialog>
+    </Popover>
+  </DialogTrigger>;
   if (!props.folder) {
     return (
       <section className={styles.empty} aria-labelledby="empty-title">
@@ -70,10 +76,12 @@ export function FolderView(props: {
   return (
     <section className={styles.folder} aria-labelledby="folder-title">
       <header>
+        <div>
         <p>{t("folder.kicker")}</p>
         <h1 id="folder-title">{props.folder.title}</h1>
+        </div>
+        {actions}
       </header>
-      {actions}
       {props.folder.children.length === 0 ? (
         <p className={styles.emptyRow}>{t("folder.emptyRow")}</p>
       ) : (

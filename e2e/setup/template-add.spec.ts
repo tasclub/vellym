@@ -20,6 +20,7 @@ const test = base.extend({
 test("creates and opens a named document in the current folder @CORE-MANUAL-E01", async ({ page, server, project }, testInfo) => {
   await page.goto(server);
   await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
+  await page.getByTestId("folder-add").click();
   await expect(page.getByTestId("folder-add-resource")).toHaveCount(0);
   await expect(page.getByTestId("folder-add-template")).toHaveText("Create a document");
   await expect(page.getByTestId("folder-add-set")).toHaveText("Create multiple items");
@@ -43,6 +44,7 @@ test("creates and opens a named document in the current folder @CORE-MANUAL-E01"
   await page.reload();
   await expect(page.getByRole("heading", { level: 1, name: "Our decision" })).toBeVisible();
   await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
+  await page.getByTestId("folder-add").click();
   await page.getByTestId("folder-add-template").click();
   await page.getByTestId("template-add-option-decision").check();
   await page.getByTestId("template-add-name").fill("Another decision");
@@ -56,6 +58,7 @@ test("adds two distinct sprint folders with a required name @CORE-MANUAL-E03", a
   await page.goto(server);
   await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
   for (let index = 0; index < 2; index++) {
+    await page.getByTestId("folder-add").click();
     await page.getByTestId("folder-add-set").click();
     await page.getByTestId("template-add-option-sprint").check();
     await expect(page.getByTestId("template-add-create")).toBeDisabled();
@@ -74,6 +77,7 @@ test("previews existing files and unavailable contributions as skips", async ({ 
   await writeFile(path.join(project.content, "target/roadmap.yaml"), "Existing user file\n");
   await page.goto(server);
   await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
+  await page.getByTestId("folder-add").click();
   await page.getByTestId("folder-add-set").click();
   await page.getByTestId("template-add-option-planning").check();
   const preview = page.getByTestId("template-add-preview");
@@ -102,6 +106,7 @@ test("hides the guide opt-in when absent and refuses a stale preview without cre
   await unlink(path.join(project.root, "VELLYM.md"));
   await page.goto(server);
   await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
+  await page.getByTestId("folder-add").click();
   await page.getByTestId("folder-add-template").click();
   await page.getByTestId("template-add-option-decision").check();
   await page.getByTestId("template-add-name").fill("Stale decision");
@@ -123,6 +128,7 @@ test.describe("plugin contributions", () => {
   test("creates a plugin management resource and one record @CORE-MANUAL-E02", async ({ page, server, project }) => {
     await page.goto(server);
     await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
+    await page.getByTestId("folder-add").click();
     const addResource = page.getByTestId("folder-add-resource");
     await expect(addResource).toHaveText("Create ticket management");
     await addResource.click();
@@ -142,6 +148,7 @@ test.describe("plugin contributions", () => {
     }).toBe(1);
     await expect(page.getByRole("heading", { level: 1, name: "New fixture task" })).toBeVisible();
     await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
+    await page.getByTestId("folder-add").click();
     await page.getByTestId("folder-add-resource").click();
     await page.getByTestId("template-add-option-tickets:work").check();
     await expect(page.getByTestId("template-add-preview")).toContainText("Skip");
@@ -162,6 +169,7 @@ japanese("Japanese template selection is accessible at 768px", async ({ page, se
   await page.goto(server);
   await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
   await page.setViewportSize({ width: 768, height: 1024 });
+  await page.getByTestId("folder-add").click();
   await expect(page.getByTestId("folder-add-template")).toHaveText("文書を作る");
   await expect(page.getByTestId("folder-add-set")).toHaveText("まとめて作る");
   await page.getByTestId("folder-add-template").click();
@@ -175,7 +183,7 @@ japanese("Japanese template selection is accessible at 768px", async ({ page, se
   await page.screenshot({ path: testInfo.outputPath("template-ja-768.png") });
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  await expect(page.getByTestId("folder-add-template")).toBeFocused();
+  await expect(page.getByTestId("folder-add")).toBeFocused();
 });
 
 test("uses an arbitrary plugin group without ticket-specific classification", async ({ page, server }) => {
@@ -187,6 +195,7 @@ test("uses an arbitrary plugin group without ticket-specific classification", as
   });
   await page.goto(server);
   await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
+  await page.getByTestId("folder-add").click();
   await expect(page.getByTestId("folder-add-resource")).toHaveText("Custom resources");
   await page.getByTestId("folder-add-resource").click();
   await expect(page.getByTestId("template-add-option-custom:thing")).toBeVisible();
@@ -201,7 +210,7 @@ test("does not expose creation in a static build", async ({ project, staticServe
   await page.goto(`${origin}/site/`);
   await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Target folder" })).toBeVisible();
-  for (const id of ["folder-add-template", "folder-add-resource", "folder-add-set"]) {
+  for (const id of ["folder-add", "folder-add-template", "folder-add-resource", "folder-add-set"]) {
     await expect(page.getByTestId(id)).toHaveCount(0);
   }
 });
