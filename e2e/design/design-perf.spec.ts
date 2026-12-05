@@ -95,6 +95,7 @@ test("40 boards × 300 nodes: pan, zoom, drag, redraw and first display stay wit
   await page.keyboard.up("Control");
 
   // Drag one rectangle (the real move: select, press, 120 moves, release).
+  await page.getByTestId("design-zoom-trigger").click();
   await page.getByTestId("design-zoom-reset").click();
   const target = page.getByTestId("design-board-b0").getByTestId("design-node-c0");
   const box = (await target.boundingBox())!;

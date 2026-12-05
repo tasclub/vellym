@@ -28,6 +28,7 @@ test("the target frame is shown, Ctrl/Cmd draws one frame up, and an undo remove
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${server}/en/pages/topic/`);
   await openTreeRow(page, { name: /target-canvas/ });
+  await page.getByTestId("design-zoom-trigger").click();
   await page.getByTestId("design-zoom-reset").click();
   const main = (await page.getByTestId("design-board-screen").getByTestId("design-node-main").boundingBox())!;
   const at = { x: main.x + 200, y: main.y + 150 };

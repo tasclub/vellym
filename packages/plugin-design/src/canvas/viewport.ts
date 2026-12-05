@@ -70,11 +70,12 @@ export function useViewport({ hand, onHand, bounds, selected, pageKey }: {
     } else view.current = fitted;
     apply();
   };
-  const reset = () => {
+  const setZoom = (scale: number) => {
     const el = viewport.current;
-    if (el) view.current = zoomAt(view.current, 1, el.clientWidth / 2, el.clientHeight / 2);
+    if (el) view.current = zoomAt(view.current, scale, el.clientWidth / 2, el.clientHeight / 2);
     apply();
   };
+  const reset = () => setZoom(1);
   useLayoutEffect(() => {
     view.current = { x: 40, y: 60, scale: 1 };
     apply();
@@ -179,5 +180,5 @@ export function useViewport({ hand, onHand, bounds, selected, pageKey }: {
       el.removeEventListener("blur", blur);
     };
   }, []);
-  return { viewport, world, zoomLabel, fit, reset, show };
+  return { viewport, world, zoomLabel, fit, reset, show, setZoom, currentZoom: () => view.current.scale };
 }

@@ -49,6 +49,7 @@ test("variants, properties, nested overrides and detaching @DESIGN-C01", async (
   await page.goto(server);
   await openTreeRow(page, { name: /variant-canvas/ });
   await expect(host(page, "board").getByTestId("design-node-btn")).toBeVisible();
+  await page.getByTestId("design-zoom-trigger").click();
   await page.getByTestId("design-zoom-fit").click();
 
   // An axis turns the component into a set of variants; duplicating makes the next one.

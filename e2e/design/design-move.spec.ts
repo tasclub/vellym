@@ -43,6 +43,7 @@ async function open(page: Page, server: string) {
   await openTreeRow(page, { name: /move-canvas/ });
   await expect(page.getByTestId("design-node-a")).toBeVisible();
   // Work at 100% so screen pixels equal design pixels.
+  await page.getByTestId("design-zoom-trigger").click();
   await page.getByTestId("design-zoom-reset").click();
 }
 async function centre(page: Page, testId: string) {

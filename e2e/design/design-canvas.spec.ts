@@ -112,7 +112,7 @@ test.describe("canvas creation", () => {
     await page.getByTestId("design-hand").click();
     await expect(page.getByTestId("design-hand")).toHaveAttribute("aria-pressed", "true");
     await expect(page.getByTestId("design-hand")).not.toHaveCSS("background-color",
-      await page.getByTestId("design-zoom-reset").evaluate(element => getComputedStyle(element).backgroundColor));
+      await page.getByTestId("design-zoom-trigger").evaluate(element => getComputedStyle(element).backgroundColor));
     await page.screenshot({ path: testInfo.outputPath("full-canvas.png") });
     await page.reload();
     await expect(page.getByRole("button", { name: /^ボード [12]$/ })).toHaveCount(2);
@@ -202,6 +202,57 @@ test("wheel, cursor-centered zoom, hand and space drag only transform the world 
   await expect(page.getByTestId("design-zoom")).toHaveText("100%");
 });
 
+test("zoom menu maintains the viewport center and supports keyboard navigation @DESIGN-A01", async ({ page, server }) => {
+  await openCanvas(page, server);
+  const trigger = page.getByTestId("design-zoom-trigger"), viewport = page.getByTestId("design-viewport");
+  const size = await viewport.evaluate(el => ({ width: el.clientWidth, height: el.clientHeight }));
+  const center = (v: { x: number; y: number; scale: number }) => ({ x: (size.width / 2 - v.x) / v.scale, y: (size.height / 2 - v.y) / v.scale });
+  const initial = center(await view(page));
+  for (const percent of [25, 100, 400]) {
+    await trigger.click();
+    await page.getByRole("menuitem", { name: `${percent}%`, exact: true }).click();
+    const current = await view(page), point = center(current);
+    expect(current.scale).toBe(percent / 100);
+    expect(point.x).toBeCloseTo(initial.x, 2);
+    expect(point.y).toBeCloseTo(initial.y, 2);
+    await expect(page.getByTestId("design-zoom")).toHaveText(`${percent}%`);
+    await expect(page.getByTestId("design-board-stage")).toHaveAttribute("data-design-scale", String(percent / 100));
+  }
+  await trigger.focus();
+  await page.keyboard.press("Enter");
+  await expect(page.getByTestId("design-zoom-selection")).toBeDisabled();
+  await page.keyboard.press("End");
+  await expect(page.getByTestId("design-zoom-fit")).toBeFocused();
+  await page.keyboard.press("Home");
+  await page.keyboard.press("Enter");
+  expect((await view(page)).scale).toBe(4);
+  await trigger.press("Space");
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  expect((await view(page)).scale).toBe(3);
+  await trigger.press("Enter");
+  await page.keyboard.press("Escape");
+  await expect(trigger).toBeFocused();
+  await expect(trigger).toHaveAttribute("aria-expanded", "false");
+  await trigger.click();
+  await page.getByRole("menuitem", { name: "5%", exact: true }).click();
+  await trigger.click();
+  await page.keyboard.press("ArrowDown");
+  await page.keyboard.press("Enter");
+  expect((await view(page)).scale).toBeCloseTo(0.05);
+  const rect = (await viewport.boundingBox())!;
+  await page.mouse.move(rect.x + rect.width / 2, rect.y + rect.height / 2);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -25);
+  await page.keyboard.up("Control");
+  await expect.poll(async () => (await view(page)).scale).toBeGreaterThan(0.05);
+  await expect(page.getByTestId("design-zoom")).toHaveText(`${Math.round((await view(page)).scale * 100)}%`);
+  await trigger.click();
+  await page.keyboard.press("ArrowUp");
+  await expect(page.getByTestId("design-zoom-fit")).toBeFocused();
+  await page.keyboard.press("Escape");
+});
+
 test("fit all, board labels, selection, annotations and offscreen boards @DESIGN-A01", async ({ page, server }, testInfo) => {
   await openCanvas(page, server);
   const viewport = page.getByTestId("design-viewport");
@@ -277,6 +328,7 @@ test("static build preserves boards, notes and navigation without editing @DESIG
   await expect(page.getByTestId("design-add-board")).toHaveCount(0);
   await expect(page.getByTestId("design-board-first-board").getByTestId("design-node-root")).toHaveCSS("width", "240px");
   await expect(page.getByTestId("design-note")).toHaveCount(2);
+  await page.getByTestId("design-zoom-trigger").click();
   await page.getByTestId("design-zoom-fit").click();
   expect((await view(page)).scale).toBeLessThan(1);
   await page.getByTestId("design-page-second").click();
@@ -293,6 +345,7 @@ test.use({ allowedErrors: [/status of 500 \(Internal Server Error\) \(http:\/\/1
 test("a board from New board is selected and brought into view, once, whatever arrives first @DESIGN-A01", async ({ page, server }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await openCanvas(page, server);
+  await page.getByTestId("design-zoom-trigger").click();
   await page.getByTestId("design-zoom-reset").click();
   const area = (await page.getByTestId("design-viewport").boundingBox())!;
   const inView = async (name: string) => {
@@ -315,6 +368,7 @@ test("a board from New board is selected and brought into view, once, whatever a
   // Zoomed out only as much as needed (a 390×844 board fits the view below 100%).
   expect((await view(page)).scale).toBeLessThanOrEqual(1);
   // Later data does not move the view back to it.
+  await page.getByTestId("design-zoom-trigger").click();
   await page.getByTestId("design-zoom-fit").click();
   const fitted = await view(page);
   await page.waitForTimeout(800);

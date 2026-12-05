@@ -9,6 +9,7 @@ import canvasCss from "../design.css";
 import { Pages } from "./pages.js";
 import { Notes } from "./notes.js";
 import { useViewport, type Bounds } from "./viewport.js";
+import { ZoomControl } from "./zoom-control.js";
 import { useDesignEdit } from "../edit/use-edit.js";
 import { children, indexBoard, parents, selectable, type Selection } from "../edit/selection.js";
 import { Overlay } from "./overlay.js";
@@ -315,7 +316,7 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
   // The toolbar is one tab stop: the arrows move between its controls (roving tabindex).
   const toolbar = useRef<HTMLDivElement>(null), toolbarFocus = useRef<HTMLElement | null>(null);
   const toolbarItems = () => [...toolbar.current?.querySelectorAll<HTMLElement>("button:not([disabled]), select:not([disabled])") ?? []]
-    .filter(item => item.offsetParent !== null);
+    .filter(item => item.offsetParent !== null && !item.closest('[role="menu"]'));
   useLayoutEffect(() => {
     const items = toolbarItems();
     const current = items.includes(toolbarFocus.current as HTMLElement) ? toolbarFocus.current : items[0];
@@ -349,13 +350,7 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
         aria-label={t("createBoard")} title={t("createBoard")}
         disabled={drawn.busy} onClick={() => { void drawn.addBoard(); }}><DesignIcon name="addBoard" /></button>}
       <span className="design-toolbar-spacer" />
-      <button type="button" className="design-icon-button" data-testid="design-zoom-reset" aria-label={t("actualSize")} title={t("actualSize")}
-        onClick={navigation.reset}><DesignIcon name="actualSize" /></button>
-      <button type="button" className="design-icon-button" data-testid="design-zoom-fit" aria-label={t("fitAll")} title={t("fitAll")}
-        onClick={() => navigation.fit()}><DesignIcon name="fitAll" /></button>
-      <button type="button" className="design-icon-button" data-testid="design-zoom-selection" aria-label={t("fitSelection")} title={t("fitSelection")}
-        disabled={!selected.length} onClick={() => navigation.fit(true)}><DesignIcon name="fitSelection" /></button>
-      <output ref={navigation.zoomLabel} aria-label={t("zoom")} data-testid="design-zoom" className="design-zoom-value">100%</output>
+      <ZoomControl navigation={navigation} selected={!!selected.length} t={t} />
       <button type="button" className="design-icon-button" data-testid="design-rulers-toggle" aria-pressed={rulers} aria-label={t("rulers")} title={t("rulers")}
         onClick={() => setRulers(value => !value)}><DesignIcon name="rulers" /></button>
       <ModeSwitch modifiers={resolution.modifiers} modes={shownModes} locale={locale} onChange={next => {

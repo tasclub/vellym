@@ -36,6 +36,7 @@ test("the board exported as SVG looks like the canvas (at most 5% of pixels diff
   await page.goto(server);
   await openTreeRow(page, { name: /export-canvas/ });
   await expect(page.getByTestId("design-node-label")).toBeVisible();
+  await page.getByTestId("design-zoom-trigger").click();
   await page.getByTestId("design-zoom-reset").click();
 
   await page.getByTestId("design-export-open").click();
@@ -109,6 +110,7 @@ strokeTest("inside, outside and per-side strokes in the SVG look like the canvas
   await page.setViewportSize({ width: 1600, height: 1000 });
   await page.goto(server);
   await openTreeRow(page, { name: /stroke-canvas/ });
+  await page.getByTestId("design-zoom-trigger").click();
   await page.getByTestId("design-zoom-reset").click();
   await page.getByTestId("design-export-open").click();
   const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("design-export-run").click()]);

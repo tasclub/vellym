@@ -41,6 +41,7 @@ test("booleans, groups, frames and masks from the toolbar, the panel and keys @D
   await page.goto(server);
   await openTreeRow(page, { name: /bool-canvas/ });
   await expect(page.getByTestId("design-node-a")).toBeVisible();
+  await page.getByTestId("design-zoom-trigger").click();
   await page.getByTestId("design-zoom-reset").click();
 
   // Subtract b from a from the toolbar: one boolean that takes a's look; then union from the panel.

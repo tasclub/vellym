@@ -61,6 +61,7 @@ test("a grid layout from the panel, its cells on the canvas, and children dragge
   await page.goto(server);
   await openTreeRow(page, { name: /grid-canvas/ });
   await expect(node(page, "a")).toBeVisible();
+  await page.getByTestId("design-zoom-trigger").click();
   await page.getByTestId("design-zoom-reset").click();
 
   await click(page, node(page, "grid"), { at: { x: 5, y: 220 } });

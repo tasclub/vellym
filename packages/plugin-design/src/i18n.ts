@@ -482,6 +482,8 @@ export const designText = {
   fitAll: { ja: "全体を表示（Shift+1）", en: "Zoom to fit all (Shift+1)" },
   fitSelection: { ja: "選択に合わせる（Shift+2）", en: "Zoom to selection (Shift+2)" },
   zoom: { ja: "ズーム", en: "Zoom" },
+  zoomIn: { ja: "拡大", en: "Zoom in" },
+  zoomOut: { ja: "縮小", en: "Zoom out" },
   emptyCanvasStatic: { ja: "このページにはボードがありません", en: "There are no boards on this page." },
   defaultMode: { ja: "既定", en: "Default" },
   emptyCanvas: { ja: "フレーム（F）でボードを作る", en: "Create a board with Frame (F)" },

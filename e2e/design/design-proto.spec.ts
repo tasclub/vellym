@@ -39,6 +39,7 @@ test("interactions from the panel and by dragging to a board, the starting point
   await page.goto(server);
   await openTreeRow(page, { name: /proto-canvas/ });
   await expect(page.getByTestId("design-board-home")).toBeVisible();
+  await page.getByTestId("design-zoom-trigger").click();
   await page.getByTestId("design-zoom-reset").click();
 
   // On click, navigate to "next" with a 200ms ease-in dissolve.

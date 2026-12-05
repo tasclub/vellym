@@ -39,6 +39,7 @@ test("from a blank canvas: a board, every shape, an image, saved YAML and deleti
   await page.goto(server);
   await openTreeRow(page, { name: /Blank/ });
   await expect(page.getByTestId("design-empty")).toBeVisible();
+  await page.getByTestId("design-zoom-trigger").click();
   await page.getByTestId("design-zoom-reset").click();
   const viewport = (await page.getByTestId("design-viewport").boundingBox())!;
   const at = (x: number, y: number) => ({ x: viewport.x + x, y: viewport.y + y });

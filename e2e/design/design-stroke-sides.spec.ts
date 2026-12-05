@@ -53,6 +53,7 @@ test("bottom only, right on the centre line, and custom widths outside with a gr
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto(`${server}/en/pages/topic/`);
   await openTreeRow(page, { name: /sides-canvas/ });
+  await page.getByTestId("design-zoom-trigger").click();
   await page.getByTestId("design-zoom-reset").click();
 
   // The header: a 1px rule on its bottom only, inside.

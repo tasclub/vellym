@@ -44,6 +44,7 @@ async function open(page: Page, server: string) {
   await page.goto(server);
   await openTreeRow(page, { name: /parts-canvas/ });
   await expect(page.getByTestId("design-node-card")).toBeVisible();
+  await page.getByTestId("design-zoom-trigger").click();
   await page.getByTestId("design-zoom-reset").click();
 }
 const board = (page: Page, name = "board") => page.getByTestId(`design-board-${name}`);
@@ -87,6 +88,7 @@ test("make a component, place instances, follow it, override, reset, go to it an
 
   expect((await children(project.content)).map(child => child.id)).toEqual(["card", "instance-1", "instance-2"]);
   // Everything in view (the main component is to the right of the board).
+  await page.getByTestId("design-zoom-trigger").click();
   await page.getByTestId("design-zoom-fit").click();
   // Changing the main component changes every instance at once.
   await click(page, board(page, name).getByTestId("design-node-dot"), "Control");

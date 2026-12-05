@@ -30,6 +30,7 @@ test("the pen draws curves and closed paths, and their points are edited @DESIGN
   await page.goto(server);
   await openTreeRow(page, { name: /pen-canvas/ });
   await expect(page.getByTestId("design-node-root")).toBeVisible();
+  await page.getByTestId("design-zoom-trigger").click();
   await page.getByTestId("design-zoom-reset").click();
   const root = (await page.getByTestId("design-node-root").boundingBox())!;
   const at = (x: number, y: number) => ({ x: root.x + x, y: root.y + y });

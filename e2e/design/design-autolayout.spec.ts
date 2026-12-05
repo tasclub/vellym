@@ -42,6 +42,7 @@ async function open(page: Page, server: string) {
   await page.goto(server);
   await openTreeRow(page, { name: /layout-canvas/ });
   await expect(page.getByTestId("design-node-a")).toBeVisible();
+  await page.getByTestId("design-zoom-trigger").click();
   await page.getByTestId("design-zoom-reset").click();
 }
 const box = async (page: Page, id: string) => (await page.getByTestId(`design-node-${id}`).boundingBox())!;

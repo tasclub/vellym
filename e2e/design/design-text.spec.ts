@@ -33,6 +33,7 @@ async function open(page: Page, server: string) {
   await page.goto(server);
   await openTreeRow(page, { name: /text-canvas/ });
   await expect(page.getByTestId("design-node-title")).toBeVisible();
+  await page.getByTestId("design-zoom-trigger").click();
   await page.getByTestId("design-zoom-reset").click();
 }
 
@@ -171,6 +172,7 @@ tokenTest.describe("text tokens", () => {
     await page.setViewportSize({ width: 1600, height: 1100 });
     await page.goto(server);
     await openTreeRow(page, { name: /type-canvas/ });
+    await page.getByTestId("design-zoom-trigger").click();
     await page.getByTestId("design-zoom-reset").click();
     const body = page.getByTestId("design-board-board").getByTestId("design-node-body");
     const box = (await body.boundingBox())!;
@@ -211,6 +213,7 @@ tokenTest.describe("text tokens", () => {
     await page.setViewportSize({ width: 1600, height: 1100 });
     await page.goto(server);
     await openTreeRow(page, { name: /type-canvas/ });
+    await page.getByTestId("design-zoom-trigger").click();
     await page.getByTestId("design-zoom-reset").click();
     await expect(page.getByTestId("design-board-font-missing-board")).toHaveCount(0);
     const label = page.getByTestId("design-board-board").getByTestId("design-node-label");

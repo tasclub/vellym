@@ -42,6 +42,7 @@ async function open(page: Page, server: string) {
   await page.goto(server);
   await openTreeRow(page, { name: /constraint-canvas/ });
   await expect(page.getByTestId("design-node-a")).toBeVisible();
+  await page.getByTestId("design-zoom-trigger").click();
   await page.getByTestId("design-zoom-reset").click();
 }
 async function click(page: Page, id: string, at?: { x: number; y: number }, modifier?: "Control") {

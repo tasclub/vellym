@@ -38,6 +38,7 @@ async function open(page: Page, server: string) {
   await page.goto(server);
   await openTreeRow(page, { name: /svg-canvas/ });
   await expect(page.getByTestId("design-node-card")).toBeVisible();
+  await page.getByTestId("design-zoom-trigger").click();
   await page.getByTestId("design-zoom-reset").click();
   return uploads;
 }

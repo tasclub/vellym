@@ -127,13 +127,16 @@ test("nested, deep, multiple, locked and hidden selection @DESIGN-A01", async ({
     Number(getComputedStyle(element).boxShadow.match(/([\d.]+)px(?: inset)?$/)![1]) *
     Number((element.closest('[data-testid="design-board-stage"]') as HTMLElement).dataset.designScale));
   expect(thickness).toBeCloseTo(2, 3);
+  await page.getByTestId("design-zoom-trigger").click();
   await page.getByTestId("design-zoom-selection").click();
   await assertAligned();
   expect((await new AxeBuilder({ page }).include('[data-testid="design-canvas"]').analyze()).violations).toEqual([]);
   await page.screenshot({ path: info.outputPath("selection.png") });
   await page.getByTestId("design-page-two").click();
   await selected(page, []);
+  await page.getByTestId("design-zoom-trigger").click();
   await expect(page.getByTestId("design-zoom-selection")).toBeDisabled();
+  await page.keyboard.press("Escape");
 });
 
 test("marquee selects overlapping children or a fully enclosed board @DESIGN-A01", async ({ page, server }) => {
