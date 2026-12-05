@@ -110,7 +110,7 @@ export function AddFromTemplateDialog(props: {
         </select>
       </label>}
       <fieldset disabled={busy || conflict}>
-        <legend>{t("templateAdd.choose")}</legend>
+        <legend>{t(props.mode.kind === "set" ? "templateAdd.chooseSet" : "templateAdd.chooseTemplate")}</legend>
         <div style={{ maxHeight: "30vh", overflow: "auto" }}>
           {visible.map(item => <label key={item.id} style={{ display: "block", paddingBlock: "var(--space-2)" }}>
             <input type="radio" name="add-definition" data-testid={`template-add-option-${item.id}`}

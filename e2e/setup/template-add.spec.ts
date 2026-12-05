@@ -21,6 +21,8 @@ test("creates and opens a named document in the current folder @CORE-MANUAL-E01"
   await page.goto(server);
   await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
   await expect(page.getByTestId("folder-add-resource")).toHaveCount(0);
+  await expect(page.getByTestId("folder-add-template")).toHaveText("Create a document");
+  await expect(page.getByTestId("folder-add-set")).toHaveText("Create multiple items");
   await page.getByTestId("folder-add-template").click();
   await page.getByTestId("template-add-role").selectOption("decisions");
   await expect(page.getByTestId("template-add-option-vision")).toHaveCount(0);
@@ -40,6 +42,14 @@ test("creates and opens a named document in the current folder @CORE-MANUAL-E01"
   expect(await readFile(path.join(project.root, "VELLYM.md"), "utf8")).toContain("vellym:guide:add-template-decision");
   await page.reload();
   await expect(page.getByRole("heading", { level: 1, name: "Our decision" })).toBeVisible();
+  await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
+  await page.getByTestId("folder-add-template").click();
+  await page.getByTestId("template-add-option-decision").check();
+  await page.getByTestId("template-add-name").fill("Another decision");
+  await expect(page.getByTestId("template-add-create")).toBeEnabled();
+  await page.getByTestId("template-add-create").click();
+  await expect(page.getByRole("heading", { level: 1, name: "Another decision" })).toBeVisible();
+  expect(await readFile(path.join(project.content, "target/another-decision.yaml"), "utf8")).toContain("Another decision");
 });
 
 test("adds two distinct sprint folders with a required name @CORE-MANUAL-E03", async ({ page, server, project }) => {
@@ -131,6 +141,13 @@ test.describe("plugin contributions", () => {
       return files.length;
     }).toBe(1);
     await expect(page.getByRole("heading", { level: 1, name: "New fixture task" })).toBeVisible();
+    await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
+    await page.getByTestId("folder-add-resource").click();
+    await page.getByTestId("template-add-option-tickets:work").check();
+    await expect(page.getByTestId("template-add-preview")).toContainText("Skip");
+    await expect(page.getByTestId("template-add-create")).toBeEnabled();
+    await page.getByTestId("template-add-create").click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
   });
 });
 
@@ -145,6 +162,8 @@ japanese("Japanese template selection is accessible at 768px", async ({ page, se
   await page.goto(server);
   await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
   await page.setViewportSize({ width: 768, height: 1024 });
+  await expect(page.getByTestId("folder-add-template")).toHaveText("文書を作る");
+  await expect(page.getByTestId("folder-add-set")).toHaveText("まとめて作る");
   await page.getByTestId("folder-add-template").click();
   await page.getByTestId("template-add-role").selectOption("decisions");
   await page.getByTestId("template-add-option-decision").check();
@@ -157,6 +176,21 @@ japanese("Japanese template selection is accessible at 768px", async ({ page, se
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
   await expect(page.getByTestId("folder-add-template")).toBeFocused();
+});
+
+test("uses an arbitrary plugin group without ticket-specific classification", async ({ page, server }) => {
+  await page.route("**/api/v1/setup/catalog?*", async route => {
+    const response = await route.fetch();
+    const body = await response.json();
+    body.data.resources = [{ id: "custom:thing", group: "Custom resources", title: "Thing", description: "Custom template" }];
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto(server);
+  await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
+  await expect(page.getByTestId("folder-add-resource")).toHaveText("Custom resources");
+  await page.getByTestId("folder-add-resource").click();
+  await expect(page.getByTestId("template-add-option-custom:thing")).toBeVisible();
+  await expect(page.getByRole("dialog")).toContainText("Custom template");
 });
 
 test("does not expose creation in a static build", async ({ project, staticServer, page }) => {

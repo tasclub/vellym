@@ -29,18 +29,27 @@ export function FolderView(props: {
       .catch(() => { if (!controller.signal.aborted) setFailed(true); });
     return () => controller.abort();
   }, [!!props.onAdd, props.language]);
-  const actions = props.onAdd && <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-3)" }}>
+  const actions = props.onAdd && <section aria-label={t("templateAdd.add")}>
+    <h2>{t("templateAdd.add")}</h2>
+    <div style={{ display: "flex", flexWrap: "wrap", gap: "var(--space-3)" }}>
+    <div>
     <Button data-testid="folder-add-template" disabled={!catalog}
       onClick={() => catalog && props.onAdd?.({ kind: "template" }, catalog)}>{t("templateAdd.templateAction")}</Button>
+    <p>{t("templateAdd.templateDescription")}</p>
+    </div>
     {[...new Set(catalog?.resources.map(item => item.group) ?? [])].map(group =>
-      <Button key={group} data-testid="folder-add-resource"
+      <div key={group}><Button data-testid="folder-add-resource"
         onClick={() => catalog && props.onAdd?.({ kind: "resource", group }, catalog)}>
         {group}
-      </Button>)}
+      </Button><p>{t("templateAdd.resourceDescription")}</p></div>)}
+    <div>
     <Button data-testid="folder-add-set" disabled={!catalog}
       onClick={() => catalog && props.onAdd?.({ kind: "set" }, catalog)}>{t("templateAdd.setAction")}</Button>
+    <p>{t("templateAdd.setDescription")}</p>
+    </div>
     {failed && <p role="alert">{t("templateAdd.failed")}</p>}
-  </div>;
+    </div>
+  </section>;
   if (!props.folder) {
     return (
       <section className={styles.empty} aria-labelledby="empty-title">
