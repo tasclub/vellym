@@ -25,6 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     permissions:
       contents: read
+      actions: read # Read same-commit CI evidence; never dispatch or write CI.
       id-token: write # npm Trusted Publishing の認証と provenance の署名に必要
     env:
       RELEASE_TAG: ${{ inputs.tag || github.event.release.tag_name }}
@@ -42,6 +43,32 @@ jobs:
           node-version: 24
           cache: npm
       - run: npm ci
+      - name: Require successful same-commit release CI
+        uses: actions/github-script@v9
+        with:
+          script: |
+            const { execFileSync } = require('node:child_process');
+            const sha = execFileSync('git', ['rev-parse', 'HEAD'], { encoding: 'utf8' }).trim();
+            const runs = await github.paginate(github.rest.actions.listWorkflowRuns, {
+              ...context.repo, workflow_id: 'ci.yml', head_sha: sha,
+              event: 'workflow_dispatch', status: 'success', per_page: 100
+            });
+            for (const run of runs) {
+              if (run.head_sha !== sha || run.conclusion !== 'success') continue;
+              const jobs = await github.paginate(github.rest.actions.listJobsForWorkflowRun, {
+                ...context.repo, run_id: run.id, filter: 'latest', per_page: 100
+              });
+              const required = [
+                'test (22)', 'test (24)', 'core', 'unit (22)', 'unit (24)',
+                'integration-security', 'e2e', 'release-regression', 'release-perf',
+                ...['core', 'tickets', 'kanban', 'wbs', 'design', 'all'].map(c => `packed (${c})`)
+              ];
+              if (!required.every(name => jobs.some(j => j.name === name && j.conclusion === 'success'))) continue;
+              core.info(`Release commit ${sha}: ${run.html_url}`);
+              await core.summary.addRaw(`Release commit: ${sha}\n\nCI evidence: ${run.html_url}\n`).write();
+              return;
+            }
+            core.setFailed(`No complete release-candidate CI for ${sha}. Run CI on the exact release commit with release_candidate=true; weekly benchmarks and PR smoke are not substitutes.`);
       - run: npm run release:check -- "$RELEASE_TAG"
       - run: npm run typecheck
       # npm testの一部が実際のChromiumを起動するため、npm testの前に入れる。

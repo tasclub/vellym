@@ -39,6 +39,16 @@ Run `npm run pack:smoke` for packaging changes: it checks the packed CLI and lib
 
 ### Writing tests
 
+CI runs Unit/typecheck (Node 22/24), Integration/Security, six packed-consumer
+combinations (`core`, `tickets`, `kanban`, `wbs`, `design`, `all`), and Playwright
+on PRs and pushes to `main`/`release/**`. PRs use `@smoke`; pushes and manual
+runs use all functional E2E (never `@perf`). Legacy `test`/`core` jobs,
+including browser, locale, scale and site checks, intentionally overlap these
+layers until migration plan 21 removes the old runners and jobs together.
+E2E reports and first-retry traces are retained as workflow artifacts.
+CodeQL separately analyzes JavaScript/TypeScript with restricted permissions.
+`bench.yml` runs isolated performance weekly or manually for trends only.
+
 - When adding an API, classify it in the read-only or write table in `tests/security/http-boundary.integration.test.ts`; unclassified literal routes fail the coverage test. Add a method/path entry for every write.
 
 - Write new screen/browser tests and automated acceptance steps in `e2e/`, not
@@ -264,7 +274,15 @@ with workflow filename `publish.yml` and no environment.
    `package-lock.json` stay in sync, and date the release in `CHANGELOG.md`.
 2. Point the install commands in both READMEs and the two getting-started guides at the
    dist-tag the version implies. `npm run release:check` fails the publish otherwise.
-3. Create a GitHub Release for tag `v<version>`; mark prereleases as such. Publishing the
+3. On the exact release commit, manually run `ci.yml` with `release_candidate: true`.
+   Wait for all layers, full functional E2E, legacy checks, remaining release
+   regression (acceptance, Git scale, README/static screenshots), and the dependent
+   isolated performance job to succeed. Weekly benchmarks or another commit's
+   results cannot replace these checks. Record the commit and evidence in the
+   release Ticket; repeat after any candidate change. The publish workflow
+   fails closed unless this same-commit CI run and every required job succeeded.
+   It also retains its existing pre-publish checks and package publish order.
+   Create a GitHub Release for tag `v<version>`; mark prereleases as such. Publishing the
    release runs the workflow.
 4. For a prerelease, update the `latest` dist-tag manually after publishing. OIDC
    credentials are scoped to publishing, so the workflow cannot change dist-tags:

@@ -294,6 +294,16 @@ servers or create temporary files. Integration tests use files, processes or ser
 and are named `tests/**/*.integration.test.ts`; other `tests/**/*.test.ts` are unit tests.
 
 Playwright E2E tests exercise the actual UI with isolated projects and servers.
-Legacy `verify:core` and browser scripts remain until their checks migrate to
-`e2e/`; new screen tests belong there. A UI change that passes `npm test` alone
-is not yet verified.
+CI separates Unit/typecheck (Node 22/24), Integration/Security, six packed-consumer
+configurations (core, tickets, kanban, wbs, design, all), and functional E2E.
+PRs run `@smoke`; `main`/`release/**` pushes run all functional E2E.
+Legacy `test`/`core` jobs (including browser, locale, scale and site checks)
+intentionally remain as a migration safety net until plan 21 removes the old
+runners and jobs together; new screen tests belong in `e2e/`.
+Release-candidate manual CI adds the remaining full regression and runs `@perf`
+alone after all other jobs. Publishing requires successful evidence from that
+exact commit, in addition to the retained pre-publish checks.
+Weekly/manual benchmarks are trend evidence, not a substitute for candidate
+regression or performance. CodeQL runs separately with restricted permissions;
+Playwright reports and retry traces are retained as artifacts.
+A UI change that passes `npm test` alone is not yet verified.
