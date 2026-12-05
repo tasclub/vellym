@@ -17,6 +17,53 @@ function run(root: string, args: string[], env: NodeJS.ProcessEnv = {}) {
 }
 
 describe("init CLI arguments", () => {
+  it("A01 creates only the minimal package manifest and empty plugin configuration", async () => {
+    const root = await temporary();
+    const target = path.join(root, "日本語 の Project");
+    const result = run(root, [target, "--language", "ja"]);
+    expect(result.status, result.stderr).toBe(0);
+    const manifest = JSON.parse(await readFile(path.join(target, "package.json"), "utf8"));
+    expect(Object.keys(manifest).sort()).toEqual(["devDependencies", "name", "private", "type", "version"]);
+    expect(manifest).toMatchObject({ version: "0.0.0", private: true, type: "module", devDependencies: { vellym: `^${version}` } });
+    expect(Object.keys(manifest.devDependencies)).toEqual(["vellym"]);
+    expect(manifest.name).toMatch(/^(?:@[a-z0-9-~][a-z0-9-._~]*\/)?[a-z0-9-~][a-z0-9-._~]*$/);
+    expect(manifest.name.length).toBeLessThanOrEqual(214);
+    expect(parse(await readFile(path.join(target, "docs/vellym.config.yaml"), "utf8")).plugins).toEqual([]);
+  });
+
+  it("A01 preserves a complete package.json byte-for-byte across repeated init", async () => {
+    const root = await temporary();
+    const original = '{\n    "name": "keep-me",\n    "version": "9.9.9",\n    "scripts": { "x": "echo" },\n    "devDependencies": { "vellym": "^0.1.0" }\n}\n';
+    await writeFile(path.join(root, "package.json"), original);
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const result = run(root, ["--language", "ja"]);
+      expect(result.status, result.stderr).toBe(0);
+      expect(await readFile(path.join(root, "package.json"), "utf8")).toBe(original);
+    }
+  });
+
+  it("A01 adds only the missing vellym dependency and preserves existing fields", async () => {
+    const root = await temporary();
+    const original = { name: "keep-me", version: "9.9.9", scripts: { x: "echo" } };
+    await writeFile(path.join(root, "package.json"), JSON.stringify(original));
+    const result = run(root, []);
+    expect(result.status, result.stderr).toBe(0);
+    expect(JSON.parse(await readFile(path.join(root, "package.json"), "utf8"))).toEqual({
+      ...original, devDependencies: { vellym: `^${version}` }
+    });
+  });
+
+  it("A01 diagnoses corrupt package.json without rewriting it or preventing document initialization", async () => {
+    const root = await temporary();
+    await writeFile(path.join(root, "package.json"), "{broken");
+    const result = run(root, ["--language", "ja"]);
+    expect(result.status, result.stderr).toBe(0);
+    expect(await readFile(path.join(root, "package.json"), "utf8")).toBe("{broken");
+    expect(result.stdout + result.stderr).toMatch(/package\.json/);
+    await access(path.join(root, "docs/vellym.config.yaml"));
+    await access(path.join(root, "docs/index.yaml"));
+  });
+
   it("creates the recommended shape with literally no arguments and prints the next steps", async () => {
     const root = await temporary();
     const result = run(root, []);
