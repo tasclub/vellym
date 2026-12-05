@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rename, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -8,6 +8,9 @@ import {
   type PageEntry
 } from "../packages/runtime-node/src/repository-entry.js";
 import { loadRepository } from "../packages/runtime-node/src/repository.js";
+import { readTrackers } from "../packages/ticket-engine/src/definitions.js";
+import { projectTicket } from "../packages/ticket-engine/src/projection.js";
+import type { PluginRecordProjectorFactory } from "@vellym/plugin-api";
 
 function extract(source: string) {
   return extractPageEntry({
@@ -156,6 +159,127 @@ spec:
 });
 
 describe("repository incremental reload", () => {
+  it("keeps other plugin projection warnings separate from recomputed set diagnostics", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "vellym-plugin-warning-reload-"));
+    try {
+      const file = path.join(root, "plugin.yaml");
+      const source = (status: string) => `apiVersion: vellym.tasclub.com/v1
+kind: Example
+metadata: { name: example, title: Example }
+spec: { status: ${status} }
+`;
+      await writeFile(file, source("bad"));
+      let projected = 0;
+      let validated = 0;
+      const factory: PluginRecordProjectorFactory = () => record => {
+        projected++;
+        return {
+          values: { status: String(record.spec.status) },
+          diagnostics: record.spec.status === "bad" ? [{
+            file: record.relativePath, code: "EXAMPLE_WARNING",
+            severity: "warning", message: "Bad status"
+          }] : []
+        };
+      };
+      const options = {
+        knownKinds: new Set(["Example"]),
+        projections: new Map([["Example", factory]]),
+        recordSetValidators: new Map([["Example", [() => {
+          validated++;
+          return [{
+            file: ".", code: "SET_WARNING", severity: "warning" as const,
+            message: `Check ${validated}`
+          }];
+        }]]])
+      };
+      const first = await loadRepository(root, undefined, options);
+      const second = await loadRepository(root, first, options);
+      expect(projected).toBe(1);
+      expect(second.diagnostics).toEqual([
+        expect.objectContaining({ code: "EXAMPLE_WARNING" }),
+        expect.objectContaining({ code: "SET_WARNING", message: "Check 2" })
+      ]);
+      await writeFile(file, source("good"));
+      const third = await loadRepository(root, second, options);
+      expect(projected).toBe(2);
+      expect(third.diagnostics).toEqual([
+        expect.objectContaining({ code: "SET_WARNING", message: "Check 3" })
+      ]);
+    } finally {
+      await rm(root, { recursive: true });
+    }
+  });
+
+  it("retains only reusable projection diagnostics and recomputes changed ownership", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "vellym-orphan-reload-"));
+    try {
+      await mkdir(path.join(root, "dev/+tickets"), { recursive: true });
+      await mkdir(path.join(root, "notes"));
+      const tracker = `apiVersion: vellym.tasclub.com/v1
+kind: TicketTracker
+metadata: { name: dev, title: Development }
+spec:
+  statuses: [{ id: open, label: Open, category: open }]
+  fields: []
+`;
+      const ticket = (name: string, status = "open") => `apiVersion: vellym.tasclub.com/v1
+kind: Ticket
+metadata: { name: ${name}, title: ${name} }
+spec: { status: ${status}, fields: {}, blocks: [] }
+`;
+      await writeFile(path.join(root, "dev/tracker.yaml"), tracker);
+      await writeFile(path.join(root, "dev/+tickets/normal.yaml"), ticket("normal"));
+      await writeFile(path.join(root, "notes/orphan.yaml"), ticket("orphan"));
+      let projected = 0;
+      const factory: PluginRecordProjectorFactory = context => {
+        const trackers = readTrackers(context);
+        return record => {
+          projected++;
+          return projectTicket(trackers, record);
+        };
+      };
+      const options = {
+        knownKinds: new Set(["Ticket", "TicketTracker"]),
+        projections: new Map([["Ticket", factory]])
+      };
+      const fresh = await loadRepository(root, undefined, options);
+      const warning = { file: "notes/orphan.yaml", code: "TICKET_TRACKER_MISSING" };
+      expect(fresh.diagnostics).toEqual([expect.objectContaining(warning)]);
+      projected = 0;
+      await writeFile(path.join(root, "dev/+tickets/normal.yaml"), ticket("normal", "mystery"));
+      const updated = await loadRepository(root, fresh, options);
+      expect(updated.diagnostics).toContainEqual(expect.objectContaining(warning));
+      expect(updated.diagnostics).toContainEqual(expect.objectContaining({
+        file: "dev/+tickets/normal.yaml", code: "TICKET_STATUS_UNDEFINED"
+      }));
+      expect(projected).toBe(1);
+      expect(updated.byName.get("orphan")?.base).toBe(fresh.byName.get("orphan")?.base);
+      // A second reload must not drop or duplicate either cached warning.
+      const stable = await loadRepository(root, updated, options);
+      expect(stable.diagnostics).toHaveLength(updated.diagnostics.length);
+      expect(stable.diagnostics).toEqual(expect.arrayContaining(updated.diagnostics));
+      expect(projected).toBe(1);
+      await rename(path.join(root, "notes/orphan.yaml"), path.join(root, "dev/+tickets/orphan.yaml"));
+      await writeFile(path.join(root, "dev/+tickets/normal.yaml"), ticket("normal"));
+      const moved = await loadRepository(root, stable, options);
+      expect(moved.diagnostics).toEqual([]);
+      // Definitions invalidate unchanged rows and their diagnostics too.
+      await writeFile(path.join(root, "dev/tracker.yaml"), tracker.replace("id: open", "id: closed"));
+      const redefined = await loadRepository(root, moved, options);
+      expect(redefined.diagnostics.filter(d => d.code === "TICKET_STATUS_UNDEFINED")).toHaveLength(2);
+      await writeFile(path.join(root, "dev/tracker.yaml"), tracker);
+      const restored = await loadRepository(root, redefined, options);
+      expect(restored.diagnostics).toEqual([]);
+      await rename(path.join(root, "dev/+tickets/orphan.yaml"), path.join(root, "notes/orphan.yaml"));
+      const unowned = await loadRepository(root, restored, options);
+      expect(unowned.diagnostics).toEqual([expect.objectContaining(warning)]);
+      await rm(path.join(root, "notes/orphan.yaml"));
+      expect((await loadRepository(root, unowned, options)).diagnostics).toEqual([]);
+    } finally {
+      await rm(root, { recursive: true });
+    }
+  });
+
   const yaml = (name: string, body: string) => `apiVersion: vellym.tasclub.com/v1alpha1
 kind: Page
 metadata: { name: ${name}, title: ${name} }

@@ -604,6 +604,14 @@ function repositoryReferenceDiagnostics(
   return diagnostics;
 }
 
+// Keep only per-record projection diagnostics, not records/specs or the whole
+// diagnostic array (which also contains cross-file checks). Their lifetime is
+// bounded by the snapshot; definitions and changed files still invalidate them.
+const projectionDiagnosticsBySnapshot = new WeakMap<
+  RepositorySnapshot,
+  ReadonlyMap<string, readonly Diagnostic[]>
+>();
+
 export async function loadRepository(
   contentRoot: string,
   previous?: RepositorySnapshot,
@@ -627,6 +635,8 @@ export async function loadRepository(
     (previous?.definitionRecords ?? []).map((record) => [record.relativePath, record])
   );
   const diagnostics: Diagnostic[] = [];
+  const previousProjectionDiagnostics = previous && projectionDiagnosticsBySnapshot.get(previous);
+  const projectionDiagnostics = new Map<string, Diagnostic[]>();
   const knownKindsUnchanged =
     previous === undefined ||
     (sameKinds(previous.knownKinds, options.knownKinds) &&
@@ -647,11 +657,19 @@ export async function loadRepository(
       previousEntry.mtimeMs === info.mtimeMs &&
       previousEntry.size === info.size &&
       // 既知kindの集合が変われば解釈も変わる。前回の結果を使い回せない。
-      knownKindsUnchanged
+      knownKindsUnchanged &&
+      // A snapshot without our projection cache cannot safely reuse projected rows.
+      (!options.projections?.has(previousEntry.kind) ||
+        previousProjectionDiagnostics?.has(relativePath))
     ) {
       entries.push(previousEntry);
       const definition = previousDefinitions.get(relativePath);
       if (definition) definitionRecords.push(definition);
+      const cached = previousProjectionDiagnostics?.get(relativePath);
+      if (options.projections?.has(previousEntry.kind) && cached) {
+        projectionDiagnostics.set(relativePath, [...cached]);
+        diagnostics.push(...cached);
+      }
       reusedAnyEntry = true;
       continue;
     }
@@ -738,20 +756,24 @@ export async function loadRepository(
       }
     }
     for (const { entry, record } of pendingProjection) {
+      const recordDiagnostics: Diagnostic[] = [];
+      projectionDiagnostics.set(entry.relativePath, recordDiagnostics);
       const project = projectors.get(entry.kind);
       if (!project) continue;
       try {
         const projection = project(record);
         if (!projection) continue;
         entry.indexRow = projection.values;
-        if (projection.diagnostics?.length) diagnostics.push(...projection.diagnostics);
+        if (projection.diagnostics?.length) recordDiagnostics.push(...projection.diagnostics);
       } catch (error) {
-        diagnostics.push({
+        recordDiagnostics.push({
           file: entry.relativePath,
           severity: "warning",
           code: "PLUGIN_PROJECTION_FAILED",
           message: error instanceof Error ? error.message : String(error)
         });
+      } finally {
+        diagnostics.push(...recordDiagnostics);
       }
     }
 
@@ -809,7 +831,7 @@ export async function loadRepository(
       });
     }
   }
-  return {
+  const snapshot: RepositorySnapshot = {
     contentRoot,
     pluginFiles,
     ...(options.knownKinds ? { knownKinds: options.knownKinds } : {}),
@@ -825,6 +847,8 @@ export async function loadRepository(
     folderResources: loadedFolders.resources,
     diagnostics
   };
+  projectionDiagnosticsBySnapshot.set(snapshot, projectionDiagnostics);
+  return snapshot;
 }
 
 export function pageSummaries(snapshot: RepositorySnapshot): PageSummary[] {
