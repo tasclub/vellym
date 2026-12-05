@@ -32,6 +32,9 @@ describe("configuration error diagnostics", () => {
     );
     expect(html).toContain("near schemaVersion");
     expect(html).toContain("<pre");
+    expect(html).not.toContain('role="list"');
+    expect(html).not.toContain("<input");
+    expect(html).not.toContain("<button");
   });
 
   it("shows an untranslated diagnostic only once", () => {
