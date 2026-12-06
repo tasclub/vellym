@@ -45,12 +45,24 @@
         {
           "id": "severity",
           "label": "重大度",
-          "type": "text"
+          "type": "select",
+          "options": [
+            { "value": "critical", "label": "致命的" },
+            { "value": "major", "label": "重大" },
+            { "value": "minor", "label": "軽微" }
+          ]
         },
         {
           "id": "phase",
           "label": "発見した工程",
-          "type": "text"
+          "type": "select",
+          "options": [
+            { "value": "requirements", "label": "要件定義" },
+            { "value": "design", "label": "設計" },
+            { "value": "implementation", "label": "実装" },
+            { "value": "test", "label": "テスト" },
+            { "value": "operation", "label": "運用" }
+          ]
         },
         {
           "id": "assignee",
@@ -113,12 +125,24 @@
         {
           "id": "severity",
           "label": "Severity",
-          "type": "text"
+          "type": "select",
+          "options": [
+            { "value": "critical", "label": "Critical" },
+            { "value": "major", "label": "Major" },
+            { "value": "minor", "label": "Minor" }
+          ]
         },
         {
           "id": "phase",
           "label": "Discovery phase",
-          "type": "text"
+          "type": "select",
+          "options": [
+            { "value": "requirements", "label": "Requirements" },
+            { "value": "design", "label": "Design" },
+            { "value": "implementation", "label": "Implementation" },
+            { "value": "test", "label": "Testing" },
+            { "value": "operation", "label": "Operations" }
+          ]
         },
         {
           "id": "assignee",

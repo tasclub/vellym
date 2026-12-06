@@ -45,7 +45,12 @@
         {
           "id": "severity",
           "label": "重大度",
-          "type": "text"
+          "type": "select",
+          "options": [
+            { "value": "critical", "label": "致命的" },
+            { "value": "major", "label": "重大" },
+            { "value": "minor", "label": "軽微" }
+          ]
         },
         {
           "id": "reviewer",
@@ -92,7 +97,12 @@
         {
           "id": "severity",
           "label": "Severity",
-          "type": "text"
+          "type": "select",
+          "options": [
+            { "value": "critical", "label": "Critical" },
+            { "value": "major", "label": "Major" },
+            { "value": "minor", "label": "Minor" }
+          ]
         },
         {
           "id": "reviewer",

@@ -50,12 +50,24 @@
         {
           "id": "costImpact",
           "label": "影響（費用）",
-          "type": "text"
+          "type": "select",
+          "options": [
+            { "value": "large", "label": "大" },
+            { "value": "medium", "label": "中" },
+            { "value": "small", "label": "小" },
+            { "value": "none", "label": "なし" }
+          ]
         },
         {
           "id": "scheduleImpact",
           "label": "影響（期間）",
-          "type": "text"
+          "type": "select",
+          "options": [
+            { "value": "large", "label": "大" },
+            { "value": "medium", "label": "中" },
+            { "value": "small", "label": "小" },
+            { "value": "none", "label": "なし" }
+          ]
         },
         {
           "id": "approver",
@@ -102,12 +114,24 @@
         {
           "id": "costImpact",
           "label": "Cost impact",
-          "type": "text"
+          "type": "select",
+          "options": [
+            { "value": "large", "label": "Large" },
+            { "value": "medium", "label": "Medium" },
+            { "value": "small", "label": "Small" },
+            { "value": "none", "label": "None" }
+          ]
         },
         {
           "id": "scheduleImpact",
           "label": "Schedule impact",
-          "type": "text"
+          "type": "select",
+          "options": [
+            { "value": "large", "label": "Large" },
+            { "value": "medium", "label": "Medium" },
+            { "value": "small", "label": "Small" },
+            { "value": "none", "label": "None" }
+          ]
         },
         {
           "id": "approver",

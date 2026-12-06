@@ -50,7 +50,12 @@
         {
           "id": "priority",
           "label": "優先度",
-          "type": "text"
+          "type": "select",
+          "options": [
+            { "value": "high", "label": "高" },
+            { "value": "medium", "label": "中" },
+            { "value": "low", "label": "低" }
+          ]
         },
         {
           "id": "due",
@@ -151,7 +156,12 @@
         {
           "id": "priority",
           "label": "Priority",
-          "type": "text"
+          "type": "select",
+          "options": [
+            { "value": "high", "label": "High" },
+            { "value": "medium", "label": "Medium" },
+            { "value": "low", "label": "Low" }
+          ]
         },
         {
           "id": "due",

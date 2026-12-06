@@ -114,14 +114,14 @@ spec:
 
         | ID | 名前 | 用途 |
         | --- | --- | --- |
-        | `tickets:backlog` | バックログ | ストーリーの優先度やスプリントを管理 |
-        | `tickets:bug` | 不具合 | 再現手順、原因と対応を管理 |
-        | `tickets:change-request` | 変更要求 | 変更の理由、影響と判断を管理 |
-        | `tickets:issue` | 課題 | 影響、担当と対応結果を管理 |
+        | `tickets:backlog` | バックログ | 選択式の優先度（高・中・低）やスプリントを管理 |
+        | `tickets:bug` | 不具合 | 選択式の重大度・発見工程、再現手順、原因と対応を管理 |
+        | `tickets:change-request` | 変更要求 | 変更の理由、費用・日程への影響（大・中・小・なし）と判断を管理 |
+        | `tickets:issue` | 課題 | 選択式の優先度（高・中・低）、影響、担当と対応結果を管理 |
         | `tickets:qa` | QA | 質問、回答と反映先を管理 |
-        | `tickets:review` | レビュー指摘 | 対象文書、指摘と確認を管理 |
-        | `tickets:risk` | リスク | 発生可能性、影響と対応を管理 |
-        | `tickets:work` | 作業 | 担当、優先度、期限と関連文書を管理 |
+        | `tickets:review` | レビュー指摘 | 対象文書、選択式の重大度、指摘と確認を管理 |
+        | `tickets:risk` | リスク | 選択式の発生見込み・影響と対応を管理 |
+        | `tickets:work` | 作業 | 担当、選択式の優先度（高・中・低）、期限と関連文書を管理 |
 
         チケット管理の設定方法と画面は[[ticket-management|チケット管理]]を参照してください。プラグイン自体の追加方法は[[using-plugins|プラグインを使う]]を参照。
 
@@ -289,14 +289,14 @@ spec:
 
             | ID | Name | Purpose |
             | --- | --- | --- |
-            | `tickets:backlog` | Backlog | Manage story priority and sprint |
-            | `tickets:bug` | Bug | Manage reproduction steps, cause, and fix |
-            | `tickets:change-request` | Change request | Manage reasons, impact, and decisions |
-            | `tickets:issue` | Issue | Manage impact, owner, and response |
+            | `tickets:backlog` | Backlog | Manage selectable priority (High/Medium/Low) and sprint |
+            | `tickets:bug` | Bug | Manage selectable severity and discovery phase, reproduction steps, cause, and fix |
+            | `tickets:change-request` | Change request | Manage request reasons, cost and schedule impact (Large/Medium/Small/None), and decisions |
+            | `tickets:issue` | Issue | Manage selectable priority (High/Medium/Low), impact, owner, and response |
             | `tickets:qa` | Questions and answers | Manage questions, answers, and documents updated |
-            | `tickets:review` | Review finding | Manage target document, finding, and confirmation |
-            | `tickets:risk` | Risk | Manage likelihood, impact, and response |
-            | `tickets:work` | Work | Manage owner, priority, due date, and related documents |
+            | `tickets:review` | Review finding | Manage target document, selectable severity, finding, and confirmation |
+            | `tickets:risk` | Risk | Manage selectable likelihood and impact, and response |
+            | `tickets:work` | Work | Manage owner, selectable priority (High/Medium/Low), due date, and related documents |
 
             See [[ticket-management|Ticket Management]] for setup and use, and [[using-plugins|Using Plugins]] to install the plugin.
 

@@ -40,12 +40,22 @@
         {
           "id": "likelihood",
           "label": "発生の見込み",
-          "type": "text"
+          "type": "select",
+          "options": [
+            { "value": "high", "label": "高" },
+            { "value": "medium", "label": "中" },
+            { "value": "low", "label": "低" }
+          ]
         },
         {
           "id": "impact",
           "label": "影響",
-          "type": "text"
+          "type": "select",
+          "options": [
+            { "value": "high", "label": "高" },
+            { "value": "medium", "label": "中" },
+            { "value": "low", "label": "低" }
+          ]
         },
         {
           "id": "response",
@@ -105,12 +115,22 @@
         {
           "id": "likelihood",
           "label": "Likelihood",
-          "type": "text"
+          "type": "select",
+          "options": [
+            { "value": "high", "label": "High" },
+            { "value": "medium", "label": "Medium" },
+            { "value": "low", "label": "Low" }
+          ]
         },
         {
           "id": "impact",
           "label": "Impact",
-          "type": "text"
+          "type": "select",
+          "options": [
+            { "value": "high", "label": "High" },
+            { "value": "medium", "label": "Medium" },
+            { "value": "low", "label": "Low" }
+          ]
         },
         {
           "id": "response",
