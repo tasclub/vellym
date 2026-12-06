@@ -7,7 +7,7 @@ import { parse, stringify } from "yaml";
 import { test as base, expect, repositoryRoot } from "../fixtures.js";
 import type { DesignNode } from "../../packages/plugin-design/src/model/types.js";
 
-// Run alone: npx playwright test e2e/design/design-save-performance.spec.ts --workers=1
+// Run alone: npm run test:e2e:observation
 // No time threshold: these are reproducible observations, not an approved performance budget.
 const root = (x: number): DesignNode => ({
   id: "root", type: "frame", width: 300, height: 200, children: [
@@ -106,7 +106,7 @@ async function observeAttributes(locator: Locator) {
 for (const pageCount of [5, 600]) for (const linked of [false, true]) {
   test.describe(`${pageCount} Pages / ${linked ? "linked+Tickets" : "simple"}`, () => {
     test.use({ pageCount, linked });
-    test("measures token PUT, board PATCH and board POST three times", async ({ page, server, project }, info) => {
+    test("measures token PUT, board PATCH and board POST three times @observation", async ({ page, server, project }, info) => {
       test.setTimeout(180_000);
       expect(info.config.workers, "Timing tests must run alone with --workers=1").toBe(1);
       const initialFiles = await filesBelow(project.content);

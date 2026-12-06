@@ -13,7 +13,7 @@ const boards = async (docs: string, folder = "") => {
 const zoom = (page: Page) => page.getByTestId("design-zoom").textContent();
 
 test.describe("DESIGN-A01", () => {
-  test("a canvas and its first board from nothing; pan, zoom and fit @DESIGN-A01", async ({ page, server, project }) => {
+  test("a canvas and its first board from nothing; pan, zoom and fit @DESIGN-A01 @smoke", async ({ page, server, project }) => {
     await page.setViewportSize({ width: 1700, height: 1100 });
     await page.goto(server);
     await page.getByRole("button", { name: "新規作成", exact: true }).click();
@@ -38,6 +38,8 @@ test.describe("DESIGN-A01", () => {
     expect(board.spec.root.width).toBeGreaterThan(300);
     const check = vellym(project.root, "validate");
     expect(check.status, check.output).toBe(0);
+    await page.reload();
+    await expect(page.getByRole("button", { name: "ボード 1", exact: true })).toBeVisible();
 
     // Pan (wheel), zoom (Ctrl+wheel), and Shift+1 shows everything.
     const stage = page.getByTestId("design-board-stage");

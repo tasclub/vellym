@@ -10,8 +10,9 @@ export default defineConfig({
     trace: "on-first-retry"
   },
   projects: [
-    { name: "chromium", use: { ...devices["Desktop Chrome"] }, grepInvert: /@perf/ },
+    { name: "chromium", use: { ...devices["Desktop Chrome"] }, grepInvert: /@perf|@observation/ },
     // Timing tests run alone (`npm run test:e2e:perf`): other workers' load would move their numbers.
-    ...(process.env.VELLYM_E2E_PERF ? [{ name: "perf", use: { ...devices["Desktop Chrome"] }, grep: /@perf/ }] : [])
+    ...(process.env.VELLYM_E2E_PERF ? [{ name: "perf", use: { ...devices["Desktop Chrome"] }, grep: /@perf/ }] : []),
+    ...(process.env.VELLYM_E2E_OBSERVATION ? [{ name: "observation", use: { ...devices["Desktop Chrome"] }, grep: /@observation/ }] : [])
   ]
 });
