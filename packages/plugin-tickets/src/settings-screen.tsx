@@ -22,6 +22,8 @@ import { moveRelative, moveTo, newKey, SortableRow } from "./sortable.js";
 interface StatusRow {
   key: string;
   id: string;
+  idEdited: boolean;
+  saved: boolean;
   label: string;
   category: "open" | "closed";
 }
@@ -35,6 +37,8 @@ interface OptionRow {
 interface FieldRow {
   key: string;
   id: string;
+  idEdited: boolean;
+  saved: boolean;
   label: string;
   type: PluginValueType;
   required: boolean;
@@ -53,6 +57,43 @@ const TYPES: PluginValueType[] = [
   "reference"
 ];
 
+const ID_PATTERN = /^[a-z][a-z0-9_-]*$/;
+
+type IdError = "required" | "format" | "duplicate";
+
+function validateIds<T extends { key: string; id: string }>(rows: readonly T[]): Map<string, IdError> {
+  const counts = new Map<string, number>();
+  for (const row of rows) {
+    if (row.id) counts.set(row.id, (counts.get(row.id) ?? 0) + 1);
+  }
+
+  const errors = new Map<string, IdError>();
+  for (const row of rows) {
+    if (!row.id) errors.set(row.key, "required");
+    else if (!ID_PATTERN.test(row.id)) errors.set(row.key, "format");
+    else if ((counts.get(row.id) ?? 0) > 1) errors.set(row.key, "duplicate");
+  }
+  return errors;
+}
+
+function suggestId(label: string, existingIds: readonly string[], prefix: "field" | "status"): string {
+  const slug = label.trim().split(/[\s_-]+/).join("-").toLowerCase();
+  // Keep non-English labels intact as a signal to use the descriptive fallback.
+  const isAsciiWords = /^[A-Za-z0-9]+(?:[\s_-]+[A-Za-z0-9]+)*$/.test(label.trim());
+  if (isAsciiWords && ID_PATTERN.test(slug)) {
+    if (!existingIds.includes(slug)) return slug;
+    for (let suffix = 1; ; suffix += 1) {
+      const candidate = `${slug}-${suffix}`;
+      if (!existingIds.includes(candidate)) return candidate;
+    }
+  }
+
+  for (let number = 1; ; number += 1) {
+    const candidate = `${prefix}-${number}`;
+    if (!existingIds.includes(candidate)) return candidate;
+  }
+}
+
 /** 選択肢を持てる型。ここだけ選択肢の編集を出す */
 function hasOptions(type: PluginValueType): boolean {
   return type === "select" || type === "multiselect";
@@ -65,6 +106,8 @@ function readStatuses(spec: Readonly<Record<string, unknown>>): StatusRow[] {
     return {
       key: newKey(),
       id: String(row.id ?? ""),
+      idEdited: true,
+      saved: true,
       label: String(row.label ?? ""),
       category: row.category === "closed" ? ("closed" as const) : ("open" as const)
     };
@@ -79,6 +122,8 @@ function readFields(spec: Readonly<Record<string, unknown>>): FieldRow[] {
     return {
       key: newKey(),
       id: String(row.id ?? ""),
+      idEdited: true,
+      saved: true,
       label: String(row.label ?? ""),
       type: (TYPES.includes(row.type as PluginValueType)
         ? row.type
@@ -104,6 +149,9 @@ function Screen({ context }: { context: PluginRenderContext }) {
   const ticketsPath = readTrackers({ records: () => context.target ? [context.target] : [] })[0]?.ticketsPath;
   const [statuses, setStatuses] = useState(() => readStatuses(spec));
   const [fields, setFields] = useState(() => readFields(spec));
+  const statusIdErrors = useMemo(() => validateIds(statuses), [statuses]);
+  const fieldIdErrors = useMemo(() => validateIds(fields), [fields]);
+  const idsValid = statusIdErrors.size === 0 && fieldIdErrors.size === 0;
   const savedHierarchy = typeof spec.hierarchy === "object" && spec.hierarchy !== null &&
     !Array.isArray(spec.hierarchy) ? spec.hierarchy as Record<string, unknown> : {};
   const [parentField, setParentField] = useState(() =>
@@ -156,11 +204,16 @@ function Screen({ context }: { context: PluginRenderContext }) {
       `${count} ${count === 1 ? "ticket is" : "tickets are"} using this value. Removing it leaves them undefined.`
     );
 
-  const idTitle = text(
-    "保存した後は変えないでください。変えると、その値を使うチケットが定義外になります",
-    "Do not change this ID after saving. Changing it makes tickets using this value undefined."
+  const idDescription = text(
+    "YAMLや検索の条件で使う名前（英小文字・数字・`-`・`_`）。保存した後は変えないでください",
+    "Name used in YAML and search conditions (lowercase letters, digits, `-`, `_`). Do not change after saving."
+  );
+  const savedIdWarning = text(
+    "IDを変えると、チケットに保存済みの値と一致しなくなります。",
+    "Changing this ID makes it stop matching values already saved in tickets."
   );
   async function submit() {
+    if (!idsValid) return;
     setSaving(true);
     setMessage("");
     const result = await context.save([
@@ -196,7 +249,11 @@ function Screen({ context }: { context: PluginRenderContext }) {
         ? [{ path: ["hierarchy", "parentField"], value: parentField || null }] : [])
     ]);
     setSaving(false);
-    if (result.ok) setCreated(true);
+    if (result.ok) {
+      setCreated(true);
+      setStatuses((rows) => rows.map((row) => ({ ...row, idEdited: true, saved: true })));
+      setFields((rows) => rows.map((row) => ({ ...row, idEdited: true, saved: true })));
+    }
     setMessage(result.ok ? text("保存しました", "Saved") : result.message);
   }
 
@@ -213,7 +270,7 @@ function Screen({ context }: { context: PluginRenderContext }) {
       <h2>{text("ステータス", "Statuses")}</h2>
       {draft ? <p>{text("初期の3つの状態はあとで足したり変えたりできます。", "You can add or change the three initial statuses later.")}</p> : null}
       <div className="tickets-settings-header tickets-settings-status-grid" aria-hidden="true">
-        <span title={idTitle}>{text("ID", "ID")}</span><span>{text("表示名", "Label")}</span>
+        <span>{text("表示名", "Label")}</span><span>{text("ID", "ID")}</span>
         <span>{text("区分", "Category")}</span><span>{text("操作", "Actions")}</span>
       </div>
       {statuses.map((row, index) => {
@@ -229,26 +286,49 @@ function Screen({ context }: { context: PluginRenderContext }) {
             )
           );
         };
+        const idError = statusIdErrors.get(row.key);
         return (
           <SortableRow key={row.key} rowKey={row.key} group="statuses" label={text(`並び替え: ${row.id}`, `Reorder: ${row.id}`)}
             className="tickets-settings-status-grid tickets-settings-row" rowType="status"
             onMove={(delta) => setStatuses((list) => moveTo(list, index, index + delta))}
             onDropAt={(source, side) => setStatuses((list) => moveRelative(list, source, row.key, side))}>
             <label>
-              <span className="tickets-settings-cell-label">{text("ID", "ID")}</span>
-              <input
-                type="text"
-                value={row.id}
-                onChange={(event) => patch({ id: event.target.value })}
-              />
-            </label>
-            <label>
               <span className="tickets-settings-cell-label">{text("表示名", "Label")}</span>
               <input
                 type="text"
                 value={row.label}
-                onChange={(event) => patch({ label: event.target.value })}
+                onChange={(event) => {
+                  const label = event.target.value;
+                  patch({
+                    label,
+                    ...(row.idEdited ? {} : {
+                      id: suggestId(label, statuses.filter((item) => item.key !== row.key).map((item) => item.id), "status")
+                    })
+                  });
+                }}
               />
+            </label>
+            <label>
+              <span className="tickets-settings-cell-label">{text("ID", "ID")}</span>
+              <input
+                type="text"
+                value={row.id}
+                aria-label={text("ID", "ID")}
+                aria-invalid={idError !== undefined}
+                aria-describedby={`status-id-description-${row.key}${!draft && row.saved ? ` status-id-warning-${row.key}` : ""}${idError ? ` status-id-error-${row.key}` : ""}`}
+                onChange={(event) => patch({ id: event.target.value, idEdited: true })}
+              />
+              <small id={`status-id-description-${row.key}`}>{idDescription}</small>
+              {!draft && row.saved ? <small id={`status-id-warning-${row.key}`}>{savedIdWarning}</small> : null}
+              {idError ? (
+                <small id={`status-id-error-${row.key}`} role="alert">
+                  {idError === "required"
+                    ? text("IDを入力してください。", "Enter an ID.")
+                    : idError === "duplicate"
+                      ? text("IDが重複しています。", "This ID is duplicated.")
+                      : text("英小文字で始め、英小文字・数字・`-`・`_`だけを使ってください。", "Start with a lowercase letter and use only lowercase letters, digits, `-`, and `_`.")}
+                </small>
+              ) : null}
             </label>
             <label>
               <span className="tickets-settings-cell-label">{text("区分", "Category")}</span>
@@ -301,7 +381,7 @@ function Screen({ context }: { context: PluginRenderContext }) {
       <Button
         
         onClick={() =>
-          setStatuses([...statuses, { key: newKey(), id: "", label: "", category: "open" }])
+          setStatuses([...statuses, { key: newKey(), id: "", idEdited: false, saved: false, label: "", category: "open" }])
         }
       >
         {text("ステータスを追加", "Add status")}
@@ -309,7 +389,7 @@ function Screen({ context }: { context: PluginRenderContext }) {
 
       <h2>{text("項目", "Fields")}</h2>
       <div className="tickets-settings-header tickets-settings-field-grid" aria-hidden="true">
-        <span title={idTitle}>{text("ID", "ID")}</span><span>{text("表示名", "Label")}</span>
+        <span>{text("表示名", "Label")}</span><span>{text("ID", "ID")}</span>
         <span>{text("型", "Type")}</span><span>{text("必須", "Required")}</span>
         <span>{text("一覧に出す", "Show in list")}</span><span>{text("操作", "Actions")}</span>
       </div>
@@ -320,26 +400,49 @@ function Screen({ context }: { context: PluginRenderContext }) {
               position === index ? { ...item, ...change } : item
             )
           );
+        const idError = fieldIdErrors.get(row.key);
         return (
           <SortableRow key={row.key} rowKey={row.key} group="fields" label={text(`並び替え: ${row.id}`, `Reorder: ${row.id}`)}
             className="tickets-settings-field-grid tickets-settings-row" rowType="field"
             onMove={(delta) => setFields((list) => moveTo(list, index, index + delta))}
             onDropAt={(source, side) => setFields((list) => moveRelative(list, source, row.key, side))}>
             <label>
-              <span className="tickets-settings-cell-label">{text("ID", "ID")}</span>
-              <input
-                type="text"
-                value={row.id}
-                onChange={(event) => patch({ id: event.target.value })}
-              />
-            </label>
-            <label>
               <span className="tickets-settings-cell-label">{text("表示名", "Label")}</span>
               <input
                 type="text"
                 value={row.label}
-                onChange={(event) => patch({ label: event.target.value })}
+                onChange={(event) => {
+                  const label = event.target.value;
+                  patch({
+                    label,
+                    ...(row.idEdited ? {} : {
+                      id: suggestId(label, fields.filter((item) => item.key !== row.key).map((item) => item.id), "field")
+                    })
+                  });
+                }}
               />
+            </label>
+            <label>
+              <span className="tickets-settings-cell-label">{text("ID", "ID")}</span>
+              <input
+                type="text"
+                value={row.id}
+                aria-label={text("ID", "ID")}
+                aria-invalid={idError !== undefined}
+                aria-describedby={`field-id-description-${row.key}${!draft && row.saved ? ` field-id-warning-${row.key}` : ""}${idError ? ` field-id-error-${row.key}` : ""}`}
+                onChange={(event) => patch({ id: event.target.value, idEdited: true })}
+              />
+              <small id={`field-id-description-${row.key}`}>{idDescription}</small>
+              {!draft && row.saved ? <small id={`field-id-warning-${row.key}`}>{savedIdWarning}</small> : null}
+              {idError ? (
+                <small id={`field-id-error-${row.key}`} role="alert">
+                  {idError === "required"
+                    ? text("IDを入力してください。", "Enter an ID.")
+                    : idError === "duplicate"
+                      ? text("IDが重複しています。", "This ID is duplicated.")
+                      : text("英小文字で始め、英小文字・数字・`-`・`_`だけを使ってください。", "Start with a lowercase letter and use only lowercase letters, digits, `-`, and `_`.")}
+                </small>
+              ) : null}
             </label>
             <label>
               <span className="tickets-settings-cell-label">{text("型", "Type")}</span>
@@ -485,6 +588,8 @@ function Screen({ context }: { context: PluginRenderContext }) {
             {
               key: newKey(),
               id: "",
+              idEdited: false,
+              saved: false,
               label: "",
               type: "text",
               required: false,
@@ -510,7 +615,7 @@ function Screen({ context }: { context: PluginRenderContext }) {
       </p>
 
       <p>
-        <Button tone="primary" disabled={saving} onClick={() => void submit()}>
+        <Button tone="primary" disabled={saving || !idsValid} onClick={() => void submit()}>
           {saving ? text("保存しています…", "Saving…") : draft ? text("保存して作成", "Save and create") : text("保存", "Save")}
         </Button>
       </p>

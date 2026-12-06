@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse, stringify } from "yaml";
-import { cliPath, test as base, expect } from "../fixtures.js";
+import { cliPath, openTreeRow, test as base, expect } from "../fixtures.js";
 
 const test = base.extend({
   project: async ({ project }, use) => {
@@ -37,6 +37,32 @@ test("minimal tracker command is deduplicated and cancellation writes no file", 
   await expect(page.locator('[data-view="tracker-settings"]')).toContainText("not saved yet");
   await expect(page.locator('[data-view="tracker-settings"]')).toContainText("* indicates a required field");
   await expect(page.locator('[data-view="tracker-settings"]')).toContainText("three initial statuses later");
+  await page.getByRole("button", { name: "Add field", exact: true }).click();
+  const fieldRows = page.locator('[data-row="field"]');
+  const japaneseField = fieldRows.nth(0);
+  await japaneseField.getByRole("textbox").nth(0).fill("文章");
+  await expect(japaneseField.getByRole("textbox").nth(1)).toHaveValue("field-1");
+  await page.getByRole("button", { name: "Add field", exact: true }).click();
+  const englishField = fieldRows.nth(1);
+  await englishField.getByRole("textbox").nth(0).fill("Due date");
+  await expect(englishField.getByRole("textbox").nth(1)).toHaveValue("due-date");
+  await englishField.getByRole("textbox").nth(1).fill("manual-id");
+  await englishField.getByRole("textbox").nth(0).fill("Revised due date");
+  await expect(englishField.getByRole("textbox").nth(1)).toHaveValue("manual-id");
+  await expect(japaneseField.getByRole("textbox").nth(0)).toHaveAccessibleName("Label");
+  await expect(japaneseField.getByRole("textbox").nth(1)).toHaveAccessibleName("ID");
+  const firstStatus = page.locator('[data-row="status"]').first();
+  await expect(firstStatus.getByRole("textbox").nth(0)).toHaveAccessibleName("Label");
+  await expect(firstStatus.getByRole("textbox").nth(1)).toHaveAccessibleName("ID");
+  await page.getByRole("button", { name: "Add status", exact: true }).click();
+  const newStatus = page.locator('[data-row="status"]').last();
+  await newStatus.getByRole("textbox").nth(0).fill("保留");
+  await expect(newStatus.getByRole("textbox").nth(1)).toHaveValue("status-1");
+  await japaneseField.getByRole("textbox").nth(1).fill("manual-id");
+  await expect(japaneseField.getByRole("alert")).toContainText("This ID is duplicated");
+  await japaneseField.getByRole("textbox").nth(1).fill("文");
+  await expect(japaneseField.getByRole("alert")).toContainText("Start with a lowercase letter");
+  await expect(page.getByRole("button", { name: "Save and create", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Save and create" })).toBeVisible();
   expect(await readdir(project.content, { recursive: true })).toEqual(before);
   await page.goto(`${server}/en/pages/topic/`);
@@ -50,6 +76,14 @@ test("minimal tracker command is deduplicated and cancellation writes no file", 
   const trackerFile = (await readdir(path.join(project.content, "review"))).find(f => f !== "topic.yaml")!;
   const tracker = parse(await readFile(path.join(project.content, "review", trackerFile), "utf8"));
   expect(tracker.spec.ticketFolder).toBe(`+${tracker.metadata.name}`);
+  await page.getByRole("button", { name: "Tracker settings", exact: true }).click();
+  await expect(page.locator('[data-view="tracker-settings"]')).toBeVisible();
+  const savedStatusRow = page.locator('[data-row="status"]').first();
+  await expect(savedStatusRow.getByRole("textbox").nth(0)).toHaveAccessibleName("Label");
+  await expect(savedStatusRow.getByRole("textbox").nth(1)).toHaveAccessibleName("ID");
+  await expect(savedStatusRow).toContainText("Changing this ID makes it stop matching values already saved in tickets.");
+  await savedStatusRow.getByRole("textbox", { name: "ID" }).fill("todo-renamed");
+  await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
 });
 
 test("static build with all ticket plugins offers no tracker command", async ({ project, staticServer, page }) => {
@@ -65,7 +99,7 @@ test("static build with all ticket plugins offers no tracker command", async ({ 
 test("template trackers create tickets in their own folders @UT-060-031", async ({ page, server, project }) => {
   await page.goto(server);
   for (const name of ["bug", "risk"]) {
-    await page.getByRole("treegrid").getByRole("row", { name: /review/i }).first().click();
+    await openTreeRow(page, { name: /review/i });
     await page.getByTestId("folder-add").click();
     await page.getByTestId("folder-add-resource").click();
     await page.getByTestId(`template-add-option-tickets:${name}`).check();
