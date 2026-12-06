@@ -73,6 +73,41 @@ test("adds two distinct sprint folders with a required name @CORE-MANUAL-E03", a
   expect(await readFile(path.join(project.root, "VELLYM.md"), "utf8")).toBe("Original guide\n");
 });
 
+test("keeps the set preview stable while updating its name", async ({ page, server, project }) => {
+  await page.goto(server);
+  await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
+  await page.getByTestId("folder-add").click();
+  await page.getByTestId("folder-add-set").click();
+  await page.getByTestId("template-add-option-sprint").check();
+
+  const name = page.getByTestId("template-add-name");
+  const preview = page.getByTestId("template-add-preview");
+  const dialog = page.getByRole("dialog");
+  await name.fill("Iteration");
+  await expect(preview).toContainText("target/iteration/");
+  const initialHeight = await dialog.evaluate(node => node.getBoundingClientRect().height);
+
+  await name.fill("");
+  await expect(preview).toBeVisible();
+  await expect(preview).toHaveAttribute("aria-busy", "true");
+  await expect(preview).toHaveCSS("opacity", "0.5");
+  await expect(page.getByTestId("template-add-create")).toBeDisabled();
+  expect(await dialog.evaluate(node => node.getBoundingClientRect().height)).toBe(initialHeight);
+
+  for (const character of "Planning") {
+    await name.press(character);
+    await expect(preview).toBeVisible();
+    expect(await dialog.evaluate(node => node.getBoundingClientRect().height)).toBe(initialHeight);
+  }
+
+  await expect(preview).toContainText("target/planning/");
+  await expect(preview).toHaveAttribute("aria-busy", "false");
+  await expect(page.getByTestId("template-add-create")).toBeEnabled();
+  await page.getByTestId("template-add-create").click();
+  await expect(dialog).toHaveCount(0);
+  expect(await readdir(path.join(project.content, "target"))).toContain("planning");
+});
+
 test("previews existing files and unavailable contributions as skips", async ({ page, server, project }) => {
   await writeFile(path.join(project.content, "target/roadmap.yaml"), "Existing user file\n");
   await page.goto(server);

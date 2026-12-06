@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ApiError, applyTemplates, previewTemplates, type InitCatalog, type InitCatalogFolder, type TemplateInput, type TemplatePlan } from "../shared/api.js";
 import { Button } from "../shared/button.js";
@@ -21,9 +21,13 @@ export function AddFromTemplateDialog(props: {
   const [guide, setGuide] = useState(false);
   const [guideAvailable, setGuideAvailable] = useState(false);
   const [plan, setPlan] = useState<TemplatePlan>();
+  const [planStale, setPlanStale] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [creating, setCreating] = useState(false);
   const [error, setError] = useState("");
   const [conflict, setConflict] = useState(false);
+  const previewTimer = useRef<number | undefined>(undefined);
+  const previewSequence = useRef(0);
   const entries = props.mode.kind === "template" ? props.catalog.templates
     : props.mode.kind === "set" ? props.catalog.sets
       : props.catalog.resources.filter(item => item.group === props.mode.group);
@@ -51,60 +55,92 @@ export function AddFromTemplateDialog(props: {
   const selected = entries.find(item => item.id === id);
   const needsName = props.mode.kind === "template" || (selected && "repeat" in selected && !!selected.repeat);
 
+  function invalidatePreview() {
+    previewSequence.current += 1;
+    if (previewTimer.current !== undefined) {
+      window.clearTimeout(previewTimer.current);
+      previewTimer.current = undefined;
+    }
+  }
+
   useEffect(() => {
-    setPlan(undefined);
-    setBusy(false);
-    if (!id || (needsName && !name.trim())) return;
+    const requestId = ++previewSequence.current;
+    if (!id || (needsName && !name.trim())) {
+      setBusy(false);
+      return;
+    }
     let cancelled = false;
-    setBusy(true);
-    setError("");
-    void previewTemplates({
-      kind: props.mode.kind, id, folder: props.folder, language: props.language,
-      ...(name.trim() ? { name: name.trim() } : {}), guide
-    }).then(result => {
-      if (!cancelled) {
-        setPlan(result.data);
-        setGuideAvailable(result.data.guide?.available ?? false);
-      }
-    }).catch(cause => {
-      if (!cancelled) setError(cause instanceof ApiError && cause.status === 409
-        ? t("templateAdd.conflict") : t("templateAdd.failed"));
-    }).finally(() => { if (!cancelled) setBusy(false); });
-    return () => { cancelled = true; };
+    const timer = window.setTimeout(() => {
+      if (cancelled || requestId !== previewSequence.current) return;
+      previewTimer.current = undefined;
+      setBusy(true);
+      setError("");
+      void previewTemplates({
+        kind: props.mode.kind, id, folder: props.folder, language: props.language,
+        ...(name.trim() ? { name: name.trim() } : {}), guide
+      }).then(result => {
+        if (!cancelled && requestId === previewSequence.current) {
+          setPlan(result.data);
+          setPlanStale(false);
+          setGuideAvailable(result.data.guide?.available ?? false);
+        }
+      }).catch(cause => {
+        if (!cancelled && requestId === previewSequence.current) {
+          setError(cause instanceof ApiError && cause.status === 409
+            ? t("templateAdd.conflict") : t("templateAdd.failed"));
+        }
+      }).finally(() => {
+        if (!cancelled && requestId === previewSequence.current) setBusy(false);
+      });
+    }, 300);
+    previewTimer.current = timer;
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      if (previewTimer.current === timer) previewTimer.current = undefined;
+    };
   }, [id, name, guide, needsName, props.mode.kind, props.folder, props.language, t]);
 
+  function closeDialog() {
+    invalidatePreview();
+    props.onClose();
+  }
+
   async function create() {
-    if (!plan || busy || conflict) return;
+    if (!plan || planStale || busy || creating || conflict) return;
     setBusy(true);
+    setCreating(true);
     setError("");
     try {
       await applyTemplates(plan);
       const created = plan.files.find(file => file.status !== "skip" && file.name && file.kind !== "Folder");
       await props.onCreated(props.mode.kind === "set" ? undefined : created?.name);
-      props.onClose();
+      closeDialog();
     } catch (cause) {
       const stale = cause instanceof ApiError && cause.status === 409;
       setConflict(stale);
       setError(t(stale ? "templateAdd.conflict" : "templateAdd.failed"));
     } finally {
       setBusy(false);
+      setCreating(false);
     }
   }
 
   return <Dialog isOpen title={props.mode.kind === "resource"
     ? props.mode.group ?? ""
     : t(props.mode.kind === "set" ? "templateAdd.setAction" : "templateAdd.templateAction")}
-    onClose={() => { if (!busy) props.onClose(); }} dismissable={!busy}
+    onClose={() => { if (!busy) closeDialog(); }} dismissable={!busy}
     actions={<>
-      <Button onClick={props.onClose} disabled={busy}>{t("templateAdd.cancel")}</Button>
+      <Button onClick={closeDialog} disabled={busy}>{t("templateAdd.cancel")}</Button>
       <Button tone="primary" data-testid="template-add-create" onClick={() => void create()}
-        disabled={!plan || busy || conflict}>{t("templateAdd.create")}</Button>
+        disabled={!plan || planStale || busy || conflict}>{t("templateAdd.create")}</Button>
     </>}>
     <div data-testid="template-add-dialog" style={{ display: "grid", gap: "var(--space-4)" }}>
       {props.mode.kind === "resource" && <p>{t("templateAdd.resourceSaveHint")}</p>}
       {roles.length > 0 && <label>{t("templateAdd.role")}
         <select data-testid="template-add-role" value={role} onChange={event => {
-          setRole(event.target.value); setId(""); setPlan(undefined); setName(""); setGuide(false);
+          invalidatePreview();
+          setRole(event.target.value); setId(""); setPlan(undefined); setPlanStale(false); setName(""); setGuide(false);
         }}>
           <option value="">{t("templateAdd.allRoles")}</option>
           {roles.map(value => <option key={value} value={value}>{roleLabel(value)}</option>)}
@@ -116,7 +152,8 @@ export function AddFromTemplateDialog(props: {
           {visible.map(item => <label key={item.id} style={{ display: "block", paddingBlock: "var(--space-2)" }}>
             <input type="radio" name="add-definition" data-testid={`template-add-option-${item.id}`}
               checked={id === item.id} onChange={() => {
-                setId(item.id); setName(""); setGuide(false); setPlan(undefined);
+                invalidatePreview();
+                setId(item.id); setName(""); setGuide(false); setPlan(undefined); setPlanStale(false);
               }} /> {item.title}
             <small style={{ display: "block" }}>{item.description}</small>
           </label>)}
@@ -124,22 +161,34 @@ export function AddFromTemplateDialog(props: {
       </fieldset>
       {needsName && <label style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: "var(--space-3)" }}>
         {t("templateAdd.name")}
-        <input data-testid="template-add-name" value={name} disabled={conflict}
-          onChange={event => { setName(event.target.value); setPlan(undefined); }} />
+        <input data-testid="template-add-name" value={name} disabled={creating || conflict}
+          onChange={event => {
+            invalidatePreview();
+            setName(event.target.value);
+            setPlanStale(true);
+            setBusy(false);
+            setError("");
+          }} />
       </label>}
       {guideAvailable && <label>
         <input type="checkbox" data-testid="template-add-guide" checked={guide} disabled={busy || conflict}
-          onChange={event => { setGuide(event.target.checked); setPlan(undefined); }} />
+          onChange={event => {
+            invalidatePreview();
+            setGuide(event.target.checked);
+            setPlan(undefined);
+            setPlanStale(false);
+          }} />
         {t("templateAdd.guide")}
       </label>}
-      {plan && <section aria-label={t("templateAdd.preview")} data-testid="template-add-preview" style={{ overflowWrap: "anywhere" }}>
+      {plan && <section aria-label={t("templateAdd.preview")} data-testid="template-add-preview"
+        aria-busy={planStale || busy} style={{ minHeight: "6rem", opacity: planStale ? 0.5 : 1, overflowWrap: "anywhere" }}>
         <h3>{t("templateAdd.preview")}</h3>
         <ul>{plan.files.map(file => <li key={file.relativePath}>
           <strong>{t(`templateAdd.${file.status === "create" ? "createStatus" : file.status}`)}</strong>: {file.relativePath}
           {file.reason && <> — {file.reason.message[props.language]}</>}
         </li>)}</ul>
       </section>}
-      {busy && <p role="status">{t("templateAdd.busy")}</p>}
+      {busy && (!plan || creating) && <p role="status">{t("templateAdd.busy")}</p>}
       {error && <p role="alert">{error}</p>}
     </div>
   </Dialog>;
