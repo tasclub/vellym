@@ -10,6 +10,8 @@ export function AddFromTemplateDialog(props: {
   mode: AddMode;
   catalog: InitCatalog;
   folder: string;
+  folderChoices?: { path: string; label: string }[];
+  onFolderChange?(path: string): void;
   language: "ja" | "en";
   onClose(): void;
   onCreated(name?: string): Promise<void>;
@@ -136,6 +138,17 @@ export function AddFromTemplateDialog(props: {
         disabled={!plan || planStale || busy || conflict}>{t("templateAdd.create")}</Button>
     </>}>
     <div data-testid="template-add-dialog" style={{ display: "grid", gap: "var(--space-4)" }}>
+      {props.folderChoices && <label>{t("plugin.createDestination")}
+        <select value={props.folder} disabled={creating || conflict} onChange={event => {
+          invalidatePreview();
+          setPlanStale(true);
+          setBusy(false);
+          setError("");
+          props.onFolderChange?.(event.target.value);
+        }}>
+          {props.folderChoices.map(choice => <option key={choice.path} value={choice.path}>{choice.label}</option>)}
+        </select>
+      </label>}
       {props.mode.kind === "resource" && <p>{t("templateAdd.resourceSaveHint")}</p>}
       {roles.length > 0 && <label>{t("templateAdd.role")}
         <select data-testid="template-add-role" value={role} onChange={event => {

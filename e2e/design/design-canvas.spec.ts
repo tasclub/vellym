@@ -54,7 +54,7 @@ test.describe("canvas creation", () => {
       // The menu names what is made (a noun), beside the ticket tracker.
       await page.getByRole("menuitem", { name: "デザインキャンバス", exact: true }).click();
       const dialog = page.getByRole("dialog", { name: "デザインキャンバスを作成" });
-      await expect(dialog.getByTestId("plugin-command-destination")).toHaveText("作成先: すべての文書");
+      await expect(dialog.getByLabel("作成先")).toHaveValue("");
       return dialog;
     };
     const create = async () => {

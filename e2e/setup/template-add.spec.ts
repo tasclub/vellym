@@ -17,6 +17,37 @@ const test = base.extend({
   }
 });
 
+test.describe("tree creation", () => {
+  test.use({ plugins: ["tickets"] });
+  test("starts at root from an open nested page and can change template destination", async ({ page, server, project }) => {
+    await writeFile(path.join(project.content, "target/child.yaml"), stringify({
+      apiVersion: "vellym.tasclub.com/v1", kind: "Page",
+      metadata: { name: "tree-child", title: "Tree child" },
+      spec: { locale: "en", blocks: [] }
+    }));
+    await page.goto(`${server}/en/pages/tree-child/`);
+    await page.getByRole("button", { name: "New", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Ticket tracker", exact: true }).click();
+    const dialog = page.getByRole("dialog");
+    await expect(dialog.getByLabel("Create in")).toHaveValue("");
+    await expect(dialog.getByLabel("Create in").locator("option:checked")).toHaveText("Document root");
+    await dialog.getByRole("textbox").fill("Root tracker");
+    await dialog.getByRole("button", { name: "Create", exact: true }).click();
+    await page.getByRole("button", { name: "Save and create", exact: true }).click();
+    await expect.poll(async () => (await readdir(project.content)).some(name => name.startsWith("root-tracker") && name.endsWith(".yaml"))).toBe(true);
+    await page.getByRole("button", { name: "New", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Create from template…" }).click();
+    await expect(page.getByTestId("template-add-dialog")).toBeVisible();
+    await page.getByTestId("template-add-option-decision").check();
+    await page.getByTestId("template-add-name").fill("Tree decision");
+    await expect(page.getByTestId("template-add-preview")).toContainText("tree-decision.yaml");
+    await page.getByTestId("template-add-dialog").getByLabel("Create in").selectOption("target");
+    await expect(page.getByTestId("template-add-create")).toBeDisabled();
+    await expect(page.getByTestId("template-add-preview")).toContainText("target/tree-decision.yaml");
+    await expect(page.getByTestId("template-add-create")).toBeEnabled();
+  });
+});
+
 test("creates and opens a named document in the current folder @CORE-MANUAL-E01", async ({ page, server, project }, testInfo) => {
   await page.goto(server);
   await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();

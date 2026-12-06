@@ -1,6 +1,9 @@
 {
   "templateAdd.add": "Add",
   "templateAdd.templateAction": "Create a document",
+  "nav.createFromTemplate": "Create from template…",
+  "nav.createSet": "Create a set…",
+  "nav.documentRoot": "Document root",
   "templateAdd.setAction": "Create multiple items",
   "templateAdd.templateDescription": "Choose a template for one document",
   "templateAdd.resourceDescription": "Create a plugin resource from a template",

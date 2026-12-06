@@ -165,6 +165,7 @@ export function WorkspaceShell(props: {
   /** プラグインが文書ツリーの追加メニューへ出すもの */
   pluginCreateOptions?: Array<{ id: string; commandId: string; pluginId: string; label: string }>;
   onRunTreeCommand?(commandId: string, pluginId: string, parentPath: string): void;
+  onAddTemplate?(kind: "template" | "set"): void;
   uiLocale: string;
   currentLocale: string;
   onSelect(name: string): void;
@@ -211,8 +212,6 @@ export function WorkspaceShell(props: {
         : [];
     })
     .find((folder) => folder.path === props.selectedFolder);
-  const contextualParent =
-    selectedFolder?.path ?? selectedPage?.breadcrumbs.join("/") ?? "";
 
   useEffect(() => {
     try {
@@ -437,17 +436,20 @@ export function WorkspaceShell(props: {
                       aria-label={t("nav.create")}
                       onAction={(key) => {
                         const id = String(key);
+                        if (id === "template" || id === "set") {
+                          props.onAddTemplate?.(id);
+                          return;
+                        }
                         if (id !== "page" && id !== "folder") {
-                          // 選択中の場所へ作る。何も選んでいなければcontent root直下。
                           const command = props.pluginCreateOptions?.find((item) => item.id === id);
                           if (command) {
-                            props.onRunTreeCommand?.(command.commandId, command.pluginId, contextualParent);
+                            props.onRunTreeCommand?.(command.commandId, command.pluginId, "");
                           }
                           return;
                         }
                         setStructureAction({
                           type: id === "page" ? "create-page" : "create-folder",
-                          parentPath: contextualParent,
+                          parentPath: "",
                           chooseParent: true
                         });
                       }}
@@ -458,6 +460,8 @@ export function WorkspaceShell(props: {
                       <MenuItem id="folder" className={styles.createMenuItem}>
                         {t("nav.folder")}
                       </MenuItem>
+                      <MenuItem id="template" className={styles.createMenuItem}>{t("nav.createFromTemplate")}</MenuItem>
+                      <MenuItem id="set" className={styles.createMenuItem}>{t("nav.createSet")}</MenuItem>
                       {(props.pluginCreateOptions ?? []).map((option) => (
                         <MenuItem
                           key={option.id}

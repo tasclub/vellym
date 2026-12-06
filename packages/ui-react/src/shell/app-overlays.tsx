@@ -33,6 +33,9 @@ export function AppOverlays(props: {
     command: Parameters<typeof PluginCommandDialog>[0]["command"];
     locale: string;
     destination?: string;
+    folderChoices?: { path: string; label: string }[];
+    folder?: string;
+    onFolderChange?(path: string): void;
     onCancel(): void;
     onSubmit(input: Record<string, PluginInputValue>): void;
   };
@@ -61,6 +64,9 @@ export function AppOverlays(props: {
         command={props.pluginCommand.command}
         locale={props.pluginCommand.locale}
         destination={props.pluginCommand.destination}
+        folderChoices={props.pluginCommand.folderChoices}
+        folder={props.pluginCommand.folder}
+        onFolderChange={props.pluginCommand.onFolderChange}
         onCancel={props.pluginCommand.onCancel}
         onSubmit={props.pluginCommand.onSubmit}
       />

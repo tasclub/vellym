@@ -1,6 +1,9 @@
 {
   "templateAdd.add": "追加",
   "templateAdd.templateAction": "文書を作る",
+  "nav.createFromTemplate": "テンプレートから作る…",
+  "nav.createSet": "まとめて作る…",
+  "nav.documentRoot": "文書ルート",
   "templateAdd.setAction": "まとめて作る",
   "templateAdd.templateDescription": "文書1つの雛形を選ぶ",
   "templateAdd.resourceDescription": "プラグインのリソースを雛形から作る",

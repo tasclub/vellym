@@ -28,6 +28,9 @@ export function PluginCommandDialog({
   command,
   locale,
   destination,
+  folderChoices,
+  folder,
+  onFolderChange,
   onCancel,
   onSubmit
 }: {
@@ -38,6 +41,9 @@ export function PluginCommandDialog({
    * Given, the dialog reads as creating one: "New <title>", the destination, and a Create button.
    */
   destination?: string;
+  folderChoices?: { path: string; label: string }[];
+  folder?: string;
+  onFolderChange?(path: string): void;
   onCancel(): void;
   onSubmit(input: Record<string, PluginInputValue>): void;
 }) {
@@ -107,7 +113,13 @@ export function PluginCommandDialog({
           onSubmit(input);
         }}
       >
-        {destination !== undefined ? (
+        {folderChoices ? (
+          <label>{t("plugin.createDestination")}
+            <select value={folder ?? ""} onChange={event => onFolderChange?.(event.target.value)}>
+              {folderChoices.map(choice => <option key={choice.path} value={choice.path}>{choice.label}</option>)}
+            </select>
+          </label>
+        ) : destination !== undefined ? (
           <p className={styles["plugin-detail-note"]} data-testid="plugin-command-destination">
             {t("plugin.createDestination")}: {destination}
           </p>

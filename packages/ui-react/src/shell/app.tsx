@@ -60,7 +60,7 @@ import type {
 } from "@vellym/plugin-api";
 import { FolderView } from "../editor/folder-view.js";
 import { AddFromTemplateDialog, type AddMode } from "../editor/add-from-template-dialog.js";
-import type { InitCatalog } from "../shared/api.js";
+import { fetchInitCatalog, type InitCatalog } from "../shared/api.js";
 import {
   draftCopyText,
   type SaveState
@@ -303,7 +303,7 @@ export function App() {
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
   const [selected, setSelected] = useState<string>();
   const [selectedFolder, setSelectedFolder] = useState<string>();
-  const [templateAdd, setTemplateAdd] = useState<{ mode: AddMode; catalog: InitCatalog; folder: string }>();
+  const [templateAdd, setTemplateAdd] = useState<{ mode: AddMode; catalog: InitCatalog; folder: string; chooseParent?: boolean }>();
   const [area, setArea] = useState<"documents" | "changes" | "settings">("documents");
   const [gitStatus, setGitStatus] = useState<GitStatus>({ available: false });
   const [changePath, setChangePath] = useState<string>();
@@ -1579,6 +1579,13 @@ export function App() {
     return parts.map((part, index) =>
       folders.find((folder) => folder.path === parts.slice(0, index + 1).join("/"))?.title ?? part);
   }
+  const folderChoices = [
+    { path: "", label: t("nav.documentRoot") },
+    ...folders.filter(folder => folder.path !== "").map(folder => ({
+      path: folder.path,
+      label: [t("nav.documentRoot"), ...folderTitles(folder.path)].join(" / ")
+    }))
+  ];
   const treeCommands = (bootstrap.plugins?.documentTreeCommands ?? []).filter(
     (command, index, commands) => commands.findIndex((item) => item.id === command.id) === index
   );
@@ -1658,6 +1665,11 @@ export function App() {
         onRunTreeCommand={(commandId, pluginId, parentPath) =>
           setPluginCommand({ commandId, pluginId, parentPath })
         }
+        onAddTemplate={(kind) => {
+          void fetchInitCatalog(bootstrap.project.uiLocale === "ja" ? "ja" : "en")
+            .then(response => setTemplateAdd({ mode: { kind }, catalog: response.data, folder: "", chooseParent: true }))
+            .catch(error => setMessage(errorMessage(error, t)));
+        }}
         uiLocale={bootstrap.project.uiLocale}
         currentLocale={activeLocale}
         onSelect={(name) => navigate(name)}
@@ -2031,6 +2043,8 @@ export function App() {
       </WorkspaceShell>
       {templateAdd && <AddFromTemplateDialog
         {...templateAdd}
+        folderChoices={templateAdd.chooseParent ? folderChoices : undefined}
+        onFolderChange={folder => setTemplateAdd(current => current ? { ...current, folder } : current)}
         language={bootstrap.project.uiLocale === "ja" ? "ja" : "en"}
         onClose={() => setTemplateAdd(undefined)}
         onCreated={async name => {
@@ -2059,6 +2073,9 @@ export function App() {
           ),
           locale: bootstrap.project.uiLocale,
           ...(pluginCommand ? { destination: [t("nav.allDocuments"), ...folderTitles(pluginCommand.parentPath)].join(" / ") } : {}),
+          folderChoices,
+          folder: pluginCommand?.parentPath,
+          onFolderChange: parentPath => setPluginCommand(current => current ? { ...current, parentPath } : current),
           onCancel: () => setPluginCommand(undefined),
           onSubmit: (input) => void runTreeCommand(input)
         }}
