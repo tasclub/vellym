@@ -30,6 +30,10 @@ export function Inspector({ context, onTab, focusCanvas }: {
   const setTab = (next: InspectorTab) => { setShown(next); onTab?.(next); };
   const t = (key: keyof typeof designText) => designText[key][context.locale];
   const sections = inspectorSections.filter(section => section.tab === tab && section.when(context));
+  const target = context.targets[0];
+  const name = target && (target.index.get(target.node.id)?.depth === 0
+    ? context.boards.find(board => board.name === target.board)?.title
+    : undefined) || target?.node.name || (target && t(`kind_${target.node.type}`));
   const keys = (event: KeyboardEvent<HTMLButtonElement>, index: number) => {
     const next = event.key === "ArrowRight" ? (index + 1) % TABS.length : event.key === "ArrowLeft" ? (index + TABS.length - 1) % TABS.length
       : event.key === "Home" ? 0 : event.key === "End" ? TABS.length - 1 : -1;
@@ -52,8 +56,9 @@ export function Inspector({ context, onTab, focusCanvas }: {
           data-testid={`design-tab-${id}`} onClick={() => setTab(id)} onKeyDown={event => keys(event, index)}>{t(label)}</button>)}
       </div>
       <div id="design-inspector-panel" role="tabpanel" aria-labelledby={`design-tab-${tab}`}>
+        {context.targets.length > 0 && <button type="button" title={t("backToBoardsHint")} onClick={() => { context.clearSelection(); setTab("design"); }}>{t("backToBoards")}</button>}
         {context.targets.length > 0 && <p className="design-inspector-summary" data-testid="design-inspector-summary">
-          {context.targets.length === 1 ? context.targets[0]!.node.name ?? context.targets[0]!.node.id
+          {context.targets.length === 1 ? name
             : t("selectedCount").replace("{count}", String(context.targets.length))}</p>}
         {sections.length ? sections.map(section => <div key={section.id}>{section.render(context)}</div>)
           : <p className="design-inspector-empty">{t("noSectionsYet")}</p>}

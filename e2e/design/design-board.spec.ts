@@ -77,6 +77,26 @@ const test = base.extend({
 });
 test.use({ plugins: ["design"] });
 
+test("inspector returns to boards and shows measured instance size", async ({ page, project, server }) => {
+  const next = structuredClone(board);
+  delete (next.spec.root.children.find(child => child.id === "part") as { width?: number; height?: number }).width;
+  delete (next.spec.root.children.find(child => child.id === "part") as { width?: number; height?: number }).height;
+  await writeFile(path.join(project.content, "design/+boards/fixture-board.yaml"), stringify(next));
+  await page.goto(server);
+  await openTreeRow(page, { name: /Fixture canvas/ });
+  const inspector = page.getByTestId("design-inspector");
+  await inspector.getByTestId("design-inspector-board-fixture-board").click();
+  await expect(inspector.getByTestId("design-inspector-summary")).toHaveText("Fixture board");
+  const back = inspector.getByRole("button", { name: /Boards on this page|このページのボード/ });
+  await expect(back).toHaveAttribute("title", /Esc/);
+  await back.click();
+  await expect(inspector.getByTestId("design-inspector-board-fixture-board")).toBeVisible();
+  await page.getByTestId("design-board-fixture-board").getByTestId("design-node-part").click();
+  await expect(inspector.getByTestId("design-inspector-summary")).toHaveText(/Instance|部品/);
+  await expect(inspector.getByTestId("design-field-width")).toHaveValue("120");
+  await expect(inspector.getByTestId("design-field-height")).toHaveValue("40");
+});
+
 test("board geometry, SVG, resolved styles and Shadow DOM isolation @DESIGN-A01", async ({ page, server }, testInfo) => {
   await page.goto(server);
   await openTreeRow(page, { name: /Fixture canvas/ });

@@ -94,6 +94,7 @@ export interface InspectorContext {
   /** Change every target; one call is one operation. `mergeKey` joins quick repeats. */
   update(patch: (target: InspectorTarget) => Partial<DesignNode> | undefined, mergeKey?: string): void;
   selectBoard(name: string): void;
+  clearSelection(): void;
 }
 export interface InspectorSection {
   id: string;
@@ -132,6 +133,12 @@ registerSection({
     const all = (check: (index: BoardIndex, ids: string[]) => string[]) => context.targets.every(target =>
       check(target.index, [target.node.id]).length > 0);
     const canMove = all(movable), canResize = all(resizable);
+    const sizeValue = (key: "width" | "height") => {
+      const values = context.targets.map(target => target.node.sizing?.[key]
+        ? context.measure?.(target.board, target.node.id)?.[key] ?? target.node[key]
+        : target.node[key] ?? context.measure?.(target.board, target.node.id)?.[key]);
+      return values.every(value => value === values[0]) ? values[0] : MIXED;
+    };
     const set = (key: "x" | "y" | "width" | "height" | "rotation") => (value: number | string, step: boolean) =>
       context.update(target => {
         if (key !== "width" && key !== "height") return { [key]: Number(value) };
@@ -151,8 +158,8 @@ registerSection({
       <div className="design-field-grid">
         {canMove && field(context, "x", "fieldX", shared(context.targets, node => node.x ?? 0), set("x"))}
         {canMove && field(context, "y", "fieldY", shared(context.targets, node => node.y ?? 0), set("y"))}
-        {canResize && field(context, "width", "fieldWidth", shared(context.targets, node => node.width), set("width"), { min: 1 })}
-        {canResize && field(context, "height", "fieldHeight", shared(context.targets, node => node.height), set("height"), { min: 1 })}
+        {canResize && field(context, "width", "fieldWidth", sizeValue("width"), set("width"), { min: 1 })}
+        {canResize && field(context, "height", "fieldHeight", sizeValue("height"), set("height"), { min: 1 })}
         {canMove && field(context, "rotation", "fieldRotation", shared(context.targets, node => node.rotation ?? 0), set("rotation"), { suffix: "°" })}
       </div>
     </section>;

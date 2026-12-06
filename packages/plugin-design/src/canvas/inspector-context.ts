@@ -115,6 +115,7 @@ export function inspectorContext(m: CanvasModel, extra: {
       change(name, edit) { extra.beforeChange(); extra.components!.change(name, edit); },
       duplicate(board) { extra.beforeChange(); extra.components!.duplicate(board); }
     } } : {}),
+    clearSelection() { m.setSelected([]); },
     selectBoard(name) {
       const board = geometry.find(row => row.name === name);
       const root = board && [...board.index.values()].find(item => item.depth === 0)?.node.id;
