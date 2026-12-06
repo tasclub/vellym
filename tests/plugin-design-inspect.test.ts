@@ -26,7 +26,7 @@ describe("sections", () => {
     expect(shared([target("a"), target("b")], node => node.x)).toBe(MIXED);
   });
   it("keeps the built-in order and lets other panels add or replace sections", () => {
-    expect(inspectorSections.map(section => section.id)).toEqual(["position", "layer", "radius", "boards"]);
+    expect(inspectorSections.map(section => section.id)).toEqual(["position", "layer", "radius", "shape", "boards"]);
     registerSection({ id: "extra", tab: "code", when: () => true, render: () => null });
     registerSection({ id: "extra", tab: "prototype", when: () => true, render: () => null });
     expect(inspectorSections.filter(section => section.id === "extra").map(section => section.tab)).toEqual(["prototype"]);

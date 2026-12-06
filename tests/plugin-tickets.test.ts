@@ -269,7 +269,7 @@ describe("ticket plugin", () => {
     expect(projection?.diagnostics).toBeUndefined();
   });
 
-  it("lists a ticket in every tracker above it, judged by the nearest one", () => {
+  it("lists a ticket only in the nearest tracker, not in the trackers above it", () => {
     const nested = record(
       "TicketTracker",
       "api-tickets",
@@ -282,8 +282,8 @@ describe("ticket plugin", () => {
     );
     // 定義を与えるのは最も近い祖先。
     expect(projection?.values.tracker).toBe("api-tickets");
-    // 一覧には親側にも出す。属性でフォルダ分けしても親から見えなくならない。
-    expect(projection?.values.trackers).toEqual(["api-tickets", "unit-test-tickets"]);
+    // 2026-12-06の改訂で、上位のTrackerの一覧には出さない（Trackerごとに自分のTicketだけ）。
+    expect(projection?.values.trackers).toEqual(["api-tickets"]);
     expect(projection?.diagnostics).toBeUndefined();
   });
 
