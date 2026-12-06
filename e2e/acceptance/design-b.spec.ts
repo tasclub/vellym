@@ -45,6 +45,7 @@ async function open(page: Page, server: string) {
   await page.goto(server);
   await openTreeRow(page, { name: /accept-canvas/ });
   await expect(page.getByTestId("design-board-board")).toBeVisible();
+  await page.getByTestId("design-zoom-trigger").click();
   await page.getByTestId("design-zoom-reset").click();
 }
 async function click(page: Page, locator: Locator, options: { modifiers?: ("Shift" | "Control")[]; at?: { x: number; y: number } } = {}) {

@@ -90,6 +90,13 @@ test("document content cannot execute and navigation has no CSP violations", asy
     await download;
   }
   await page.getByTestId("design-export-close").click();
+  // Ensure canvas is saved before navigating away to avoid discard prompt
+  await page.evaluate(async () => {
+    const store = window.__designStore;
+    if (store && typeof store.flush === "function") {
+      await store.flush();
+    }
+  });
   await openTreeRow(page, { name: /Target folder/ });
   await page.getByTestId("folder-add-template").click();
   await page.getByTestId("template-add-role").selectOption("decisions");

@@ -23,6 +23,7 @@ test.describe("DESIGN-D01", () => {
     "design/+boards/board.yaml": board("save", "board", 40, [{ id: "rect", type: "rectangle", x: 10, y: 10, width: 80, height: 60, fills: [{ color: "#3366cc" }] }]) } });
   test("undo across saves, and an outside change reloads the screen without being overwritten @DESIGN-D01", async ({ page, server, project }) => {
     await openCanvas(page, server, /save/);
+    await page.getByTestId("design-zoom-trigger").click();
     await page.getByTestId("design-zoom-reset").click();
     const file = path.join(project.content, "design/+boards/board.yaml");
     const x = async () => ((await readYaml(file)).spec.root.children as Saved[])[0]!.x;
@@ -63,6 +64,7 @@ test.describe("DESIGN-E01", () => {
     "design/+boards/settings.yaml": board("proto", "settings", 460, [{ id: "close", type: "rectangle", x: 20, y: 20, width: 40, height: 40, fills: [{ color: "#cc3333" }] }]) } });
   test("navigate with a slide and go back, saved as reactions and played in the presentation @DESIGN-E01", async ({ page, server, project }) => {
     await openCanvas(page, server, /proto/);
+    await page.getByTestId("design-zoom-trigger").click();
     await page.getByTestId("design-zoom-reset").click();
     const children = async (name: string) => (await readYaml(path.join(project.content, `design/+boards/${name}.yaml`))).spec.root.children as Saved[];
 
@@ -118,6 +120,7 @@ test.describe("DESIGN-E02", () => {
   test("code as drawn, implementation files (also in the static build), and SVG, PNG, PDF and token exports @DESIGN-E02", async ({ page, server, project, browser, staticServer }, info) => {
     test.setTimeout(180_000);
     await openCanvas(page, server, /handoff/);
+    await page.getByTestId("design-zoom-trigger").click();
     await page.getByTestId("design-zoom-reset").click();
 
     // The frame's code: the declarations the canvas draws with, the token as a variable, the style as a class.
