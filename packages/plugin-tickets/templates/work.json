@@ -14,7 +14,7 @@
   },
   "spec": {
     "ja": {
-      "ticketFolder": "+work",
+      "ticketFolder": "+{fileStem}",
       "statuses": [
         {
           "id": "todo",
@@ -121,7 +121,7 @@
       }
     },
     "en": {
-      "ticketFolder": "+work",
+      "ticketFolder": "+{fileStem}",
       "statuses": [
         {
           "id": "todo",

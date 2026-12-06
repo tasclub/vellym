@@ -14,7 +14,7 @@
   },
   "spec": {
     "ja": {
-      "ticketFolder": "+bug",
+      "ticketFolder": "+{fileStem}",
       "statuses": [
         {
           "id": "new",
@@ -95,7 +95,7 @@
       ]
     },
     "en": {
-      "ticketFolder": "+bug",
+      "ticketFolder": "+{fileStem}",
       "statuses": [
         {
           "id": "new",

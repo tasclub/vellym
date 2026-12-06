@@ -9,6 +9,7 @@ import { loadCatalog } from "../packages/runtime-node/src/catalog/load.js";
 import type { LoadedConfig } from "../packages/runtime-node/src/types.js";
 import work from "../packages/plugin-tickets/templates/work.json";
 import review from "../packages/plugin-tickets/templates/review.json";
+import qa from "../packages/plugin-tickets/templates/qa.json";
 const group = { ja: "チケット管理を作る", en: "Create ticket management" };
 // The repeated "phase" set holds the review resource; "start" holds only documents.
 const resources = [{ ...work, id: "tickets:work", pluginId: "tickets", group },
@@ -111,11 +112,27 @@ describe("setup add planning and execution", () => {
 
   it("creates Tracker spec directly beneath the chosen folder", async () => {
     const plan = await planAdd(config, request({ kind: "resource", id: "tickets:work", folder: "backlog", name: "Our work" }), { resources });
-    expect(plan.files.at(-1)).toMatchObject({ relativePath: "backlog/work.yaml", kind: "TicketTracker" });
+    expect(plan.files.at(-1)).toMatchObject({ relativePath: "backlog/our-work.yaml", kind: "TicketTracker" });
     await applyAdd(config, plan, { resources });
-    const tracker = parse(await fs.readFile(path.join(config.contentRoot, "backlog/work.yaml"), "utf8"));
+    const tracker = parse(await fs.readFile(path.join(config.contentRoot, "backlog/our-work.yaml"), "utf8"));
     expect(tracker.kind).toBe("TicketTracker");
-    expect(tracker.spec).toEqual(work.spec.en);
+    expect(tracker.spec).toEqual({ ...work.spec.en, ticketFolder: "+our-work" });
+  });
+
+  it("creates multiple named QA trackers, expands nested stems and skips collisions", async () => {
+    const custom = [{ ...qa, id: "tickets:qa", pluginId: "tickets", group,
+      spec: { ...qa.spec, ja: { ...qa.spec.ja, nested: ["x{fileStem}", { value: "{fileStem}" }] } } }];
+    for (const name of ["QA 設計", "QA テスト"]) {
+      const plan = await planAdd(config, request({ kind: "resource", id: "tickets:qa", folder: "", language: "ja", name }), { resources: custom });
+      await applyAdd(config, plan, { resources: custom });
+      const stem = name.replace(" ", "-");
+      const tracker = parse(await fs.readFile(path.join(config.contentRoot, `${stem}.yaml`), "utf8"));
+      expect(tracker).toMatchObject({ metadata: { title: name }, spec: { ticketFolder: `+${stem}`, nested: [`x${stem}`, { value: stem }] } });
+    }
+    const collision = await planAdd(config, request({ kind: "resource", id: "tickets:qa", folder: "", language: "ja", name: "other", fileName: "QA/設計" }), { resources: custom });
+    expect(collision.files.at(-1)).toMatchObject({ relativePath: "QA-設計.yaml", status: "skip", reason: { code: "EXISTS" } });
+    const safe = await planAdd(config, request({ folder: "", name: "Title", fileName: "../outside" }));
+    expect(safe.files.at(-1)?.relativePath).toBe("outside.yaml");
   });
 
   it("requires repeat names and creates separate folders even with the same name", async () => {

@@ -14,7 +14,7 @@
   },
   "spec": {
     "ja": {
-      "ticketFolder": "+issue",
+      "ticketFolder": "+{fileStem}",
       "statuses": [
         {
           "id": "open",
@@ -67,7 +67,7 @@
       "ticketTemplate": "## 内容\n\n\n## 影響\n\n\n## 対応\n\n\n## 結果\n"
     },
     "en": {
-      "ticketFolder": "+issue",
+      "ticketFolder": "+{fileStem}",
       "statuses": [
         {
           "id": "open",

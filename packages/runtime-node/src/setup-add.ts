@@ -2,7 +2,7 @@ import { createHash, randomBytes } from "node:crypto";
 import { lstat, readFile, readdir, realpath, stat } from "node:fs/promises";
 import path from "node:path";
 import { parse, stringify } from "yaml";
-import { STABLE_API_VERSION } from "@vellym-internal/core";
+import { STABLE_API_VERSION, fileNameFromTitle } from "@vellym-internal/core";
 import { loadCatalog } from "./catalog/load.js";
 import type { FolderDef, ResourceTemplateDef, Role } from "./catalog/types.js";
 import { RuntimeError } from "./errors.js";
@@ -15,6 +15,7 @@ export interface AddRequest {
   id: string;
   folder?: string;
   name?: string;
+  fileName?: string;
   language: "ja" | "en";
   guide?: boolean;
 }
@@ -57,28 +58,13 @@ function safeFolder(value: string): string {
   return value.normalize("NFC");
 }
 
-/** Same normalization as ticket-engine's slugOf. */
-function slugOf(value: string): string {
-  return value.normalize("NFKC").toLocaleLowerCase()
-    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 40);
-}
-
-/**
- * The file or folder name made from a name the user typed (FR-08).
- *
- * Names that are ASCII after NFKC keep the slug they always had. Names with other characters
- * (Japanese) keep the characters: only what a path cannot hold becomes "-".
- * This is the visible file name, not `metadata.name`. Returns "" when nothing
- * is left; the caller then uses the template's own name.
- */
-function fileNameOf(value: string): string {
-  // Full-width Latin ("Ｆｉｘ") folds to ASCII and keeps its old slug too.
-  // eslint-disable-next-line no-control-regex
-  if (/^[\x00-\x7f]*$/.test(value.normalize("NFKC"))) return slugOf(value);
-  // eslint-disable-next-line no-control-regex
-  const name = value.normalize("NFC").replace(/[/\\:*?"<>|\p{Cc}\s]/gu, "-")
-    .replace(/-{2,}/g, "-").replace(/^[-.]+|[-.]+$/g, "");
-  return Array.from(name).slice(0, 60).join("").replace(/[-.]+$/g, "");
+function replaceFileStem(value: unknown, stem: string): unknown {
+  if (typeof value === "string") return value.replaceAll("{fileStem}", stem);
+  if (Array.isArray(value)) return value.map(item => replaceFileStem(item, stem));
+  if (value && typeof value === "object") {
+    return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, replaceFileStem(item, stem)]));
+  }
+  return value;
 }
 
 function identity(kind: string): string {
@@ -131,6 +117,7 @@ async function buildPlan(config: LoadedConfig, input: AddRequest, options: AddOp
   if (!input || !["template", "resource", "set"].includes(input.kind) ||
       !["ja", "en"].includes(input.language) || typeof input.id !== "string" ||
       (input.name !== undefined && (typeof input.name !== "string" || !input.name.trim() || /[\0\r\n]/.test(input.name))) ||
+      (input.fileName !== undefined && typeof input.fileName !== "string") ||
       (input.folder !== undefined && typeof input.folder !== "string") ||
       (input.guide !== undefined && typeof input.guide !== "boolean")) invalid("追加の指定が不正です");
   const request = { ...input };
@@ -165,7 +152,7 @@ async function buildPlan(config: LoadedConfig, input: AddRequest, options: AddOp
     const base = folders.get(folderId)!;
     if (typeof target !== "string" && target.feature) {
       if (!request.name) invalid("機能別の文書には名前か作成先が必要です");
-      return path.posix.join(base, fileNameOf(request.name) || "feature");
+      return path.posix.join(base, fileNameFromTitle(request.name) || "feature");
     }
     return base;
   };
@@ -246,9 +233,10 @@ async function buildPlan(config: LoadedConfig, input: AddRequest, options: AddOp
     const resourceKind = template ? "Page" : resource!.kind;
     const namePrefix = template ? "page" : "resource";
     await ensureFolders(folder);
-    const rawFilename = template
-      ? customName && fileNameOf(customName) ? `${fileNameOf(customName)}.yaml` : template.fileName[language]
-      : resource!.fileName[language];
+    const requestedStem = request.kind !== "set" && request.fileName !== undefined
+      ? fileNameFromTitle(request.fileName)
+      : customName ? fileNameFromTitle(customName) : "";
+    const rawFilename = requestedStem ? `${requestedStem}.yaml` : (template ?? resource)!.fileName[language];
     const filename = /\.ya?ml$/i.test(rawFilename) ? rawFilename : `${rawFilename}.yaml`;
     const relativePath = path.posix.join(folder, filename);
     safeFolder(relativePath);
@@ -272,7 +260,7 @@ async function buildPlan(config: LoadedConfig, input: AddRequest, options: AddOp
         apiVersion: STABLE_API_VERSION, kind: resourceKind, metadata: { name, title },
         spec: template
           ? { locale: language, blocks: [{ id: "body", type: "rich-text", content: template.body[language] }] }
-          : resource!.spec[language]
+          : replaceFileStem(resource!.spec[language], filename.replace(/\.ya?ml$/i, ""))
       }, { lineWidth: 0, blockQuote: "literal" })
     });
   };
@@ -285,7 +273,7 @@ async function buildPlan(config: LoadedConfig, input: AddRequest, options: AddOp
       const first = set.items.find(item => "template" in item);
       const role = first && "template" in first ? catalog.templates.find(item => item.id === first.template)!.role : "management";
       const base = destination(role);
-      const slug = fileNameOf(request.name) || set.repeat.folderName[language];
+      const slug = fileNameFromTitle(request.name) || set.repeat.folderName[language];
       directory = path.posix.join(base, slug);
       let suffix = 2;
       while (await observe(directory)) directory = path.posix.join(base, `${slug}-${suffix++}`);

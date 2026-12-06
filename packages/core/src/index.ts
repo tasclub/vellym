@@ -1,4 +1,5 @@
 export * from "./editing.js";
+export * from "./file-name.js";
 export * from "./i18n.js";
 export * from "./navigation.js";
 export * from "./plugin-manifest.js";

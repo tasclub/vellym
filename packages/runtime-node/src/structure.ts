@@ -16,6 +16,7 @@ import { parseDocument, stringify } from "yaml";
 import {
   STABLE_API_VERSION,
   SUPPORTED_API_VERSIONS,
+  fileNameFromTitle,
   validatePage
 } from "@vellym-internal/core";
 import { RuntimeError } from "./errors.js";
@@ -27,6 +28,7 @@ export type StructureInput =
   | {
       type: "create-page";
       title: string;
+      fileName?: string;
       parentPath: string;
       pageId?: string;
       slug?: string;
@@ -223,6 +225,7 @@ export function parseStructureInput(value: unknown): StructureInput {
       return {
         type,
         title: text(candidate.title, "title").trim(),
+        ...(candidate.fileName !== undefined ? { fileName: text(candidate.fileName, "fileName") } : {}),
         parentPath: relativePath(candidate.parentPath ?? "", "parentPath"),
         ...(pageId ? { pageId } : {}),
         ...(slug ? { slug } : {})
@@ -542,7 +545,9 @@ export async function planStructureChange(
       slug = `${safeSlug(input.title)}-${slugSuffix++}`;
     }
     input.slug = slug;
-    const candidateName = safeName(input.title, pageId);
+    const candidateName = input.fileName !== undefined
+      ? fileNameFromTitle(input.fileName) || pageId
+      : safeName(input.title, pageId);
     const basename =
       candidateName.toLocaleLowerCase() === "_index"
         ? pageId

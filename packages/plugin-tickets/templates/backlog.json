@@ -14,7 +14,7 @@
   },
   "spec": {
     "ja": {
-      "ticketFolder": "+backlog",
+      "ticketFolder": "+{fileStem}",
       "statuses": [
         {
           "id": "unrefined",
@@ -94,7 +94,7 @@
       }
     },
     "en": {
-      "ticketFolder": "+backlog",
+      "ticketFolder": "+{fileStem}",
       "statuses": [
         {
           "id": "unrefined",

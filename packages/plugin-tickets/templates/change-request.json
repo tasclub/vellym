@@ -14,7 +14,7 @@
   },
   "spec": {
     "ja": {
-      "ticketFolder": "+change-request",
+      "ticketFolder": "+{fileStem}",
       "statuses": [
         {
           "id": "proposed",
@@ -79,7 +79,7 @@
       "ticketTemplate": "## 変更の内容\n\n\n## 理由\n\n\n## 影響の評価\n\n\n## 判断\n"
     },
     "en": {
-      "ticketFolder": "+change-request",
+      "ticketFolder": "+{fileStem}",
       "statuses": [
         {
           "id": "proposed",

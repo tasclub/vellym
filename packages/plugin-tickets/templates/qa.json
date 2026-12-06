@@ -14,7 +14,7 @@
   },
   "spec": {
     "ja": {
-      "ticketFolder": "+qa",
+      "ticketFolder": "+{fileStem}",
       "statuses": [
         {
           "id": "asked",
@@ -57,7 +57,7 @@
       "ticketTemplate": "## 質問\n\n\n## 回答\n\n\n## 反映先（直した文書）\n"
     },
     "en": {
-      "ticketFolder": "+qa",
+      "ticketFolder": "+{fileStem}",
       "statuses": [
         {
           "id": "asked",

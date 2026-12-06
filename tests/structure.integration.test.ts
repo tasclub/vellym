@@ -43,6 +43,16 @@ async function fixture(): Promise<string> {
 }
 
 describe("structure plan and apply", () => {
+  it("uses a sanitized explicit filename while keeping the title and collision handling", async () => {
+    const root = await fixture();
+    const input = { type: "create-page" as const, title: "Title", parentPath: "existing", fileName: "../別/名" };
+    const plan = await planStructureChange(root, input);
+    expect(plan.changes[0]?.destination).toBe("existing/別-名.yaml");
+    await applyStructureChange(root, plan);
+    expect(await readFile(path.join(root, "existing/別-名.yaml"), "utf8")).toContain("title: Title");
+    const again = await planStructureChange(root, input);
+    expect(again.changes[0]?.destination).not.toBe("existing/別-名.yaml");
+  });
   it("previews without mutation and creates folders and pages safely", async () => {
     const root = await fixture();
     const folderPlan = await planStructureChange(root, {
