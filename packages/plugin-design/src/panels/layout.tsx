@@ -43,7 +43,7 @@ registerSection({
     const spread = layout?.justifyContent === "space-between";
     return <section className="design-inspector-section" aria-labelledby="design-section-autolayout">
       <div className="design-section-head">
-        <h2 id="design-section-autolayout">{t(context, "sectionAutoLayout")}</h2>
+        <h2 id="design-section-autolayout" title={t(context, "autoLayoutHint")}>{t(context, "sectionAutoLayout")}</h2>
         {context.editable && context.autoLayout && (on
           ? <button type="button" data-testid="design-autolayout-remove" aria-label={t(context, "removeAutoLayout")}
             title={t(context, "removeAutoLayout")} onClick={() => context.autoLayout!.remove(target.board, node.id)}>−</button>

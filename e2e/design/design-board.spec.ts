@@ -92,7 +92,7 @@ test("inspector returns to boards and shows measured instance size", async ({ pa
   await back.click();
   await expect(inspector.getByTestId("design-inspector-board-fixture-board")).toBeVisible();
   await page.getByTestId("design-board-fixture-board").getByTestId("design-node-part").click();
-  await expect(inspector.getByTestId("design-inspector-summary")).toHaveText(/Instance|部品/);
+  await expect(inspector.getByTestId("design-inspector-summary")).toHaveText(/Instance|インスタンス/);
   await expect(inspector.getByTestId("design-field-width")).toHaveValue("120");
   await expect(inspector.getByTestId("design-field-height")).toHaveValue("40");
 });

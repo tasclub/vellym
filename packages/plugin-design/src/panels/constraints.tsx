@@ -71,7 +71,7 @@ registerSection({
         </select>
       </div>;
     return <section className="design-inspector-section" aria-labelledby="design-section-constraints">
-      <h2 id="design-section-constraints">{t(context, "sectionConstraints")}</h2>
+      <h2 id="design-section-constraints" title={t(context, "constraintsHint")}>{t(context, "sectionConstraints")}</h2>
       <div className="design-constraints">
         <div className="design-constraint-diagram" role="group" aria-label={t(context, "sectionConstraints")}>
           {button("top", "constraintTop")}{button("left", "constraintLeft")}{button("centerX", "constraintCenterX")}

@@ -27,7 +27,7 @@ export function Toolbar({ tool, onTool, onImage, onBoolean, locale, editable }: 
   const tools = editable ? MAIN : MAIN.slice(0, 2);
   return <div className="design-toolbar" role="group" aria-label={t("tools")} data-testid="design-toolbar">
     {tools.map(([id, label, key, icon]) => <button key={id} type="button" className="design-icon-button" aria-pressed={tool === id}
-      aria-label={t(label)} title={t(label)} data-testid={id === "hand" ? "design-hand" : `design-tool-${id}`} aria-keyshortcuts={key}
+      aria-label={t(label)} title={id === "frame" || id === "rectangle" || id === "line" ? `${t(label)} — ${t(id === "frame" ? "toolFrameHint" : id === "rectangle" ? "toolRectangleHint" : "toolLineHint")}` : t(label)} data-testid={id === "hand" ? "design-hand" : `design-tool-${id}`} aria-keyshortcuts={key}
       onClick={() => onTool(tool === id && id === "hand" ? "select" : id)}><DesignIcon name={icon} /></button>)}
     {editable && <label className="design-more-shapes">
       <span className="design-visually-hidden">{t("moreShapes")}</span>

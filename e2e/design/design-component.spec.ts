@@ -171,7 +171,7 @@ test("long component names stay on one line and leave the go-to arrow visible @D
   const folder = path.join(project.content, "design/+components");
   await mkdir(folder, { recursive: true });
   const longNames = [
-    { name: "long-ja", title: "申請内容を確認してから提出するための長い名前のボタン部品" },
+    { name: "long-ja", title: "申請内容を確認してから提出するための長い名前のボタンコンポーネント" },
     { name: "long-en", title: "PrimarySubmitButtonWithVeryLongName" }
   ];
   for (const entry of longNames) {

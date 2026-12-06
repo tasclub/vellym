@@ -51,12 +51,12 @@ test("add, rename, reorder and delete pages; boards stay on their page; undo @DE
   await page.getByTestId("design-page-rename").press("Enter");
   await page.getByTestId("design-page-page-2").focus();
   await page.keyboard.press("F2");
-  await page.getByTestId("design-page-rename").fill("部品");
+  await page.getByTestId("design-page-rename").fill("コンポーネント");
   await page.getByTestId("design-page-rename").press("Enter");
   await settle(page);
-  await expect.poll(async () => (await pagesOf(project.content)).map((item: { title: string }) => item.title)).toEqual(["画面", "部品"]);
+  await expect.poll(async () => (await pagesOf(project.content)).map((item: { title: string }) => item.title)).toEqual(["画面", "コンポーネント"]);
 
-  // Moving 部品 to the top keeps the board on 画面: it gets an explicit page in the same step.
+  // Moving コンポーネント to the top keeps the board on 画面: it gets an explicit page in the same step.
   await page.getByTestId("design-page-page-2").focus();
   await page.keyboard.press("Alt+ArrowUp");
   await settle(page);

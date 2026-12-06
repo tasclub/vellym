@@ -187,7 +187,7 @@ registerSection({
               if (value) context.update(() => ({ blendMode: value === "normal" ? undefined : value }));
             }}>
             {blend === MIXED && <option value="">{t(context, "mixed")}</option>}
-            {BLENDS.map(mode => <option key={mode} value={mode}>{mode}</option>)}
+            {BLENDS.map(mode => <option key={mode} value={mode}>{t(context, `blend_${mode.replace(/-/g, "_")}` as keyof typeof designText)}</option>)}
           </select>
         </div>
       </div>
