@@ -11,8 +11,8 @@ interface Playback { history: Entry[]; overlays: Entry[] }
 interface Layer { entry: Entry; x: number; y: number; width: number; height: number; scale: number }
 const top = (state: Playback) => state.overlays.at(-1) ?? state.history.at(-1)!;
 
-export function Presentation({ data, start, context, fontsCss, locale, onClose }: {
-  data: CanvasRendererData; start: string; context: ResolveContext; fontsCss: string; locale: string; onClose: () => void;
+export function Presentation({ data, start, order, context, fontsCss, locale, onClose }: {
+  data: CanvasRendererData; start: string; order: string[]; context: ResolveContext; fontsCss: string; locale: string; onClose: () => void;
 }) {
   const t = (key: keyof typeof designText) => designText[key][locale === "ja" ? "ja" : "en"];
   const dialog = useRef<HTMLDialogElement>(null);
@@ -26,6 +26,7 @@ export function Presentation({ data, start, context, fontsCss, locale, onClose }
   const [state, setState] = useState<Playback>({ history: [{ id: 0, board: start }], overlays: [] });
   const current = useRef(state);
   const [notice, setNotice] = useState("");
+  const [controlsVisible, setControlsVisible] = useState(true);
   const [size, setSize] = useState({ width: window.innerWidth, height: window.innerHeight });
   const [reduced, setReduced] = useState(() => matchMedia("(prefers-reduced-motion: reduce)").matches);
   const [motion, setMotion] = useState<{ before: Playback; transition: Transition; reverse: boolean; running: boolean }>();
@@ -78,6 +79,30 @@ export function Presentation({ data, start, context, fontsCss, locale, onClose }
     commit(previous.overlays.length ? { ...previous, overlays: previous.overlays.slice(0, -1) }
       : { history: previous.history.slice(0, -1), overlays: [] }, top(previous).reaction?.transition, true);
   }, [commit]);
+  useEffect(() => {
+    const key = (event: KeyboardEvent) => {
+      if (!["ArrowRight", "PageDown", "ArrowLeft", "PageUp"].includes(event.key)) return;
+      const previous = current.current;
+      const forward = event.key === "ArrowRight" || event.key === "PageDown";
+      event.preventDefault();
+      if (!forward && (previous.overlays.length || previous.history.length > 1)) { back(); return; }
+      const index = order.indexOf(previous.history.at(-1)!.board);
+      const destination = index < 0 ? undefined : order[index + (forward ? 1 : -1)];
+      if (destination) commit({ history: [...previous.history, { id: ++serial.current, board: destination }], overlays: [] });
+    };
+    window.addEventListener("keydown", key);
+    return () => window.removeEventListener("keydown", key);
+  }, [order, back, commit]);
+  useEffect(() => {
+    let timer = window.setTimeout(() => setControlsVisible(false), 3000);
+    const move = () => {
+      setControlsVisible(true);
+      clearTimeout(timer);
+      timer = window.setTimeout(() => setControlsVisible(false), 3000);
+    };
+    window.addEventListener("pointermove", move);
+    return () => { clearTimeout(timer); window.removeEventListener("pointermove", move); };
+  }, []);
   const act = useCallback((reaction: Reaction) => {
     const previous = current.current;
     if (reaction.action === "openUrl") {
@@ -179,5 +204,11 @@ export function Presentation({ data, start, context, fontsCss, locale, onClose }
         </div>
       </div>;
     })}
+    <div data-testid="design-presentation-guide" style={{ position: "absolute", zIndex: 100, bottom: 16, left: "50%",
+      transform: "translateX(-50%)", padding: "8px 12px", borderRadius: 6, background: "#111827", color: "#fff",
+      opacity: controlsVisible ? 1 : 0.25, transition: "opacity 0.3s", pointerEvents: "none", textAlign: "center" }}>
+      <div>{order.indexOf(state.history.at(-1)!.board) + 1} / {order.length} · {boards.get(state.history.at(-1)!.board)?.title ?? state.history.at(-1)!.board}</div>
+      <div>{t("presentationKeys")}</div>
+    </div>
   </dialog>, document.body);
 }

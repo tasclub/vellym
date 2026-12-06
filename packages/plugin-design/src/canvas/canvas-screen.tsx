@@ -151,6 +151,11 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
     const root = preview?.get(board.name), position = previewPositions?.get(board.name);
     return root || position ? { ...board, hash: undefined, spec: { ...board.spec, ...(root ? { root } : {}), ...position } } : board;
   }) : saved;
+  const playable = boards.filter(board => !componentNames.has(board.name))
+    .sort((a, b) => a.spec.y - b.spec.y || a.spec.x - b.spec.x || a.name.localeCompare(b.name));
+  const startBoard = playable.find(board => board.spec.startingPoint) ?? playable[0];
+  const startIndex = playable.findIndex(board => board.name === presenting);
+  const presentationOrder = startIndex < 0 ? playable : [...playable.slice(startIndex), ...playable.slice(0, startIndex)];
   const notes = (data.canvas?.spec.notes ?? []).filter(onPageContent);
   const identity = (row: { name?: string; relativePath: string; hash?: string }) => [row.name ?? row.relativePath, row.hash ?? row];
   const dependencyKey = JSON.stringify([data.canvas && identity(data.canvas),
@@ -369,10 +374,8 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
       <span className="design-toolbar-divider" aria-hidden="true" />
       <button ref={exportButton} type="button" className="design-icon-button" data-testid="design-export-open" aria-label={t("exportTitle")} title={t("exportTitle")}
         onClick={() => setExporting("open")}><DesignIcon name="export" /></button>
-      <button ref={presentButton} type="button" className="design-icon-button" data-testid="design-present" aria-label={t("present")} title={t("present")} onClick={() => {
-        const playable = boards.filter(board => !componentNames.has(board.name));
-        const start = playable.find(board => board.spec.startingPoint) ?? playable[0];
-        if (start) setPresenting(start.name);
+      <button ref={presentButton} type="button" className="design-icon-button" data-testid="design-present" aria-label={t("present")} title={startBoard ? t("presentFrom").replace("{name}", titles[startBoard.name] ?? startBoard.title ?? startBoard.name) : t("present")} onClick={() => {
+        if (startBoard) setPresenting(startBoard.name);
         else setStatus(t("noStartingBoard"));
       }}><DesignIcon name="present" /></button>
       {drawn.confirmDelete && <div className="design-confirm" role="alertdialog" aria-modal="false"
@@ -744,7 +747,7 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
       }} />}
     {tokens.open && <TokensDialog locale={locale} api={tokens} resolve={path => resolution.context.tokens?.[path]}
       onClose={() => { tokens.setOpen(false); }} />}
-    {presenting && <Presentation data={data} start={presenting} context={resolution.context} fontsCss={fonts}
+    {presenting && <Presentation data={data} start={presenting} order={presentationOrder.map(board => board.name)} context={resolution.context} fontsCss={fonts}
       locale={context.locale} onClose={() => { setPresenting(undefined); presentButton.current?.focus(); }} />}
   </section>;
 }

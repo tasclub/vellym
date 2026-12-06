@@ -20,7 +20,7 @@ const test = base.extend({
         apiVersion: "vellym.tasclub.com/v1", kind, metadata: { name, title: name }, spec
       }));
     await write("canvas", "DesignCanvas", "playback-canvas", {
-      formatVersion: 1, pages: [{ id: "main", title: "Main" }, { id: "other", title: "Other" }, { id: "empty", title: "Empty" }]
+      formatVersion: 1, pages: [{ id: "main", title: "Main" }, { id: "other", title: "Other" }, { id: "empty", title: "Empty" }, { id: "sequence", title: "Sequence" }, { id: "rotated", title: "Rotated" }]
     });
     const board = (name: string, width: number, height: number, children: object[], extra = {}) =>
       write(`+boards/${name}`, "DesignBoard", name, {
@@ -65,6 +65,10 @@ const test = base.extend({
       node("navigate", 4, 48, { trigger: "click", action: "navigate", destination: "next" })
     ]);
     await board("other-start", 100, 100, [], { page: "other" });
+    for (const [name, page, x, y, startingPoint] of [
+      ["seq-a", "sequence", 10, 0, false], ["seq-b", "sequence", 0, 100, false], ["seq-c", "sequence", 10, 100, false],
+      ["rot-a", "rotated", 0, 0, false], ["rot-b", "rotated", 10, 0, true], ["rot-c", "rotated", 20, 0, false]
+    ] as const) await board(name, 100, 100, [], { page, x, y, startingPoint });
     await use(project);
   }
 });
@@ -81,6 +85,38 @@ async function open(page: Page, origin: string) {
 async function outside(page: Page) {
   await presentation(page).click({ position: { x: 8, y: 100 } });
 }
+
+test("presentation sequence and starting board @DESIGN-A01", async ({ page, server }) => {
+  await page.goto(server);
+  await openTreeRow(page, { name: /playback-canvas/ });
+  await page.getByTestId("design-page-sequence").click();
+  await expect(page.getByTestId("design-present")).toHaveAttribute("title", /seq-a/);
+  await page.getByTestId("design-present").click();
+  const guide = page.getByTestId("design-presentation-guide");
+  await expect(guide).toContainText("1 / 3 · seq-a");
+  await page.keyboard.press("ArrowRight");
+  await expect(board(page, "seq-b")).toBeVisible();
+  await expect(guide).toContainText("2 / 3 · seq-b");
+  await page.keyboard.press("ArrowLeft");
+  await expect(board(page, "seq-a")).toBeVisible();
+  await page.keyboard.press("PageDown");
+  await page.keyboard.press("PageDown");
+  await expect(board(page, "seq-c")).toBeVisible();
+  await page.keyboard.press("PageUp");
+  await expect(board(page, "seq-b")).toBeVisible();
+  await expect(guide).toHaveCSS("opacity", "0.25", { timeout: 5000 });
+  await page.mouse.move(10, 10);
+  await expect(guide).toHaveCSS("opacity", "1");
+  await page.keyboard.press("Escape");
+  await page.getByTestId("design-page-rotated").click();
+  await expect(page.getByTestId("design-present")).toHaveAttribute("title", /rot-b/);
+  await page.getByTestId("design-present").click();
+  await expect(guide).toContainText("1 / 3 · rot-b");
+  await page.keyboard.press("ArrowRight");
+  await expect(board(page, "rot-c")).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(board(page, "rot-a")).toBeVisible();
+});
 
 test("start, transitions and reverse history, modal focus and Esc @DESIGN-A01", async ({ page, server }, testInfo) => {
   await open(page, server);

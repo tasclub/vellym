@@ -1,6 +1,8 @@
 /** Node contributions and diagnostics share the same Japanese/English dictionary. */
 export const designText = {
   present: { ja: "プレゼン", en: "Present" },
+  presentFrom: { ja: "「{name}」から始める。開始のボードはプロトタイプの欄で変えられる", en: "Start from “{name}”. Change the starting board in Prototype." },
+  presentationKeys: { ja: "← → 移動 · Esc 終了", en: "← → Navigate · Esc Exit" },
   tools: { ja: "ツール", en: "Tools" },
   inspector: { ja: "プロパティ", en: "Properties" },
   pageName: { ja: "ページ {number}", en: "Page {number}" },
