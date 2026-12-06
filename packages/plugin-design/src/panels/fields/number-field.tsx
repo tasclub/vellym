@@ -48,6 +48,6 @@ export function NumberField({ label, value, onCommit, min, max, scale = 1, suffi
         }
       }} />
     {suffix && <span id={`${id}-suffix`} className="design-field-suffix">{suffix}</span>}
-    {tokens && !disabled && <TokenButton tokens={tokens} label={label} onPick={path => onCommit(`{${path}}`, false)} />}
+    {tokens && !disabled && <TokenButton tokens={tokens} current={typeof value === "string" ? value : undefined} label={label} onPick={path => onCommit(`{${path}}`, false)} />}
   </div>;
 }

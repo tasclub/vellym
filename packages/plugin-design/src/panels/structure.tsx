@@ -1,3 +1,4 @@
+import { Button } from "@vellym/plugin-api/ui";
 import type { BooleanNode } from "../model/types.js";
 import { designText } from "../i18n.js";
 import { BOOLEAN_OPERATIONS, type BooleanOperation } from "../edit/structure-ops.js";
@@ -20,8 +21,8 @@ registerSection({
     return <section className="design-inspector-section" aria-labelledby="design-section-structure">
       <h2 id="design-section-structure">{t(context, "sectionStructure")}</h2>
       <div className="design-checks" role="group" aria-label={t(context, "sectionStructure")}>
-        <button type="button" data-testid="design-group" aria-keyshortcuts="Control+G" onClick={api.group}>{t(context, "groupSelection")}</button>
-        <button type="button" data-testid="design-frame-around" aria-keyshortcuts="Control+Alt+G" onClick={api.frame}>{t(context, "frameSelection")}</button>
+        <Button type="button" data-testid="design-group" aria-keyshortcuts="Control+G" onClick={api.group}>{t(context, "groupSelection")}</Button>
+        <Button type="button" data-testid="design-frame-around" aria-keyshortcuts="Control+Alt+G" onClick={api.frame}>{t(context, "frameSelection")}</Button>
         {(single?.type === "group" || single?.type === "boolean") && <button type="button" data-testid="design-ungroup"
           aria-keyshortcuts="Shift+Control+G" onClick={api.ungroup}>{t(context, "ungroupSelection")}</button>}
         {several && BOOLEAN_OPERATIONS.map(operation => <button key={operation} type="button" data-testid={`design-boolean-${operation}`}

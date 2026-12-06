@@ -177,6 +177,8 @@
 .design-field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
 .design-field { display: flex; flex-direction: column; gap: 2px; position: relative; min-width: 0; }
 .design-field label { color: var(--text-muted); font-size: 12px; }
+.design-style-fields { align-items: start; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.design-style-fields label { white-space: nowrap; }
 .design-field input, .design-field select {
   min-height: 30px; min-width: 0; padding: 0 var(--space-2); font: inherit; color: var(--text-primary);
   border: var(--border-width) solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-page);
@@ -355,7 +357,8 @@
   min-height: 28px; padding: 0; font: inherit; cursor: pointer;
   border: var(--border-width) solid var(--border-strong); border-radius: var(--radius-sm); background: var(--surface-raised); color: var(--text-primary);
 }
-.design-align button:disabled { color: var(--text-muted); cursor: default; }
+.design-align button svg { vertical-align: middle; }
+.design-align button:disabled { color: var(--text-muted); cursor: not-allowed; opacity: .4; background: var(--surface-sunken); }
 
 /* Snapping guides, gaps, distances and layout grids (in world units; lines stay 1px on screen). */
 .design-guide { position: absolute; background: #e5484d; }

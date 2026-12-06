@@ -1,6 +1,7 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { designText } from "../../i18n.js";
+import { TOKEN_REFERENCE_PATTERN } from "../../model/values.js";
 import { useInspectorLocale } from "./locale.js";
 
 export interface TokenOption { path: string; value: string | number }
@@ -30,7 +31,7 @@ function place(trigger: DOMRect, height: number, width: number) {
  * body, fixed to the button), so a scrolling panel never cuts it, and it stays inside the window.
  * Each row: the full name and the value, each shortened with an ellipsis (the whole in `title`).
  */
-export function TokenButton({ tokens, label, onPick }: { tokens: readonly TokenOption[]; label: string; onPick: (path: string) => void }) {
+export function TokenButton({ tokens, label, current, onPick }: { tokens: readonly TokenOption[]; label: string; current?: string; onPick: (path: string) => void }) {
   const locale = useInspectorLocale();
   const [open, setOpen] = useState(false);
   const [position, setPosition] = useState<ReturnType<typeof place>>();
@@ -58,6 +59,7 @@ export function TokenButton({ tokens, label, onPick }: { tokens: readonly TokenO
     };
   }, [open]);
   useEffect(() => { if (open && position) first.current?.focus(); }, [open, !!position]);
+  if (!tokens.length && !new RegExp(TOKEN_REFERENCE_PATTERN).test(current ?? "")) return null;
   return <span className="design-token-picker">
     <button ref={button} type="button" aria-haspopup="true" aria-expanded={open} aria-controls={open ? list : undefined}
       aria-label={designText.pickToken[locale].replace("{field}", label)} data-testid="design-token-button"

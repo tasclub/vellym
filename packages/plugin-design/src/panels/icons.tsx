@@ -6,9 +6,12 @@ import type { ReactNode, SVGProps } from "react";
  */
 export type DesignIconName = "eye" | "eyeOff" | "lock" | "unlock"
   | "select" | "hand" | "frame" | "rectangle" | "ellipse" | "line" | "pen" | "text" | "image" | "addBoard"
-  | "actualSize" | "fitAll" | "fitSelection" | "rulers" | "present" | "tokens" | "styles" | "fonts" | "export";
+  | "actualSize" | "fitAll" | "fitSelection" | "rulers" | "present" | "tokens" | "styles" | "fonts" | "export"
+  | "distributeX" | "distributeY";
 
 const PATHS: Record<DesignIconName, ReactNode> = {
+  distributeX: <path d="M2 2v12M14 2v12M6 5h4v6H6zM2 8h4M10 8h4" />,
+  distributeY: <path d="M2 2h12M2 14h12M5 6h6v4H5zM8 2v4M8 10v4" />,
   eye: <>
     <path d="M1.75 8s2.25-4.25 6.25-4.25S14.25 8 14.25 8 12 12.25 8 12.25 1.75 8 1.75 8z" />
     <circle cx="8" cy="8" r="1.9" />

@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useId, useState } from "react";
+import { Button } from "@vellym/plugin-api/ui";
 import type { DesignNode } from "../model/types.js";
 import { designText } from "../i18n.js";
 import { extractStyle } from "../edit/styles.js";
 import { registerSection, type InspectorContext } from "./sections.js";
-import { TextInput } from "./component-properties.js";
 
 const t = (context: InspectorContext, key: keyof typeof designText) => designText[key][context.locale];
 
@@ -20,9 +20,14 @@ registerSection({
 function StylesSection({ context }: { context: InspectorContext }) {
   const api = context.styles!;
   const [choice, setChoice] = useState("");
+  const [name, setName] = useState("");
+  const createId = useId();
   const used = [...new Set(context.targets.flatMap(target => target.node.styles ?? []))];
   const one = context.targets.length === 1 ? context.targets[0]! : undefined;
   const own = one ? Object.keys(extractStyle(one.node).style).length > 0 : false;
+  const create = () => {
+    if (one && name.trim()) { void api.create(one.board, one.node.id, name.trim()); setName(""); }
+  };
   const setStyles = (change: (list: string[]) => string[]) => context.update(target => {
     const next = change(target.node.styles ?? []);
     return { styles: next.length ? next : undefined } as Partial<DesignNode>;
@@ -30,7 +35,7 @@ function StylesSection({ context }: { context: InspectorContext }) {
   return <section className="design-inspector-section" aria-labelledby="design-section-styles">
     <div className="design-section-head">
       <h2 id="design-section-styles">{t(context, "sectionStyles")}</h2>
-      <button type="button" className="design-inline-button" data-testid="design-styles-list" onClick={api.open}>{t(context, "stylesList")}</button>
+      <Button type="button" data-testid="design-styles-list" onClick={api.open}>{t(context, "stylesList")}</Button>
     </div>
     {used.length ? <ul className="design-override-list">
       {used.map(name => <li key={name} data-testid={`design-style-used-${name}`}>
@@ -45,7 +50,7 @@ function StylesSection({ context }: { context: InspectorContext }) {
         </span>}
       </li>)}
     </ul> : <p className="design-inspector-note">{t(context, "noStylesUsed")}</p>}
-    {context.editable && <div className="design-field-grid">
+    {context.editable && <div className="design-field-grid design-style-fields">
       <div className="design-field">
         <label htmlFor="design-style-apply">{t(context, "styleApply")}</label>
         <select id="design-style-apply" data-testid="design-style-apply" value={choice} disabled={!api.names.some(name => !used.includes(name))}
@@ -74,8 +79,17 @@ function StylesSection({ context }: { context: InspectorContext }) {
           {api.names.filter(name => !used.includes(name)).map(name => <option key={name} value={name}>{name}</option>)}
         </select>
       </div>
-      {one && api.creatable && <TextInput label={t(context, "styleCreate")} value="" keepAfter={false} testId="design-style-create"
-        onCommit={name => { void api.create(one.board, one.node.id, name); }} />}
+      {one && api.creatable && <div className="design-field">
+        <label htmlFor={createId}>{t(context, "styleCreateName")}</label>
+        <input id={createId} type="text" data-testid="design-style-create" value={name}
+          title={t(context, "styleCreate")} aria-describedby={`${createId}-help`}
+          onChange={event => setName(event.target.value)} onBlur={create}
+          onKeyDown={event => {
+            if (event.key === "Enter") { event.preventDefault(); create(); }
+            else if (event.key === "Escape") { event.preventDefault(); setName(""); }
+          }} />
+        <span id={`${createId}-help`} className="design-field-help">{t(context, "styleCreate")}</span>
+      </div>}
     </div>}
   </section>;
 }

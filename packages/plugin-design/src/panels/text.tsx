@@ -54,7 +54,7 @@ function TextInput({ context, id, label, value, write, options, tokens, help }: 
       list={options?.length ? `design-field-${id}-options` : undefined}
       onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); commit(); } if (event.key === "Escape") setText(shown); }} />
     {options?.length ? <datalist id={`design-field-${id}-options`}>{options.map(option => <option key={option} value={option} />)}</datalist> : null}
-    {tokens && context.editable && <TokenButton tokens={tokens} label={t(context, label)} onPick={path => write(`{${path}}`)} />}
+    {tokens && context.editable && <TokenButton tokens={tokens} current={shown} label={t(context, label)} onPick={path => write(`{${path}}`)} />}
     {help && <p id={`design-field-${id}-help`} className="design-field-help">{t(context, help)}</p>}
   </div>;
 }

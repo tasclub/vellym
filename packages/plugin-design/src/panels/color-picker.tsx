@@ -49,7 +49,7 @@ export function ColorField({ label, value, onCommit, tokens, resolve, testId, di
           if (event.key === "Enter") { event.preventDefault(); commit(event.currentTarget.value); }
           if (event.key === "Escape") { event.preventDefault(); setText(value ?? ""); }
         }} />
-      {!disabled && <TokenButton tokens={tokens} label={label} onPick={path => onCommit(`{${path}}`, false)} />}
+      {!disabled && <TokenButton tokens={tokens} current={value} label={label} onPick={path => onCommit(`{${path}}`, false)} />}
     </div>
     {open && <div className="design-color-popover" role="group" aria-label={label} data-testid={`${testId}-picker`}
       onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); close(); } }}>

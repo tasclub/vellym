@@ -1,3 +1,4 @@
+import { Button } from "@vellym/plugin-api/ui";
 import type { DesignNode, InstanceNode } from "../model/types.js";
 import { designText } from "../i18n.js";
 import { instanceChoice, splitInside } from "../edit/components.js";
@@ -42,10 +43,10 @@ registerSection({
       <p className="design-inspector-note" data-testid="design-instance-component">
         <span aria-hidden="true">◆ </span>{t(context, "instanceOf").replace("{name}", title)}</p>
       <div className="design-checks">
-        <button type="button" data-testid="design-instance-go" onClick={() => api.goTo(found.node.component)}>{t(context, "goToComponent")}</button>
-        {context.editable && <button type="button" data-testid="design-instance-reset-all" disabled={!paths.length}
+        <Button type="button" data-testid="design-instance-go" onClick={() => api.goTo(found.node.component)}>{t(context, "goToComponent")}</Button>
+        {context.editable && <Button type="button" data-testid="design-instance-reset-all" disabled={!paths.length}
           onClick={() => api.reset(target.board, found.id, found.path === undefined ? undefined : [found.path])}>
-          {t(context, found.path === undefined ? "resetAllOverrides" : "resetOverride")}</button>}
+          {t(context, found.path === undefined ? "resetAllOverrides" : "resetOverride")}</Button>}
       </div>
       {spec && props.length > 0 && <div className="design-field-grid" data-testid="design-instance-properties">
         {props.map(([key, property]) => property.type === "boolean"
@@ -65,7 +66,7 @@ registerSection({
       </div>}
       {!exact && <p role="status" className="design-inspector-note" data-testid="design-instance-missing-variant">{t(context, "missingVariant")}</p>}
       {found.path === undefined && context.editable && <div className="design-checks">
-        <button type="button" data-testid="design-instance-detach" onClick={() => api.detach(target.board, found.id)}>{t(context, "detachInstance")}</button>
+        <Button type="button" data-testid="design-instance-detach" onClick={() => api.detach(target.board, found.id)}>{t(context, "detachInstance")}</Button>
       </div>}
       {found.path !== undefined && <div className="design-checks">
         <label><input type="checkbox" data-testid="design-instance-visible" disabled={!context.editable}
