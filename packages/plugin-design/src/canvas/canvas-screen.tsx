@@ -727,7 +727,8 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
             };
             if (choice.format === "svg") for (const page of pages) save(new Blob([page.svg], { type: "image/svg+xml" }), `${page.name}.svg`);
             else if (choice.format === "png") for (const page of pages) save(await svgToPng(page.svg, page.width, page.height, choice.scale), `${page.name}.png`);
-            else if (pages.length) save(await svgsToPdf(pages, data.canvas?.spec.fonts ?? [], path => resolution.context.assetUrl?.(path)),
+            else if (pages.length) save(await svgsToPdf(pages, data.canvas?.spec.fonts ?? [], { embedFonts: choice.embedFonts,
+              assetUrl: path => resolution.context.assetUrl?.(path) }),
               `${pages.length === 1 ? pages[0]!.name : data.canvas?.title ?? data.canvas?.name ?? "design"}.pdf`);
           } catch (error) {
             setExportError(error instanceof SvgEmbedError

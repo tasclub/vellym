@@ -375,3 +375,68 @@ failureTest("busy ignores Escape; late-board HTTP failure saves nothing in SVG P
   await expect(page.getByTestId("design-export-dialog")).toHaveCount(0);
 });
 });
+
+// PDF reads the TTF fonts again to register them with jsPDF; a failure there must be reported.
+const pdfFontTest = base.extend({
+  project: async ({ project }, use) => {
+    await mkdir(path.join(project.content, "design/+boards"), { recursive: true });
+    const write = (file: string, kind: string, name: string, spec: unknown) =>
+      writeFile(path.join(project.content, `design/${file}.yaml`), stringify({
+        apiVersion: "vellym.tasclub.com/v1", kind, metadata: { name, title: name }, spec
+      }));
+    await write("canvas", "DesignCanvas", "pdf-font-canvas", { formatVersion: 1,
+      fonts: [{ family: "PDF fixture", source: "local", weights: [400], path: "pdf.ttf" }] });
+    await write("+boards/board", "DesignBoard", "board", { canvas: "pdf-font-canvas", x: 40, y: 40,
+      root: { id: "root", type: "frame", width: 200, height: 100, children: [
+        { id: "label", type: "text", x: 10, y: 10, text: "PDF", fontFamily: "PDF fixture", fontSize: 16 }
+      ] } });
+    await use(project);
+  }
+});
+pdfFontTest.describe("PDF font re-read", () => {
+pdfFontTest.use({ plugins: ["design"], allowedErrors: async ({}, use) => { await use([
+  /^Failed to load resource: the server responded with a status of 500 \(Internal Server Error\) \(http:\/\/127\.0\.0\.1:\d+\/api\/v1\/assets\?path=pdf\.ttf\)$/
+]); } });
+pdfFontTest("a failed PDF re-read of the TTF is reported and saves nothing @DESIGN-E02", async ({ page, server }) => {
+  let requests = 0;
+  await page.route("**/api/v1/assets?path=pdf.ttf", route => {
+    requests++;
+    return requests === 2 ? route.fulfill({ status: 500 }) : route.fulfill({ contentType: "font/ttf", body: Buffer.from("synthetic unused font") });
+  });
+  await page.goto(server);
+  await openTreeRow(page, { name: /pdf-font-canvas/ });
+  await expect(page.getByTestId("design-node-label")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await page.getByTestId("design-export-open").click();
+  const downloads: string[] = [];
+  page.on("download", download => downloads.push(download.suggestedFilename()));
+  requests = 0;
+  await page.getByTestId("design-export-format").selectOption("pdf");
+  await page.getByTestId("design-export-run").click();
+  const alert = page.getByTestId("design-export-error");
+  await expect(alert).toHaveAttribute("role", "alert");
+  await expect(alert).toContainText("Could not embed font: pdf.ttf");
+  await expect(page.getByTestId("design-export-run")).toBeEnabled();
+  expect(requests).toBe(2);
+  expect(downloads).toEqual([]);
+});
+
+pdfFontTest("unchecking font embedding skips the PDF font read @DESIGN-E02", async ({ page, server }) => {
+  let requests = 0;
+  await page.route("**/api/v1/assets?path=pdf.ttf", route => {
+    requests++;
+    return route.fulfill({ contentType: "font/ttf", body: Buffer.from("synthetic unused font") });
+  });
+  await page.goto(server);
+  await openTreeRow(page, { name: /pdf-font-canvas/ });
+  await expect(page.getByTestId("design-node-label")).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  await page.getByTestId("design-export-open").click();
+  await page.getByTestId("design-export-embed-fonts").uncheck();
+  requests = 0;
+  await page.getByTestId("design-export-format").selectOption("pdf");
+  const [download] = await Promise.all([page.waitForEvent("download"), page.getByTestId("design-export-run").click()]);
+  expect(download.suggestedFilename()).toBe("board.pdf");
+  expect(requests).toBe(0);
+});
+});
