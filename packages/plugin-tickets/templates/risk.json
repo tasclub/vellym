@@ -14,6 +14,7 @@
   },
   "spec": {
     "ja": {
+      "ticketFolder": "+risk",
       "statuses": [
         {
           "id": "identified",
@@ -89,6 +90,7 @@
       "ticketTemplate": "## 内容\n\n\n## きっかけ\n\n\n## 対応\n\n\n## 監視のしかた\n"
     },
     "en": {
+      "ticketFolder": "+risk",
       "statuses": [
         {
           "id": "identified",

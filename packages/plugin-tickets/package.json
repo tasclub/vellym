@@ -181,8 +181,8 @@
         {
           "id": "ticket.create-tracker",
           "title": {
-            "ja": "チケット管理を最小構成で作る",
-            "en": "Create ticket management with minimal setup"
+            "ja": "チケット管理",
+            "en": "Ticket tracker"
           },
           "static": false,
           "placement": "document-tree"

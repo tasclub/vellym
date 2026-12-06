@@ -14,6 +14,7 @@
   },
   "spec": {
     "ja": {
+      "ticketFolder": "+review",
       "statuses": [
         {
           "id": "reported",
@@ -66,6 +67,7 @@
       "ticketTemplate": "## 指摘\n\n\n## 対応\n\n\n## 確認\n"
     },
     "en": {
+      "ticketFolder": "+review",
       "statuses": [
         {
           "id": "reported",

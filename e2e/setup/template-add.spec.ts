@@ -151,7 +151,7 @@ test.describe("plugin contributions", () => {
     await page.getByRole("textbox", { name: "Page title", exact: true }).fill("New fixture task");
     await page.getByTestId("document-save").click();
     await expect.poll(async () => {
-      const files = await readdir(path.join(project.content, "target/+tickets"));
+      const files = await readdir(path.join(project.content, "target/+work"));
       return files.length;
     }).toBe(1);
     await expect(page.getByRole("heading", { level: 1, name: "New fixture task" })).toBeVisible();

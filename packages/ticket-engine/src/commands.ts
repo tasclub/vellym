@@ -59,13 +59,13 @@ export function createTicketCommand(): PluginCommandContribution {
 export function createTrackerCommand(settingsViewId: string): PluginCommandContribution {
   return {
     id: CREATE_TRACKER_COMMAND_ID,
-    title: { ja: "チケット管理を最小構成で作る", en: "Create ticket management with minimal setup" },
+    title: { ja: "チケット管理", en: "Ticket tracker" },
     static: false,
     placement: "document-tree",
     inputs: [
       {
         id: "title",
-        label: { ja: "名前（3つの状態から設定し、保存して作成）", en: "Name (configure the three statuses and save to create)" },
+        label: { ja: "名前", en: "Name" },
         type: "text",
         path: ["title"],
         required: true
@@ -91,13 +91,15 @@ export function createTrackerCommand(settingsViewId: string): PluginCommandContr
         typeof context.input?.folder === "string" ? context.input.folder.trim() : "";
       const folder = requested || (context.target ? folderOf(context.target.relativePath) : "");
       const japanese = context.locale === "ja";
+      const name = trackerName(title);
       return context
         .createResource({
           kind: TRACKER_KIND,
-          name: trackerName(title),
+          name,
           title,
           ...(folder ? { folder } : {}),
           spec: {
+            ticketFolder: `+${name}`,
             statuses: [
               { id: "todo", label: japanese ? "未着手" : "To do", category: "open" },
               { id: "doing", label: japanese ? "対応中" : "In progress", category: "open" },

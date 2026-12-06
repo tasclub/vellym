@@ -110,6 +110,8 @@ function Screen({ context }: { context: PluginRenderContext }) {
     typeof savedHierarchy.parentField === "string" ? savedHierarchy.parentField : "");
   const [saving, setSaving] = useState(false);
   const [message, setMessage] = useState("");
+  const [created, setCreated] = useState(false);
+  const draft = !context.renameResource && !created;
   const [confirmingStatusRemoval, setConfirmingStatusRemoval] = useState<string | null>(null);
   const [confirmingOptionRemoval, setConfirmingOptionRemoval] = useState<string | null>(null);
   const text = (japanese: string, english: string) => resolveLocalizedText(
@@ -194,6 +196,7 @@ function Screen({ context }: { context: PluginRenderContext }) {
         ? [{ path: ["hierarchy", "parentField"], value: parentField || null }] : [])
     ]);
     setSaving(false);
+    if (result.ok) setCreated(true);
     setMessage(result.ok ? text("保存しました", "Saved") : result.message);
   }
 
@@ -204,8 +207,11 @@ function Screen({ context }: { context: PluginRenderContext }) {
 
   return (
     <div className="tickets-settings" data-plugin="tickets" data-view="tracker-settings">
+      {draft ? <p>{text("新しいチケット管理（まだ保存していません）。状態と項目を決めて『保存して作成』を押すと作られます。", "New ticket tracker (not saved yet). Choose statuses and fields, then select Save and create to create it.")}</p> : null}
+      <p>{text("* は必須項目です。", "* indicates a required field.")}</p>
       <p data-testid="ticket-folder">{text("Ticketの置き場所", "Ticket location")}: <code>{ticketsPath || "."}</code></p>
       <h2>{text("ステータス", "Statuses")}</h2>
+      {draft ? <p>{text("初期の3つの状態はあとで足したり変えたりできます。", "You can add or change the three initial statuses later.")}</p> : null}
       <div className="tickets-settings-header tickets-settings-status-grid" aria-hidden="true">
         <span title={idTitle}>{text("ID", "ID")}</span><span>{text("表示名", "Label")}</span>
         <span>{text("区分", "Category")}</span><span>{text("操作", "Actions")}</span>
@@ -505,7 +511,7 @@ function Screen({ context }: { context: PluginRenderContext }) {
 
       <p>
         <Button tone="primary" disabled={saving} onClick={() => void submit()}>
-          {saving ? text("保存しています…", "Saving…") : text("保存", "Save")}
+          {saving ? text("保存しています…", "Saving…") : draft ? text("保存して作成", "Save and create") : text("保存", "Save")}
         </Button>
       </p>
       {message ? <p role="status">{message}</p> : null}
