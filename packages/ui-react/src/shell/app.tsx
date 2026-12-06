@@ -377,6 +377,8 @@ export function App() {
   const [copyMessage, setCopyMessage] = useState("");
   const [conflictView, setConflictView] = useState<PageView>();
   const [pendingLeave, setPendingLeave] = useState<PendingLeave>();
+  const [pendingCreatedPageEdit, setPendingCreatedPageEdit] = useState<string>();
+  const [focusCreatedPageBody, setFocusCreatedPageBody] = useState(false);
   const [editorFocusRequest, setEditorFocusRequest] = useState(0);
   /**
    * プラグインのブラウザ側エントリ。読み込みに失敗しても**SPAは起動したまま**
@@ -502,6 +504,7 @@ export function App() {
     setCopyMessage("");
     setConflictView(undefined);
     setEditing(false);
+    setFocusCreatedPageBody(false);
     setEditSession(undefined);
     setSpecChanges([]);
   }
@@ -541,15 +544,50 @@ export function App() {
         viewRef.current.relativePath === next.relativePath
       ) {
         setExternalChange(false);
+        startPendingCreatedPageEdit(name);
         return;
       }
       applyView(next);
+      startPendingCreatedPageEdit(name);
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
       setMessage(errorMessage(error, t));
       if (seq === loadSeqRef.current) setLoadError(errorMessage(error, t));
     }
   }
+
+  function startPendingCreatedPageEdit(name: string) {
+    if (pendingCreatedPageEdit !== name) return;
+    setPendingCreatedPageEdit(undefined);
+    if (bootstrap?.capabilities.editing) {
+      void startMultilingualEdit(name, true);
+    }
+  }
+
+  useEffect(() => {
+    if (!focusCreatedPageBody) return;
+    if (!editing) {
+      setFocusCreatedPageBody(false);
+      return;
+    }
+
+    const focusBody = () => {
+      const body = document.querySelector<HTMLElement>(
+        ".edit-workspace .block-editor [contenteditable='true']"
+      );
+      if (!body) return false;
+      body.focus();
+      setFocusCreatedPageBody(false);
+      return true;
+    };
+    if (focusBody()) return;
+
+    const observer = new MutationObserver(() => {
+      if (focusBody()) observer.disconnect();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [editing, focusCreatedPageBody]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -1051,6 +1089,9 @@ export function App() {
     const created =
       plan.input.type === "create-page" ? plan.input.pageId : undefined;
     if (created) {
+      setPendingCreatedPageEdit(
+        bootstrap?.capabilities.editing ? created : undefined
+      );
       commitNavigation(created);
       return;
     }
@@ -1174,7 +1215,7 @@ export function App() {
    * 対象を引数で受け取れるようにしてある。読み込み直後に呼ぶ側は、`view`のstateが
    * まだこの関数が閉じ込めた**前の**ページを指しうるためである。
    */
-  async function startMultilingualEdit(target?: string) {
+  async function startMultilingualEdit(target?: string, focusBody = false) {
     const pageId = target ?? view?.page.metadata.name;
     if (!pageId) return;
     setSaveError("");
@@ -1192,6 +1233,7 @@ export function App() {
       setTitle(active.title);
       setSlug(session.slug);
       setBlocks(active.blocks.map((block) => ({ ...block })));
+      if (focusBody) setFocusCreatedPageBody(true);
       setEditing(true);
       setSaveState("saved");
     } catch (error) {
