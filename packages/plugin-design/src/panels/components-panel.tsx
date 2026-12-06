@@ -15,9 +15,9 @@ export function ComponentsPanel({ locale, components, editable, onPlace, onGoTo 
     <ul className="design-board-list" aria-label={t("components")}>
       {components.map(component => <li key={component.name} className="design-component-row">
         <button type="button" data-testid={`design-component-${component.name}`} disabled={!editable} draggable={editable}
-          aria-label={t("placeInstance").replace("{name}", component.title)}
+          aria-label={t("placeInstance").replace("{name}", component.title)} title={component.title}
           onDragStart={event => { event.dataTransfer.setData(COMPONENT_DRAG_TYPE, component.name); event.dataTransfer.effectAllowed = "copy"; }}
-          onClick={() => onPlace(component.name)}><span aria-hidden="true">◆ </span>{component.title}</button>
+          onClick={() => onPlace(component.name)}><span aria-hidden="true">◆ </span><span className="design-component-name">{component.title}</span></button>
         <button type="button" className="design-inline-button" data-testid={`design-component-${component.name}-go`}
           aria-label={t("goToComponentNamed").replace("{name}", component.title)} title={t("goToComponent")}
           onClick={() => onGoTo(component.name)}>→</button>

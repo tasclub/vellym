@@ -167,6 +167,33 @@ test("a component is renamed like a board: F2 on its label, or a double-click @D
   await expect.poll(async () => (await components(project.content))[0].metadata.title).toBe("カード（大）");
 });
 
+test("long component names stay on one line and leave the go-to arrow visible @DESIGN-C01", async ({ page, server, project }) => {
+  const folder = path.join(project.content, "design/+components");
+  await mkdir(folder, { recursive: true });
+  const longNames = [
+    { name: "long-ja", title: "申請内容を確認してから提出するための長い名前のボタン部品" },
+    { name: "long-en", title: "PrimarySubmitButtonWithVeryLongName" }
+  ];
+  for (const entry of longNames) {
+    await writeFile(path.join(folder, `${entry.name}.yaml`), stringify({
+      apiVersion: "vellym.tasclub.com/v1", kind: "DesignComponent",
+      metadata: { name: entry.name, title: entry.title },
+      spec: { canvas: "parts-canvas", x: 720, y: 40, root: { id: "root", type: "frame", width: 160, height: 44, children: [] } }
+    }));
+  }
+  await open(page, server);
+  await page.getByTestId("design-left-tab-components").click();
+  const listBox = (await page.locator(".design-board-list").first().boundingBox())!;
+  for (const entry of longNames) {
+    const button = page.getByTestId(`design-component-${entry.name}`);
+    await expect(button).toHaveAttribute("title", entry.title);
+    const box = (await button.boundingBox())!;
+    expect(box.height).toBeLessThan(40);
+    const go = (await page.getByTestId(`design-component-${entry.name}-go`).boundingBox())!;
+    expect(go.x + go.width).toBeLessThanOrEqual(listBox.x + listBox.width + 1);
+  }
+});
+
 test("a component that hugs its content: every instance hugs, the one made and new ones @DESIGN-C01", async ({ page, server, project }) => {
   await open(page, server);
   await click(page, board(page).getByTestId("design-node-card"));

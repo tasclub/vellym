@@ -302,7 +302,10 @@
 .design-constraint-centerY { left: 22px; top: 40px; width: 14px; height: 14px; }
 .design-constraint-centerY span { width: 12px; height: 3px; }
 .design-component-row { display: flex; align-items: center; gap: var(--space-2); }
-.design-component-row > button:first-child { flex: 1; text-align: start; }
+.design-component-row > button:first-child { flex: 1; min-width: 0; text-align: start; justify-content: flex-start; }
+/* The arrow keeps its size; the name shrinks with an ellipsis instead of wrapping one character per line. */
+.design-component-row > .design-inline-button { flex: none; width: auto; }
+.design-component-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .design-component-label { color: #6d28d9 !important; }
 .design-override-list { list-style: none; margin: var(--space-2) 0 0; padding: 0; display: grid; gap: var(--space-1, 4px); }
 .design-override-list li { display: flex; align-items: center; justify-content: space-between; gap: var(--space-2); }
