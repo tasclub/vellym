@@ -10,6 +10,8 @@ describe("typed numbers", () => {
     expect(evaluate("(100 - 8) / 2")).toBe(46);
     expect(evaluate("-3+1.5")).toBe(-1.5);
     expect(evaluate("1,5*2")).toBe(3);
+    expect(evaluate("４")).toBe(4);
+    expect(evaluate("１６＊２")).toBe(32);
     expect(evaluate("10/3")).toBe(3.33);
     for (const bad of ["", "2*", "(1", "alert(1)", "1/0", "2**3", "1e999"]) expect(evaluate(bad), bad).toBeUndefined();
   });

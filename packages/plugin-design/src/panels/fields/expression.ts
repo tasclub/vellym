@@ -3,7 +3,7 @@
  * over decimal numbers. Anything else is rejected (no eval).
  */
 export function evaluate(text: string): number | undefined {
-  const source = text.replace(/\s+/g, "").replace(/,/g, ".");
+  const source = text.normalize("NFKC").replace(/\s+/g, "").replace(/,/g, ".");
   let at = 0;
   const peek = () => source[at];
   const number = (): number | undefined => {

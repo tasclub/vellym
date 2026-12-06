@@ -1,4 +1,3 @@
-import { useEffect, useState } from "react";
 import type { DesignNode } from "../model/types.js";
 import { designText } from "../i18n.js";
 import { MIXED, NumberField } from "./fields/number-field.js";
@@ -8,12 +7,20 @@ import { registerSection, shared, type InspectorContext } from "./sections.js";
 const t = (context: InspectorContext, key: keyof typeof designText) => designText[key][context.locale];
 const ids = (context: InspectorContext) => context.targets.map(target => `${target.board}/${target.node.id}`).sort().join(",");
 
-/** Parse "4 2" or "4, 2" into a dash array; empty clears it. */
-export function parseDash(text: string): number[] | undefined | null {
-  const parts = text.split(/[\s,]+/).filter(Boolean);
-  if (!parts.length) return undefined;
-  const values = parts.map(Number);
-  return values.every(value => Number.isFinite(value) && value >= 0) ? values : null;
+function strokeWidth(context: InspectorContext, node: DesignNode): number {
+  const width = node.strokeWidth ?? 1;
+  if (typeof width === "number") return width;
+  const path = /^\{([^{}]+)\}$/.exec(width)?.[1];
+  const token = path ? context.lengthTokens.find(option => option.path === path) : undefined;
+  const value = token?.value;
+  if (typeof value === "number") return value;
+  const parsed = /^(-?\d*\.?\d+)(?:px|rem|em)?$/.exec(String(value ?? ""))?.[1];
+  return parsed === undefined ? 1 : Number(parsed);
+}
+
+function defaultDash(context: InspectorContext, node: DesignNode): [number, number] {
+  const width = strokeWidth(context, node);
+  return [width * 4, width * 2];
 }
 
 function Choice<T extends string>({ context, id, label, value, options, write }: {
@@ -30,23 +37,33 @@ function Choice<T extends string>({ context, id, label, value, options, write }:
   </div>;
 }
 
-function DashField({ context }: { context: InspectorContext }) {
-  const value = shared(context.targets, node => node.strokeDash ?? []);
-  const shown = value === MIXED ? "" : value.join(" ");
-  const [text, setText] = useState(shown);
-  useEffect(() => setText(shown), [shown]);
-  const commit = () => {
-    const parsed = parseDash(text);
-    if (parsed === null || text.trim() === shown) { setText(shown); return; }
-    context.update(() => ({ strokeDash: parsed }));
+function DashFields({ context }: { context: InspectorContext }) {
+  const length = shared(context.targets, node => node.strokeDash?.[0] ?? defaultDash(context, node)[0]);
+  const gap = shared(context.targets, node => node.strokeDash?.[1] ?? defaultDash(context, node)[1]);
+  const customPatterns = [...new Set(context.targets
+    .map(target => target.node.strokeDash)
+    .filter((dash): dash is number[] => !!dash && dash.length > 2)
+    .map(dash => dash.join(" ")))];
+  const customLabel = customPatterns.length
+    ? t(context, "dashCustom").replace("{values}", customPatterns.join(" / "))
+    : undefined;
+  const commit = (index: 0 | 1) => (value: number | string) => {
+    const next = Number(value);
+    if (!Number.isFinite(next) || next < 0) return;
+    context.update(target => {
+      const current = target.node.strokeDash ?? [];
+      const defaults = defaultDash(context, target.node);
+      const [currentLength, currentGap] = [current[0] ?? defaults[0], current[1] ?? defaults[1]];
+      return { strokeDash: index === 0 ? [next, currentGap] : [currentLength, next] };
+    });
   };
-  return <div className="design-field">
-    <label htmlFor="design-field-dash">{t(context, "strokeDash")}</label>
-    <input id="design-field-dash" data-testid="design-field-dash" type="text" value={text} disabled={!context.editable}
-      placeholder={value === MIXED ? t(context, "mixed") : t(context, "strokeDashHint")}
-      onChange={event => setText(event.target.value)} onBlur={commit}
-      onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); commit(); } if (event.key === "Escape") setText(shown); }} />
-  </div>;
+  return <>
+    <NumberField label={t(context, "dashLength")} value={length} min={0} testId="design-field-dash-length"
+      mixedLabel={t(context, "mixed")} disabled={!context.editable} onCommit={commit(0)} />
+    <NumberField label={t(context, "dashGap")} value={gap} min={0} testId="design-field-dash-gap"
+      mixedLabel={t(context, "mixed")} disabled={!context.editable} onCommit={commit(1)} />
+    {customLabel && <small style={{ gridColumn: "1 / -1", color: "var(--text-muted)" }}>{customLabel}</small>}
+  </>;
 }
 
 type Side = "top" | "right" | "bottom" | "left";
@@ -98,7 +115,14 @@ registerSection({
         <Choice context={context} id="stroke-align" label="strokeAlign" value={shared(context.targets, node => node.strokeAlign ?? "inside")}
           options={[["inside", "strokeInside"], ["center", "strokeCenter"], ["outside", "strokeOutside"]]}
           write={value => set({ strokeAlign: value === "inside" ? undefined : value })} />
-        <DashField context={context} />
+        <Choice context={context} id="stroke-style" label="strokeStyle"
+          value={shared(context.targets, node => node.strokeDash?.length ? "dash" : "solid")}
+          options={[["solid", "strokeSolid"], ["dash", "strokeDashed"]]}
+          write={value => context.update(target => {
+            if (value === "solid") return { strokeDash: undefined };
+            return target.node.strokeDash?.length ? undefined : { strokeDash: defaultDash(context, target.node) };
+          })} />
+        {shared(context.targets, node => node.strokeDash?.length ? "dash" : "solid") === "dash" && <DashFields context={context} />}
         <Choice context={context} id="stroke-cap" label="strokeCap" value={shared(context.targets, node => node.strokeCap ?? "butt")}
           options={[["butt", "capButt"], ["round", "capRound"], ["square", "capSquare"]]}
           write={value => set({ strokeCap: value === "butt" ? undefined : value })} />

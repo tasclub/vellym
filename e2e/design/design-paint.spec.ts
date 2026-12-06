@@ -22,7 +22,9 @@ const test = base.extend({
       canvas: "paint-canvas", x: 40, y: 40,
       root: { id: "root", type: "frame", width: 500, height: 300, fills: [{ color: "#ffffff" }], children: [
         { id: "a", type: "rectangle", x: 20, y: 20, width: 200, height: 100, fills: [{ color: "#d9d9d9" }] },
-        { id: "b", type: "rectangle", x: 260, y: 20, width: 100, height: 100, fills: [{ color: "#123456" }] }
+        { id: "b", type: "rectangle", x: 260, y: 20, width: 100, height: 100, fills: [{ color: "#123456" }] },
+        { id: "c", type: "rectangle", x: 20, y: 160, width: 100, height: 60, fills: [{ color: "#d9d9d9" }],
+          strokes: [{ color: "#000000" }], strokeDash: [8, 2, 3] }
       ] }
     });
     await use(project);
@@ -133,9 +135,17 @@ test("strokes and effects: width with a token, position, dashes, caps and joins,
   await open(page, server);
   await select(page, "a");
   await page.getByTestId("design-stroke-add").click();
+  await page.getByTestId("design-field-stroke-style").selectOption("dash");
+  await expect(page.getByTestId("design-field-dash-length")).toHaveValue("4");
+  await expect(page.getByTestId("design-field-dash-gap")).toHaveValue("2");
   await enter(page, "design-field-stroke-width", "4");
+  await page.getByTestId("design-field-stroke-style").selectOption("solid");
+  await page.getByTestId("design-field-stroke-style").selectOption("dash");
+  await expect(page.getByTestId("design-field-dash-length")).toHaveValue("16");
+  await expect(page.getByTestId("design-field-dash-gap")).toHaveValue("8");
   await page.getByTestId("design-field-stroke-align").selectOption("outside");
-  await enter(page, "design-field-dash", "4 2");
+  await enter(page, "design-field-dash-length", "4");
+  await enter(page, "design-field-dash-gap", "2");
   await page.getByTestId("design-field-stroke-cap").selectOption("round");
   await page.getByTestId("design-field-stroke-join").selectOption("bevel");
   await settle(page);
@@ -148,6 +158,25 @@ test("strokes and effects: width with a token, position, dashes, caps and joins,
   await settle(page);
   await expect.poll(async () => (await node(project.content, "a")).strokeWidth).toBe("{size.line}");
 
+  await enter(page, "design-field-dash-gap", "３");
+  await settle(page);
+  await expect.poll(async () => (await node(project.content, "a")).strokeDash).toEqual([4, 3]);
+  await page.getByTestId("design-field-stroke-style").selectOption("solid");
+  await settle(page);
+  await expect.poll(async () => (await node(project.content, "a")).strokeDash).toBeUndefined();
+
+  await select(page, "c");
+  await expect(page.getByTestId("design-field-stroke-style")).toHaveValue("dash");
+  await expect(page.getByTestId("design-field-dash-length")).toHaveValue("8");
+  await expect(page.getByTestId("design-field-dash-gap")).toHaveValue("2");
+  const customPattern = page.getByText(/^(?:独自のパターン（8 2 3）|Custom pattern \(8 2 3\))$/);
+  await expect(customPattern).toBeVisible();
+  await enter(page, "design-field-dash-length", "5");
+  await settle(page);
+  await expect.poll(async () => (await node(project.content, "c")).strokeDash).toEqual([5, 2]);
+  await expect(customPattern).toHaveCount(0);
+
+  await select(page, "a");
   await page.getByTestId("design-shadow-add").click();
   await page.getByTestId("design-shadow-0-kind").selectOption("inner");
   await enter(page, "design-shadow-0-x", "2");
