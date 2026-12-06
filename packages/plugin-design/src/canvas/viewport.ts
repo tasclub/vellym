@@ -2,7 +2,9 @@ import { useLayoutEffect, useRef } from "react";
 
 export interface Viewport { x: number; y: number; scale: number }
 export interface Bounds { x: number; y: number; width: number; height: number }
-const clamp = (scale: number) => Math.min(4, Math.max(0.05, scale));
+const clamp = (value: number, min = 0.05, max = 4) => Math.min(max, Math.max(min, value));
+const WHEEL_ZOOM_STEP_LIMIT = 50;
+const WHEEL_ZOOM_SENSITIVITY = 0.004;
 
 /** Cursor-relative coordinates stay fixed in world space. Trackpad pinch emits ctrl+wheel. */
 export function zoomAt(view: Viewport, scale: number, x: number, y: number): Viewport {
@@ -101,7 +103,8 @@ export function useViewport({ hand, onHand, bounds, selected, pageKey }: {
       const unit = event.deltaMode === 1 ? 16 : event.deltaMode === 2 ? el.clientHeight : 1;
       if (event.ctrlKey || event.metaKey) {
         const p = point(event.clientX, event.clientY);
-        view.current = zoomAt(view.current, view.current.scale * Math.exp(-event.deltaY * unit * 0.01), p.x, p.y);
+        const step = clamp(-event.deltaY * unit, -WHEEL_ZOOM_STEP_LIMIT, WHEEL_ZOOM_STEP_LIMIT);
+        view.current = zoomAt(view.current, view.current.scale * Math.exp(step * WHEEL_ZOOM_SENSITIVITY), p.x, p.y);
       } else {
         view.current.x -= event.deltaX * unit;
         view.current.y -= event.deltaY * unit;

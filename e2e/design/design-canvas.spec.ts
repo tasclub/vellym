@@ -202,6 +202,62 @@ test("wheel, cursor-centered zoom, hand and space drag only transform the world 
   await expect(page.getByTestId("design-zoom")).toHaveText("100%");
 });
 
+test("ctrl-wheel zoom is gradual, bounded per event and cursor-centered @DESIGN-A01", async ({ page, server }) => {
+  await openCanvas(page, server);
+  const viewport = page.getByTestId("design-viewport");
+  const box = (await viewport.boundingBox())!;
+  const px = Math.round(box.x + 180), py = Math.round(box.y + 160);
+  const localX = px - box.x, localY = py - box.y;
+  const worldPoint = (v: { x: number; y: number; scale: number }) => ({
+    x: (localX - v.x) / v.scale,
+    y: (localY - v.y) / v.scale,
+  });
+  await page.mouse.move(px, py);
+
+  const start = await view(page);
+  await page.keyboard.down("Control");
+  await page.mouse.wheel(0, -100);
+  await page.keyboard.up("Control");
+  await expect.poll(async () => (await view(page)).scale).toBeGreaterThan(start.scale);
+  const afterTick = await view(page);
+  expect(afterTick.scale).toBeGreaterThanOrEqual(1.1);
+  expect(afterTick.scale).toBeLessThan(1.25);
+  await expect(page.getByTestId("design-zoom")).toHaveText(/^(11\d|12[0-5])%$/);
+  expect(worldPoint(afterTick).x).toBeCloseTo(worldPoint(start).x, 2);
+  expect(worldPoint(afterTick).y).toBeCloseTo(worldPoint(start).y, 2);
+
+  let before = afterTick;
+  await page.keyboard.down("Control");
+  for (let index = 0; index < 10; index += 1) {
+    await page.mouse.wheel(0, -5);
+    await expect.poll(async () => (await view(page)).scale).toBeGreaterThan(before.scale);
+    const after = await view(page);
+    expect(after.scale - before.scale).toBeLessThan(0.05);
+    before = after;
+  }
+  await page.keyboard.up("Control");
+
+  for (const deltaMode of [1, 2]) {
+    const previous = await view(page);
+    await viewport.evaluate((element, { clientX, clientY, mode }) => {
+      element.dispatchEvent(new WheelEvent("wheel", {
+        bubbles: true,
+        cancelable: true,
+        ctrlKey: true,
+        clientX,
+        clientY,
+        deltaY: -100,
+        deltaMode: mode,
+      }));
+    }, { clientX: px, clientY: py, mode: deltaMode });
+    await expect.poll(async () => (await view(page)).scale).toBeGreaterThan(previous.scale);
+    const after = await view(page);
+    expect(after.scale / previous.scale).toBeCloseTo(Math.exp(0.2), 5);
+    expect(worldPoint(after).x).toBeCloseTo(worldPoint(previous).x, 2);
+    expect(worldPoint(after).y).toBeCloseTo(worldPoint(previous).y, 2);
+  }
+});
+
 test("zoom menu maintains the viewport center and supports keyboard navigation @DESIGN-A01", async ({ page, server }) => {
   await openCanvas(page, server);
   const trigger = page.getByTestId("design-zoom-trigger"), viewport = page.getByTestId("design-viewport");
