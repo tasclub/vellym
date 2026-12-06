@@ -140,8 +140,7 @@ export function ticketListView(context: PluginViewContext): PluginListViewDescri
     defaultSort: tracker?.defaultSort
       ? { columnId: fieldKey(tracker.defaultSort.field.id), direction: tracker.defaultSort.direction }
       : { columnId: "title", direction: "asc" },
-    // 他の工程のチケットを混ぜない。これは利用者が外せない。
-    // 子フォルダに別のチケット管理があっても、そこのチケットはここにも出る。
+    // 所属するTicketだけ。入れ子の別のチケット管理のTicketは混ぜない。
     scopeFilters: [
       { columnId: TRACKERS_KEY, operator: "contains", value: tracker?.name ?? "" }
     ],

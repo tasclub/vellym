@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import { resolveLocalizedText, type PluginLocalizedText, type PluginRenderContext, type PluginValueType } from "@vellym/plugin-api";
 import type { PluginViewProps } from "@vellym/plugin-api/react";
 import { Button } from "@vellym/plugin-api/ui";
+import { readTrackers } from "@vellym-internal/ticket-engine";
 import { moveRelative, moveTo, newKey, SortableRow } from "./sortable.js";
 
 /**
@@ -98,6 +99,9 @@ export function TrackerSettingsScreen({ context }: PluginViewProps) {
 
 function Screen({ context }: { context: PluginRenderContext }) {
   const spec = context.target?.spec ?? {};
+  // Browser render contexts deliberately do not retain the definition records.
+  // The opened tracker itself contains everything needed to resolve its location.
+  const ticketsPath = readTrackers({ records: () => context.target ? [context.target] : [] })[0]?.ticketsPath;
   const [statuses, setStatuses] = useState(() => readStatuses(spec));
   const [fields, setFields] = useState(() => readFields(spec));
   const savedHierarchy = typeof spec.hierarchy === "object" && spec.hierarchy !== null &&
@@ -200,6 +204,7 @@ function Screen({ context }: { context: PluginRenderContext }) {
 
   return (
     <div className="tickets-settings" data-plugin="tickets" data-view="tracker-settings">
+      <p data-testid="ticket-folder">{text("Ticketの置き場所", "Ticket location")}: <code>{ticketsPath || "."}</code></p>
       <h2>{text("ステータス", "Statuses")}</h2>
       <div className="tickets-settings-header tickets-settings-status-grid" aria-hidden="true">
         <span title={idTitle}>{text("ID", "ID")}</span><span>{text("表示名", "Label")}</span>

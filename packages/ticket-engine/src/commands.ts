@@ -31,7 +31,7 @@ export function buildTicketDraft(tracker: Tracker | undefined, input: Record<str
   return {
     kind: TICKET_KIND, name: ticketName(),
     title: title || (locale === "ja" ? "新しいチケット" : "New ticket"),
-    ...(tracker ? { folder: tracker.folder ? `${tracker.folder}/+tickets` : "+tickets" } : {}),
+    ...(tracker ? { folder: tracker.ticketsPath } : {}),
     spec: { ...initial, ...(Object.keys(fields).length ? { fields } : {}),
       blocks: [{ id: "description", type: "rich-text", content: description }] }
   };
@@ -46,8 +46,9 @@ export function createTicketCommand(): PluginCommandContribution {
     run: (context) => {
       const trackers = readTrackers(context);
       const tracker = context.target
-        ? trackerFor(trackers, context.target.relativePath) ??
-          trackers.find((item) => item.name === context.target?.name)
+        ? context.target.kind === TRACKER_KIND
+          ? trackers.find((item) => item.name === context.target?.name)
+          : trackerFor(trackers, context.target.relativePath)
         : undefined;
       return context.createResource(buildTicketDraft(tracker, context.input, context.locale));
     }

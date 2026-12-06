@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { stringify } from "yaml";
+import { parse, stringify } from "yaml";
 import { cliPath, test as base, expect } from "../fixtures.js";
 
 const test = base.extend({
@@ -47,4 +47,103 @@ test("static build with all ticket plugins offers no tracker command", async ({ 
   await page.goto(`${origin}/site/`);
   await expect(page.getByRole("menuitem", { name: /minimal setup/i })).toHaveCount(0);
   await expect(page.getByRole("button", { name: /Create in review/i })).toHaveCount(0);
+});
+
+const ownershipTest = test.extend({
+  project: async ({ project }, use) => {
+    const files: Record<string, unknown> = {};
+    for (const [name, folder, status, field] of [
+      ["bugs", "bugs", "new", "priority"], ["risks", "risks", "triage", "severity"]
+    ]) {
+      files[`review/${name}.yaml`] = {
+        apiVersion: "vellym.tasclub.com/v1", kind: "TicketTracker",
+        metadata: { name, title: `${name} tracker` },
+        spec: { ticketFolder: folder, statuses: [{ id: status, label: status, category: "open" }],
+          fields: [{ id: field, label: field, type: "select", required: true, listColumn: true,
+            options: [{ value: "high", label: "High" }] }] }
+      };
+      files[`review/${folder}/example.yaml`] = {
+        apiVersion: "vellym.tasclub.com/v1", kind: "Ticket",
+        metadata: { name: `${name}-example`, title: `${name} example` },
+        spec: { status, fields: { [field!]: "high" }, blocks: [] }
+      };
+    }
+    // A genuinely nested ticket folder must not leak into the ancestor's views.
+    files["review/nested.yaml"] = {
+      apiVersion: "vellym.tasclub.com/v1", kind: "TicketTracker",
+      metadata: { name: "nested", title: "Nested tracker" },
+      spec: { ticketFolder: "bugs/nested", statuses: [{ id: "new", label: "new", category: "open" }], fields: [] }
+    };
+    files["review/bugs/nested/child.yaml"] = {
+      apiVersion: "vellym.tasclub.com/v1", kind: "Ticket",
+      metadata: { name: "nested-child", title: "Nested child" }, spec: { status: "new", blocks: [] }
+    };
+    for (const [file, resource] of Object.entries(files)) {
+      await mkdir(path.dirname(path.join(project.content, file)), { recursive: true });
+      await writeFile(path.join(project.content, file), stringify(resource));
+    }
+    await use(project);
+  }
+});
+
+ownershipTest("separate ticket folders isolate list, kanban and WBS and use the opened tracker on creation @UT-060-028 @UT-060-032", async ({ page, server, project }) => {
+  for (const name of ["bugs", "risks"]) {
+    await page.goto(`${server}/en/pages/${name}/`, { waitUntil: "networkidle" });
+    for (const view of ["Ticket list", "Kanban", "WBS"]) {
+      await page.getByRole("button", { name: view, exact: true }).click();
+      const main = page.getByRole("main");
+      await expect(main.getByRole("button", { name: `${name} example`, exact: true })).toBeVisible();
+      await expect(main.getByRole("button", { name: `${name === "bugs" ? "risks" : "bugs"} example`, exact: true })).toHaveCount(0);
+      await expect(main.getByRole("button", { name: "Nested child", exact: true })).toHaveCount(0);
+    }
+  }
+  await page.getByRole("button", { name: "Tracker settings", exact: true }).click();
+  await expect(page.getByTestId("ticket-folder")).toContainText("review/risks");
+  await expect(page.getByTestId("ticket-folder").getByRole("textbox")).toHaveCount(0);
+  expect(await page.getByTestId("ticket-folder").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
+  await page.screenshot({ path: test.info().outputPath("ticket-location.png") });
+  await page.goto(`${server}/en/pages/risks/`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: "Ticket list", exact: true }).click();
+  await page.getByRole("button", { name: "New ticket", exact: true }).click();
+  await expect(page.locator("#plugin-field-status")).toHaveValue("triage");
+  await expect(page.locator("#plugin-field-severity")).toHaveValue("high");
+  await expect(page.locator("#plugin-field-priority")).toHaveCount(0);
+  const name = new URL(page.url()).pathname.split("/").filter(Boolean).at(-1)!;
+  await page.getByRole("button", { name: "Save", exact: true }).first().click();
+  const saved = path.join(project.content, "review/risks", `${name}.yaml`);
+  await expect.poll(async () => readFile(saved, "utf8").catch(() => "")).toContain("triage");
+  expect(parse(await readFile(saved, "utf8"))).toMatchObject({
+    kind: "Ticket", spec: { status: "triage", fields: { severity: "high" } }
+  });
+  expect(await readdir(path.join(project.content, "review/bugs"))).not.toContain(`${name}.yaml`);
+  await page.reload();
+  await expect(page.getByRole("main")).toContainText("triage");
+});
+
+const sharedTest = test.extend({
+  project: async ({ project }, use) => {
+    for (const name of ["shared-a", "shared-b"]) {
+      await writeFile(path.join(project.content, "review", `${name}.yaml`), stringify({
+        apiVersion: "vellym.tasclub.com/v1", kind: "TicketTracker",
+        metadata: { name, title: name },
+        spec: { ...(name === "shared-b" ? { ticketFolder: "../invalid" } : {}),
+          statuses: [{ id: "todo", label: "To do", category: "open" }], fields: [] }
+      }));
+    }
+    await use(project);
+  }
+});
+
+sharedTest("CLI and screen diagnose shared and invalid Ticket folders", async ({ page, server, project }) => {
+  const output = execFileSync(process.execPath, [cliPath, "validate", "--config", project.config, "--json"], { encoding: "utf8" });
+  const diagnostics = JSON.parse(output).diagnostics;
+  expect(diagnostics.filter((d: { code: string }) => d.code === "TICKET_TRACKER_FOLDER_SHARED")).toHaveLength(2);
+  expect(diagnostics.filter((d: { code: string }) => d.code === "TICKET_TRACKER_FOLDER_INVALID")).toHaveLength(1);
+  await page.goto(`${server}/en/pages/shared-a/`, { waitUntil: "networkidle" });
+  await page.getByRole("button", { name: /^Settings/ }).click();
+  // Diagnostics are part of the project settings, not just the command output.
+  const shared = page.getByRole("listitem").filter({ hasText: "TICKET_TRACKER_FOLDER_SHARED" });
+  await expect(shared).toHaveCount(2);
+  await expect(shared.first()).toContainText("Set distinct ticketFolder values");
+  await expect(page.getByRole("listitem").filter({ hasText: "TICKET_TRACKER_FOLDER_INVALID" })).toHaveCount(1);
 });

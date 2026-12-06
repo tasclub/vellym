@@ -14,7 +14,7 @@ function check(records: PluginResourceRecord[]) {
 }
 
 describe("tracker combination warnings", () => {
-  it("compares status sets and categories across all ancestors, ignoring order and siblings", () => {
+  it("compares status sets only across nested ticket folders, ignoring order and siblings", () => {
     const root = tracker("root.yaml");
     const middle = tracker("a/tracker.yaml", { statuses: [...statuses].reverse() });
     const child = tracker("a/b/tracker.yaml");
@@ -22,7 +22,13 @@ describe("tracker combination warnings", () => {
     const changedId = tracker("a/b/tracker.yaml", { statuses: [{ id: "other", category: "open" }] });
     const changedCategory = tracker("a/b/tracker.yaml", { statuses: [statuses[0], { id: "done", category: "open" }] });
     for (const changed of [changedId, changedCategory]) {
-      const warnings = check([root, middle, changed]);
+      // Tracker ancestry alone no longer makes the child appear in higher lists.
+      expect(check([root, middle, changed])).toEqual([]);
+      const warnings = check([
+        { ...root, spec: { ...root.spec, ticketFolder: "a" } },
+        { ...middle, spec: { ...middle.spec, ticketFolder: "b" } },
+        changed
+      ]);
       expect(warnings).toHaveLength(2);
       expect(warnings.every(w => w.file === changed.relativePath && w.severity === "warning" &&
         w.code === "TICKET_TRACKER_STATUSES_MISMATCH" && typeof w.message !== "string" &&

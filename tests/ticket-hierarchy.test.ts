@@ -25,7 +25,7 @@ describe("legacy C placement and invalid-data contracts", () => {
 
   it("C04/C05/C06/C06b uses name order, nearest ancestor and segment boundaries", () => {
     expect(trackerFor(trackers, "dev/+tickets/t.yaml")?.name).toBe("a");
-    expect(trackersFor(trackers, "dev/ui/deep/t.yaml").map(t => t.name)).toEqual(["ui", "a", "z"]);
+    expect(trackersFor(trackers, "dev/ui/deep/t.yaml").map(t => t.name)).toEqual(["ui"]);
     expect(trackerFor(trackers, "dev/by-area/api/t.yaml")?.name).toBe("a");
     expect(trackerFor(trackers, "qa/t.yaml")?.name).toBe("qa");
     expect(trackerFor(trackers, "development/t.yaml")).toBeUndefined();

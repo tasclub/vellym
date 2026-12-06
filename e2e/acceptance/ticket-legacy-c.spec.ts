@@ -114,7 +114,7 @@ test("definition removal previews impact and writes only the tracker @TICKET-MAN
   expect(Object.keys(after).filter(f => after[f] !== before[f])).toEqual(["dev/tracker.yaml"]);
 });
 
-test("separate definitions, ancestor lists and per-owner controls @TICKET-MANUAL-C05 @TICKET-MANUAL-C06 @TICKET-MANUAL-C06b", async ({ project, server, page }) => {
+test("separate definitions, exclusive owner lists and per-owner controls @TICKET-MANUAL-C05 @TICKET-MANUAL-C06 @TICKET-MANUAL-C06b", async ({ project, server, page }) => {
   const dev = await list(page, server, "dev");
   await expect(dev).toContainText("normal");
   await expect(dev).not.toContainText("quality");
@@ -123,8 +123,10 @@ test("separate definitions, ancestor lists and per-owner controls @TICKET-MANUAL
   await expect(dev).toContainText("api");
   await expect(dev).toContainText("web");
   const child = dev.getByRole("row").filter({ hasText: "child" });
-  await expect(child).toBeVisible();
-  await expect(child).not.toContainText(/定義外|注意/);
+   await expect(child).toHaveCount(0);
+   const ui = await list(page, server, "ui");
+   await expect(ui.getByRole("row").filter({ hasText: "child" })).toBeVisible();
+   await expect(ui).not.toContainText("normal");
   const qa = await list(page, server, "qa");
   await expect(qa).toContainText("quality");
   await expect(qa).not.toContainText("normal");
@@ -249,7 +251,7 @@ test("archive excludes warnings and lists, restore returns the same YAML @TICKET
   expect(validate(project.root).some(d => d.file?.endsWith("invalid.yaml"))).toBe(true);
 });
 
-test("no tracker is safe, multiple trackers choose metadata.name order without new warnings @TICKET-MANUAL-C04", async ({ project, server, page }) => {
+test("no tracker is safe, shared-folder trackers choose metadata.name order and warn @TICKET-MANUAL-C04", async ({ project, server, page }) => {
   // Move definitions outside content; retain ticket bytes unchanged.
   for (const file of ["dev/tracker.yaml", "dev/ui/tracker.yaml", "qa/tracker.yaml"]) {
     await rename(path.join(project.content, file), path.join(project.root, file.replaceAll("/", "-")));
@@ -272,5 +274,6 @@ test("no tracker is safe, multiple trackers choose metadata.name order without n
     return page.locator("main").innerText();
   }).toContain("先のTracker");
   const diagnostics = validate(project.root);
-  expect(diagnostics).toEqual(before);
+  expect(diagnostics.filter(d => d.code !== "TICKET_TRACKER_FOLDER_SHARED")).toEqual(before);
+  expect(diagnostics.filter(d => d.code === "TICKET_TRACKER_FOLDER_SHARED").map(d => d.file)).toEqual(["work/a.yaml", "work/z.yaml"]);
 });

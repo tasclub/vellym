@@ -84,6 +84,8 @@ export interface Tracker {
   title: string;
   /** content root相対の、このtrackerが置かれたフォルダ。所属判定に使う */
   folder: string;
+  /** content root相対の、正規化したTicketの置き場所。 */
+  ticketsPath: string;
   statuses: StatusDefinition[];
   fields: FieldDefinition[];
   rules?: TrackerRule[];
@@ -131,6 +133,19 @@ function readTemplate(value: unknown): string | Record<string, string> | undefin
 export function folderOf(relativePath: string): string {
   const index = relativePath.lastIndexOf("/");
   return index === -1 ? "" : relativePath.slice(0, index);
+}
+
+/** Browser-safe POSIX relative path handling; never allow escape from the tracker folder. */
+function validTicketFolder(value: unknown): value is string {
+  return typeof value === "string" && value.trim().length > 0 &&
+    !value.startsWith("/") && !/^[A-Za-z]:/.test(value) &&
+    !value.includes("\\") && !value.includes("\0") && !value.split("/").includes("..");
+}
+
+function ticketPath(record: PluginResourceRecord): string {
+  const folder = validTicketFolder(record.spec.ticketFolder) ? record.spec.ticketFolder : "+tickets";
+  return [folderOf(record.relativePath), folder].join("/").split("/")
+    .filter((segment) => segment !== "" && segment !== ".").join("/");
 }
 
 /**
@@ -186,6 +201,7 @@ function readTracker(record: PluginResourceRecord): Tracker {
     name: record.name,
     title: record.title,
     folder: folderOf(record.relativePath),
+    ticketsPath: ticketPath(record),
     statuses,
     fields,
     ...(Array.isArray(record.spec.rules) ? { rules: record.spec.rules.flatMap((r, i) => { const rule = parseRule(r, i, statuses, fields); return rule ? [rule] : []; }) } : {}),
@@ -272,7 +288,7 @@ export function readTrackers(context: PluginDefinitionContext): Tracker[] {
     .sort((left, right) => left.name.localeCompare(right.name));
 }
 
-/** Compare every nested tracker with all its ancestors, not just its owner. */
+/** Diagnose shared and nested ticket folders, independently of tracker file placement. */
 export function validateTrackerCombinations(
   _rows: readonly unknown[],
   context: PluginDefinitionContext
@@ -284,8 +300,19 @@ export function validateTrackerCombinations(
     const childStatuses = new Map(child.statuses.map((status) => [status.id, status.category]));
     for (const ancestorRecord of records) {
       const parent = readTracker(ancestorRecord);
-      if (parent.folder === child.folder ||
-          !(parent.folder === "" || child.folder.startsWith(`${parent.folder}/`))) continue;
+      if (parent.name === child.name) continue;
+      if (parent.ticketsPath === child.ticketsPath) {
+        diagnostics.push({
+          file: record.relativePath, path: "/spec/ticketFolder", severity: "warning",
+          code: "TICKET_TRACKER_FOLDER_SHARED",
+          message: {
+            ja: `Tracker「${parent.name}」とTicketフォルダ「${child.ticketsPath}」を共有しています。ticketFolderを分けてください`,
+            en: `Ticket folder "${child.ticketsPath}" is shared with tracker "${parent.name}". Set distinct ticketFolder values.`
+          }
+        });
+        continue;
+      }
+      if (!(parent.ticketsPath === "" || child.ticketsPath.startsWith(`${parent.ticketsPath}/`))) continue;
       const parentStatuses = new Map(parent.statuses.map((status) => [status.id, status.category]));
       if (parentStatuses.size !== childStatuses.size ||
           [...parentStatuses].some(([id, category]) => childStatuses.get(id) !== category)) {
@@ -337,6 +364,16 @@ export function trackerDefinitionDiagnostics(
 ): PluginDiagnostic[] {
   const diagnostics: PluginDiagnostic[] = [];
   for (const record of records) {
+    if (record.spec.ticketFolder !== undefined && !validTicketFolder(record.spec.ticketFolder)) {
+      diagnostics.push({
+        file: record.relativePath, path: "/spec/ticketFolder", severity: "warning",
+        code: "TICKET_TRACKER_FOLDER_INVALID",
+        message: {
+          ja: "ticketFolderには空でない相対パスを指定してください（..・絶対パスは不可）。+ticketsを使います",
+          en: "ticketFolder must be a non-empty relative path without '..' or absolute paths. Using +tickets."
+        }
+      });
+    }
     if (record.spec.ticketTemplate !== undefined && readTemplate(record.spec.ticketTemplate) === undefined) {
       diagnostics.push({ file: record.relativePath, path: "/spec/ticketTemplate", severity: "warning",
         code: "TICKET_TEMPLATE_INVALID", message: {
@@ -441,11 +478,8 @@ export function trackerDefinitionDiagnostics(
 }
 
 /**
- * チケットの上位にあるチケット管理を、近い順に返す。
- *
- * 先頭が**最も近い祖先**であり、そのチケットの定義を与える所有者になる。
- * 残りは祖先であり、そちらの一覧にも同じチケットが出る。利用者が任意の属性で
- * フォルダ分けしても、上位の一覧から見えなくならないようにするためである。
+ * Ticketフォルダに入っていれば深い順、無ければ最も近い祖先1件。
+ * 同じ深さではmetadata.nameの昇順で定義を与える所有者を決める。
  */
 export function trackersFor(
   trackers: readonly Tracker[],
@@ -453,6 +487,10 @@ export function trackersFor(
 ): Tracker[] {
   if (isExcluded(relativePath)) return [];
   const folder = folderOf(relativePath);
+  const inTicketFolder = trackers.filter((tracker) =>
+    tracker.ticketsPath === "" || folder === tracker.ticketsPath || folder.startsWith(`${tracker.ticketsPath}/`));
+  if (inTicketFolder.length) return inTicketFolder.sort((left, right) =>
+    right.ticketsPath.length - left.ticketsPath.length || left.name.localeCompare(right.name));
   return trackers
     .filter(
       (tracker) =>
@@ -460,14 +498,15 @@ export function trackersFor(
         folder === tracker.folder ||
         folder.startsWith(`${tracker.folder}/`)
     )
-    .sort((left, right) => right.folder.length - left.folder.length);
+    .sort((left, right) => right.folder.length - left.folder.length || left.name.localeCompare(right.name))
+    .slice(0, 1);
 }
 
 /**
- * チケットが属するチケット管理。**最も近い祖先が所有する。**
+ * チケットが属するチケット管理。最も深いTicketフォルダを優先する。
  *
  * 同じフォルダに複数ある場合は`metadata.name`の昇順で先頭を使う
- * （`readTrackers`が既にその順に並べている）。
+ * （`trackersFor`で同じ深さの候補をその順に並べる）。
  */
 export function trackerFor(
   trackers: readonly Tracker[],
