@@ -136,6 +136,7 @@ export const designText = {
   sectionBoolean: { ja: "ブーリアン演算", en: "Boolean operation" },
   booleanOperation: { ja: "演算", en: "Operation" },
   booleanMenu: { ja: "ブーリアン演算", en: "Boolean" },
+  booleanMenuHint: { ja: "2つ以上の図形を選ぶとブーリアン演算を使えます", en: "Select two or more shapes to use boolean operations" },
   booleanUnion: { ja: "合体", en: "Union" },
   booleanSubtract: { ja: "前面で型抜き", en: "Subtract" },
   booleanIntersect: { ja: "交差", en: "Intersect" },

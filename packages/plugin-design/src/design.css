@@ -69,16 +69,20 @@
 }
 .design-canvas-tools button:disabled { color: var(--text-muted); cursor: default; }
 .design-toolbar { display: flex; flex-wrap: nowrap; align-items: center; gap: var(--space-1); }
+.design-toolbar-divider { flex: none; width: 1px; height: 20px; margin-inline: var(--space-1); background: var(--border-strong); }
 .design-canvas-tools select {
   min-height: 32px;
   padding: 0 var(--space-2);
   font: inherit;
   font-size: var(--text-body);
-  border: var(--border-width) solid var(--border-strong);
+  border: var(--border-width) solid transparent;
   border-radius: var(--radius-sm);
-  background: var(--surface-raised);
+  background: transparent;
   color: var(--text-primary);
+  cursor: pointer;
 }
+.design-canvas-tools select:hover:not(:disabled) { background: var(--surface-raised); border-color: var(--border-subtle); }
+.design-canvas-tools select:disabled { color: var(--text-muted); cursor: default; }
 .design-canvas-screen select:focus-visible { outline: 2px solid var(--text-primary); outline-offset: 2px; }
 .design-visually-hidden {
   position: absolute; width: 1px; height: 1px; overflow: hidden;

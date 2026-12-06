@@ -349,6 +349,7 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
       {store.editable && context.createResourceNow && <button type="button" className="design-icon-button" data-testid="design-add-board"
         aria-label={t("createBoard")} title={t("createBoard")}
         disabled={drawn.busy} onClick={() => { void drawn.addBoard(); }}><DesignIcon name="addBoard" /></button>}
+      <span className="design-toolbar-divider" aria-hidden="true" />
       <span className="design-toolbar-spacer" />
       <ZoomControl navigation={navigation} selected={!!selected.length} t={t} />
       <button type="button" className="design-icon-button" data-testid="design-rulers-toggle" aria-pressed={rulers} aria-label={t("rulers")} title={t("rulers")}
@@ -358,12 +359,14 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
         const saved = context.getViewSettings?.();
         context.setViewSettings?.({ ...(saved && typeof saved === "object" ? saved : {}), modes: next });
       }} />
+      <span className="design-toolbar-divider" aria-hidden="true" />
       <button ref={tokensButton} type="button" className="design-icon-button" data-testid="design-tokens-open" aria-label={t("tokensList")} title={t("tokensList")}
         onClick={() => tokens.setOpen(true)}><DesignIcon name="tokens" /></button>
       <button ref={stylesButton} type="button" className="design-icon-button" data-testid="design-styles-open" aria-label={t("stylesList")} title={t("stylesList")}
         onClick={() => shared.setOpen(true)}><DesignIcon name="styles" /></button>
       <button ref={fontsButton} type="button" className="design-icon-button" data-testid="design-fonts-open" aria-label={t("fontsTitle")} title={t("fontsTitle")}
         onClick={() => typefaces.setOpen(true)}><DesignIcon name="fonts" /></button>
+      <span className="design-toolbar-divider" aria-hidden="true" />
       <button ref={exportButton} type="button" className="design-icon-button" data-testid="design-export-open" aria-label={t("exportTitle")} title={t("exportTitle")}
         onClick={() => setExporting("open")}><DesignIcon name="export" /></button>
       <button ref={presentButton} type="button" className="design-icon-button" data-testid="design-present" aria-label={t("present")} title={t("present")} onClick={() => {

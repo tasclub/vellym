@@ -32,6 +32,7 @@ export function Toolbar({ tool, onTool, onImage, onBoolean, locale, editable }: 
     {editable && <label className="design-more-shapes">
       <span className="design-visually-hidden">{t("moreShapes")}</span>
       <select data-testid="design-tool-more" value={tool === "polygon" || tool === "star" ? tool : ""}
+        title={t("moreShapes")} aria-label={t("moreShapes")}
         onChange={event => { if (event.target.value) onTool(event.target.value as Tool); }}>
         <option value="">{t("moreShapes")}</option>
         <option value="polygon">{t("toolPolygon")}</option>
@@ -41,6 +42,8 @@ export function Toolbar({ tool, onTool, onImage, onBoolean, locale, editable }: 
     {editable && <label className="design-more-shapes">
       <span className="design-visually-hidden">{t("booleanMenu")}</span>
       <select data-testid="design-tool-boolean" value="" disabled={!onBoolean}
+        title={onBoolean ? t("booleanMenu") : t("booleanMenuHint")}
+        aria-label={onBoolean ? t("booleanMenu") : t("booleanMenuHint")}
         onChange={event => { if (event.target.value) onBoolean?.(event.target.value as BooleanOperation); }}>
         <option value="">{t("booleanMenu")}</option>
         {BOOLEAN_OPERATIONS.map(operation => <option key={operation} value={operation}>{t(OPERATION_LABEL[operation])}</option>)}

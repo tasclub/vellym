@@ -128,7 +128,9 @@ test("select Home/End stays native while arrows still move through the toolbar",
 
 test("shape and enabled boolean selects keep native Home/End behavior", async ({ page, server }) => {
   await open(page, server, 1440, 900);
+  await expect(page.locator(".design-toolbar-divider")).toHaveCount(3);
   const shapes = page.getByTestId("design-tool-more");
+  await expect(shapes).toHaveAttribute("title", "More shapes");
   await shapes.focus();
   await page.keyboard.press("End");
   await expect(shapes).toHaveValue("star");
@@ -138,10 +140,13 @@ test("shape and enabled boolean selects keep native Home/End behavior", async ({
 
   await page.getByTestId("design-tool-select").click();
   await selectNode(page, "toolbar-a");
+  const boolean = page.getByTestId("design-tool-boolean");
+  await expect(boolean).toBeDisabled();
+  await expect(boolean).toHaveAttribute("title", "Select two or more shapes to use boolean operations");
   await selectNode(page, "toolbar-b", true);
   await expect(page.getByTestId("design-selection-status")).toHaveText("2 selected");
-  const boolean = page.getByTestId("design-tool-boolean");
   await expect(boolean).toBeEnabled();
+  await expect(boolean).toHaveAttribute("title", "Boolean");
   await boolean.focus();
   await page.keyboard.press("End");
   await expect(page.getByTestId("design-node-boolean-1")).toBeVisible();
