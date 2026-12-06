@@ -63,6 +63,7 @@ test("document content cannot execute and navigation has no CSP violations", asy
   for (const index of [1, 2, 3]) await modes.getByRole("button").nth(index).click();
   await openTreeRow(page, { name: /csp-canvas/ });
   await expect(page.getByTestId("design-viewport")).toBeVisible();
+  await page.getByTestId("design-zoom-trigger").click();
   await page.getByTestId("design-zoom-reset").click();
   const a = (await page.getByTestId("design-node-a").boundingBox())!;
   const b = (await page.getByTestId("design-node-b").boundingBox())!;
@@ -90,14 +91,10 @@ test("document content cannot execute and navigation has no CSP violations", asy
     await download;
   }
   await page.getByTestId("design-export-close").click();
-  // Ensure canvas is saved before navigating away to avoid discard prompt
-  await page.evaluate(async () => {
-    const store = window.__designStore;
-    if (store && typeof store.flush === "function") {
-      await store.flush();
-    }
-  });
+  // Wait for the actual autosave state before navigating away.
+  await expect(page.getByTestId("design-save-status")).toHaveAttribute("data-state", "saved");
   await openTreeRow(page, { name: /Target folder/ });
+  await page.getByTestId("folder-add").click();
   await page.getByTestId("folder-add-template").click();
   await page.getByTestId("template-add-role").selectOption("decisions");
   await page.getByTestId("template-add-option-decision").check();
