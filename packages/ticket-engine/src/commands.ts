@@ -1,4 +1,5 @@
 import type { PluginCommandContribution, PluginResourceDraft } from "@vellym/plugin-api";
+import { fileNameFromTitle } from "@vellym-internal/core";
 import type { Tracker } from "./definitions.js";
 import {
   TICKET_KIND,
@@ -92,14 +93,17 @@ export function createTrackerCommand(settingsViewId: string): PluginCommandContr
       const folder = requested || (context.target ? folderOf(context.target.relativePath) : "");
       const japanese = context.locale === "ja";
       const name = trackerName(title);
+      const fileName = typeof context.input?.fileName === "string" ? context.input.fileName : undefined;
+      const stem = (fileName && fileNameFromTitle(fileName)) || name;
       return context
         .createResource({
           kind: TRACKER_KIND,
           name,
           title,
+          ...(fileName === undefined ? {} : { fileName }),
           ...(folder ? { folder } : {}),
           spec: {
-            ticketFolder: `+${name}`,
+            ticketFolder: `+${stem}`,
             statuses: [
               { id: "todo", label: japanese ? "未着手" : "To do", category: "open" },
               { id: "doing", label: japanese ? "対応中" : "In progress", category: "open" },

@@ -110,6 +110,8 @@ export interface PluginResourceDraft {
   annotations?: Readonly<Record<string, string>>;
   /** content root相対のフォルダ。省略時はcontent root直下 */
   folder?: string;
+  /** content root相対のフォルダの中のファイル名。省略時はnameから作る。metadata.nameとは別 */
+  fileName?: string;
   spec: Readonly<Record<string, unknown>>;
 }
 

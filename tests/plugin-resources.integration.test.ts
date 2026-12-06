@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createPluginResource } from "../packages/runtime-node/src/plugin-resources.js";
+import { createPluginResource, parsePluginResourceDraft, pluginResourceRelativePath } from "../packages/runtime-node/src/plugin-resources.js";
 
 const roots: string[] = [];
 afterEach(async () => {
@@ -11,6 +11,18 @@ afterEach(async () => {
 });
 
 describe("plugin resource creation", () => {
+  it("normalizes explicit filenames, preserves them at the boundary and prevents overwrites", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "vellym-resource-"));
+    roots.push(root);
+    const draft = parsePluginResourceDraft({ kind: "Page", name: "example", title: "QA", spec: {}, folder: "one", fileName: "QA 設計" });
+    expect(draft.fileName).toBe("QA 設計");
+    expect(pluginResourceRelativePath(draft)).toBe("one/QA-設計.yaml");
+    expect(pluginResourceRelativePath({ ...draft, fileName: "///" })).toBe("one/example.yaml");
+    expect(() => parsePluginResourceDraft({ ...draft, fileName: 123 })).toThrow();
+    await createPluginResource(root, draft);
+    await expect(createPluginResource(root, { ...draft, name: "other" })).rejects.toMatchObject({ status: 409 });
+    expect(await readFile(path.join(root, "one/QA-設計.yaml"), "utf8")).toContain("name: example");
+  });
   it("checks each folder before creating anything beyond an outside symlink", async () => {
     const base = await mkdtemp(path.join(tmpdir(), "vellym-resource-"));
     roots.push(base);

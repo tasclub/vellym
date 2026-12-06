@@ -19,7 +19,7 @@ const test = base.extend({
     await use(project);
   }
 });
-test.use({ plugins: ["tickets"] });
+test.use({ plugins: ["tickets", "design"] });
 
 const englishLabels = ["To do", "In progress", "Done"];
 const japaneseLabels = ["未着手", "対応中", "完了"];
@@ -45,7 +45,7 @@ async function expectSettingsLabels(settings: Locator, labels: string[]) {
   const rows = settings.locator(".tickets-settings-status-grid.tickets-settings-row");
   await expect(rows).toHaveCount(3);
   for (let index = 0; index < labels.length; index += 1) {
-    await expect(rows.nth(index).getByRole("textbox").nth(1)).toHaveValue(labels[index]!);
+    await expect(rows.nth(index).getByRole("textbox", { name: "Label" })).toHaveValue(labels[index]!);
   }
 }
 
@@ -55,6 +55,33 @@ test("creates trackers with the requested locale and preserves custom labels thr
   project
 }) => {
   const before = await yamlFiles(project.content);
+
+  const canvas = await page.request.post(`${server}/api/v1/plugins/commands/design.create-canvas`, {
+    data: { pluginId: "design", input: { title: "画面 設計", fileName: "画面-設計", folder: "review" } }
+  });
+  expect(canvas.status()).toBe(200);
+  const canvasDraft = (await canvas.json()).data;
+  expect(canvasDraft).toMatchObject({ relativePath: "review/画面-設計.yaml", draft: { fileName: "画面-設計" } });
+  expect((await page.request.post(`${server}/api/v1/plugins/resources`, {
+    data: { baseHash: null, draft: canvasDraft.draft }
+  })).status()).toBe(201);
+  before.push("review/画面-設計.yaml");
+  before.sort();
+
+  const japanese = await page.request.post(`${server}/api/v1/plugins/commands/ticket.create-tracker?locale=ja`, {
+    data: { pluginId: "tickets", input: { title: "QA 設計", fileName: "QA-設計", folder: "review" } }
+  });
+  expect(japanese.status()).toBe(200);
+  const pending = (await japanese.json()).data;
+  expect(pending).toMatchObject({ relativePath: "review/QA-設計.yaml", draft: {
+    fileName: "QA-設計", spec: { ticketFolder: "+QA-設計" }
+  } });
+  expect(await yamlFiles(project.content)).toEqual(before);
+  const savedJapanese = await page.request.post(`${server}/api/v1/plugins/resources`, { data: { baseHash: null, draft: pending.draft } });
+  expect(savedJapanese.status()).toBe(201);
+  expect(parse(await readFile(path.join(project.content, "review/QA-設計.yaml"), "utf8")).spec.ticketFolder).toBe("+QA-設計");
+  before.push("review/QA-設計.yaml");
+  before.sort();
 
   for (const [locale, labels] of [
     ["en", englishLabels],
@@ -85,7 +112,7 @@ test("creates trackers with the requested locale and preserves custom labels thr
 
   await page.goto(`${server}/en/pages/topic/`);
   await page.getByRole("button", { name: "Create in review", exact: true }).click();
-  await page.getByRole("menuitem", { name: "Create ticket management with minimal setup", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Ticket tracker", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox").fill("English review tracker");
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
@@ -100,7 +127,7 @@ test("creates trackers with the requested locale and preserves custom labels thr
 
   const rows = settings.locator(".tickets-settings-status-grid.tickets-settings-row");
   for (let index = 0; index < customLabels.length; index += 1) {
-    await rows.nth(index).getByRole("textbox").nth(1).fill(customLabels[index]!);
+    await rows.nth(index).getByRole("textbox", { name: "Label" }).fill(customLabels[index]!);
   }
   expect(await yamlFiles(project.content), "editing an unsaved draft must not write YAML").toEqual(before);
 
@@ -108,7 +135,7 @@ test("creates trackers with the requested locale and preserves custom labels thr
     response.request().method() === "POST" &&
     new URL(response.url()).pathname === "/api/v1/plugins/resources"
   );
-  await settings.getByRole("button", { name: "Save", exact: true }).click();
+  await settings.getByRole("button", { name: "Save and create", exact: true }).click();
   expect((await firstSave).status()).toBe(201);
 
   const trackerPath = path.join(project.content, "review", `${trackerName}.yaml`);

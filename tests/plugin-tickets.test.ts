@@ -596,7 +596,7 @@ describe("ticket plugin", () => {
     });
     const result = await command.run({
       locale,
-      input: { title: "Development tickets", folder: "30-implementation" },
+      input: { title: "Development tickets", folder: "30-implementation", fileName: "QA 設計" },
       records: () => [],
       createResource: stage
     });
@@ -608,7 +608,9 @@ describe("ticket plugin", () => {
       draft: {
         kind: "TicketTracker",
         folder: "30-implementation",
+        fileName: "QA 設計",
         spec: {
+          ticketFolder: "+QA-設計",
           statuses: [
             { id: "todo", label: labels[0], category: "open" },
             { id: "doing", label: labels[1], category: "open" },

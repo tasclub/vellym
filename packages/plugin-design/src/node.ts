@@ -80,8 +80,10 @@ export default definePlugin({
         // The canvas sits directly in the chosen folder; its boards share that folder's +boards/.
         const folder = typeof context.input?.folder === "string" ? context.input.folder.trim()
           : context.target ? folderOf(context.target.relativePath) : "";
+        const fileName = typeof context.input?.fileName === "string" ? context.input.fileName : undefined;
         return context.createResource({
           kind: DESIGN_CANVAS_KIND, name, title, folder,
+          ...(fileName === undefined ? {} : { fileName }),
           spec: { formatVersion: 1 }
         });
       }

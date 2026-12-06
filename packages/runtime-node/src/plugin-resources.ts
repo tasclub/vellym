@@ -1,7 +1,7 @@
 import { mkdir, realpath, stat, writeFile, readFile, unlink } from "node:fs/promises";
 import path from "node:path";
 import { stringify } from "yaml";
-import { STABLE_API_VERSION, validateResource } from "@vellym-internal/core";
+import { STABLE_API_VERSION, validateResource, fileNameFromTitle } from "@vellym-internal/core";
 import type { PluginResourceDraft } from "@vellym/plugin-api";
 import { RuntimeError } from "./errors.js";
 import { contentHash, isInside } from "./path-utils.js";
@@ -40,7 +40,8 @@ export function pluginResourceRelativePath(
     throw new RuntimeError("metadata.nameが不正です", 400, "INVALID_NAME");
   }
   const folder = safeFolder(draft.folder);
-  return folder ? `${folder}/${draft.name}.yaml` : `${draft.name}.yaml`;
+  const name = (draft.fileName && fileNameFromTitle(draft.fileName)) || draft.name;
+  return folder ? `${folder}/${name}.yaml` : `${name}.yaml`;
 }
 
 /** HTTP境界で、公開契約に無い作成指示を正本へ流さない */
@@ -61,7 +62,7 @@ export function parsePluginResourceDraft(
   ) {
     throw new RuntimeError("resource draftが不正です", 400, "INVALID_RESOURCE_DRAFT");
   }
-  const optionalString = (key: "slug" | "folder") => {
+  const optionalString = (key: "slug" | "folder" | "fileName") => {
     const item = draft[key];
     if (item !== undefined && typeof item !== "string") {
       throw new RuntimeError(`resource draftの${key}が不正です`, 400, "INVALID_RESOURCE_DRAFT");
@@ -89,10 +90,12 @@ export function parsePluginResourceDraft(
   };
   const slug = optionalString("slug");
   const folder = optionalString("folder");
+  const fileName = optionalString("fileName");
   const labels = optionalMap("labels");
   const annotations = optionalMap("annotations");
   if (slug !== undefined) parsed.slug = slug;
   if (folder !== undefined) parsed.folder = folder;
+  if (fileName !== undefined) parsed.fileName = fileName;
   if (labels !== undefined) parsed.labels = labels;
   if (annotations !== undefined) parsed.annotations = annotations;
   pluginResourceRelativePath(parsed);
