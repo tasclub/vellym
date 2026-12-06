@@ -73,8 +73,54 @@ test("from a blank canvas: a board, every shape, an image, saved YAML and deleti
   await drag(page, inBoard(220, 30), inBoard(300, 30));
   await page.getByTestId("design-tool-more").selectOption("polygon");
   await page.mouse.click(inBoard(20, 150).x, inBoard(20, 150).y);
+  const pointCount = page.getByTestId("design-field-pointCount");
+  await expect(pointCount).toHaveValue("3");
+  const polygonPath = page.getByTestId("design-node-polygon-1").locator("svg defs clipPath path");
+  await pointCount.fill("5");
+  await pointCount.press("Enter");
+  await expect.poll(async () => {
+    const [saved] = await boards(project.content);
+    return (saved?.spec.root.children as Record<string, unknown>[] | undefined)?.find(child => child.id === "polygon-1")?.pointCount;
+  }).toBe(5);
+  await expect.poll(async () => (await polygonPath.getAttribute("d"))?.match(/[ML]/g)?.length).toBe(5);
+  await pointCount.fill("2");
+  await pointCount.press("Enter");
+  await expect(pointCount).toHaveValue("3");
+  await expect.poll(async () => {
+    const [saved] = await boards(project.content);
+    return (saved?.spec.root.children as Record<string, unknown>[] | undefined)?.find(child => child.id === "polygon-1")?.pointCount;
+  }).toBe(3);
+  await expect.poll(async () => (await polygonPath.getAttribute("d"))?.match(/[ML]/g)?.length).toBe(3);
   await page.getByTestId("design-tool-more").selectOption("star");
   await page.mouse.click(inBoard(150, 150).x, inBoard(150, 150).y);
+  const innerRadius = page.getByTestId("design-field-innerRadius");
+  await expect(innerRadius).toHaveValue("38");
+  await innerRadius.fill("25");
+  await innerRadius.press("Enter");
+  await expect.poll(async () => {
+    const [saved] = await boards(project.content);
+    return (saved?.spec.root.children as Record<string, unknown>[] | undefined)?.find(child => child.id === "star-1")?.innerRadius;
+  }).toBe(0.25);
+
+  // A polygon and star share the point-count field; edits apply to both and support undo/redo.
+  await page.getByTestId("design-layer-polygon-1").click();
+  await page.getByTestId("design-layer-star-1").click({ modifiers: ["Shift"] });
+  await expect(pointCount).toHaveValue("");
+  await expect(pointCount).toHaveAttribute("placeholder", /混在|Mixed/);
+  await pointCount.fill("4");
+  await pointCount.press("Enter");
+  const savedPointCounts = async () => {
+    const [saved] = await boards(project.content);
+    const children = saved?.spec.root.children as Record<string, unknown>[] | undefined;
+    return ["polygon-1", "star-1"].map(id => children?.find(child => child.id === id)?.pointCount);
+  };
+  await expect.poll(savedPointCounts).toEqual([4, 4]);
+  await page.getByTestId("design-viewport").focus();
+  await page.keyboard.press("Control+z");
+  await expect.poll(savedPointCounts).toEqual([3, 5]);
+  await page.keyboard.press("Control+Shift+z");
+  await expect.poll(savedPointCounts).toEqual([4, 4]);
+
   await page.keyboard.press("f");
   await drag(page, inBoard(300, 150), inBoard(460, 300));
   // A rectangle drawn on the inner frame goes into it.
@@ -93,8 +139,8 @@ test("from a blank canvas: a board, every shape, an image, saved YAML and deleti
   expect(byId["rectangle-1"]).toMatchObject({ type: "rectangle", x: 20, y: 20, width: 100, height: 60 });
   expect(byId["ellipse-1"]).toMatchObject({ type: "ellipse", width: 40, height: 40 });
   expect(byId["line-1"]).toMatchObject({ type: "line", width: 80, height: 0 });
-  expect(byId["polygon-1"]).toMatchObject({ type: "polygon", x: 20, y: 150, width: 100, height: 100, pointCount: 3 });
-  expect(byId["star-1"]).toMatchObject({ type: "star", pointCount: 5 });
+  expect(byId["polygon-1"]).toMatchObject({ type: "polygon", x: 20, y: 150, width: 100, height: 100, pointCount: 4 });
+  expect(byId["star-1"]).toMatchObject({ type: "star", pointCount: 4, innerRadius: 0.25 });
   expect(byId["frame-1"]).toMatchObject({ type: "frame", x: 300, y: 150, width: 160, height: 150,
     children: [{ type: "rectangle", x: 20, y: 20, width: 40, height: 30 }] });
   expect(byId["image-1"]).toMatchObject({ type: "image", width: 2, height: 1, alt: "pixels.png" });

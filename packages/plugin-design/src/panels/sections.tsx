@@ -227,6 +227,34 @@ registerSection({
 });
 
 registerSection({
+  id: "shape", tab: "design",
+  when: context => context.targets.length > 0 && context.targets.every(target =>
+    target.node.type === "polygon" || target.node.type === "star"),
+  render: context => {
+    const allStars = context.targets.every(target => target.node.type === "star");
+    return <section className="design-inspector-section" aria-labelledby="design-section-shape">
+      <h2 id="design-section-shape">{t(context, "sectionShape")}</h2>
+      <div className="design-field-grid">
+        {field(context, "pointCount", "fieldPointCount",
+          shared(context.targets, node => node.type === "polygon" || node.type === "star" ? node.pointCount : 0),
+          (value, step) => {
+            const pointCount = Math.min(60, Math.max(3, Math.round(Number(value))));
+            context.update(target => target.node.type === "polygon" || target.node.type === "star"
+              ? { pointCount } : undefined, step ? `inspect:pointCount:${ids(context)}` : undefined);
+          }, { min: 3, max: 60 })}
+        {allStars && field(context, "innerRadius", "fieldInnerRadius",
+          shared(context.targets, node => node.type === "star" ? node.innerRadius : 0),
+          (value, step) => {
+            const innerRadius = Math.min(1, Math.max(0, Number(value)));
+            context.update(target => target.node.type === "star" ? { innerRadius } : undefined,
+              step ? `inspect:innerRadius:${ids(context)}` : undefined);
+          }, { min: 0, max: 100, scale: 100, suffix: "%" })}
+      </div>
+    </section>;
+  }
+});
+
+registerSection({
   id: "boards", tab: "design",
   when: context => context.targets.length === 0,
   render: context => <section className="design-inspector-section" aria-labelledby="design-section-boards">
