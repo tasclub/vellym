@@ -17,6 +17,7 @@ const test = base.extend({
     await write("canvas", "DesignCanvas", "ws-canvas", "画面の設計", { formatVersion: 1 });
     await write("+boards/home", "DesignBoard", "home", "home", { canvas: "ws-canvas", x: 40, y: 40,
       root: { id: "root", type: "frame", width: 400, height: 300, fills: [{ color: "#ffffff" }], children: [] } });
+    await write("other", "DesignCanvas", "other-canvas", "別の画面", { formatVersion: 1 });
     await use(project);
   }
 });
@@ -67,6 +68,82 @@ test("opened by its URL, back goes to the canvas's folder", async ({ page, serve
   await expect(page.getByTestId("design-canvas")).toHaveCount(0);
   // The folder's list shows the canvas.
   await expect(page.getByRole("main")).toContainText("画面の設計");
+});
+
+test("side panels toggle independently, persist per canvas, and keep keyboard editing available", async ({ page, server }) => {
+  await open(page, `${server}/en/pages/topic/`);
+  const firstCanvasUrl = page.url();
+  const leftFrame = page.getByTestId("design-left-panel-frame"), rightFrame = page.getByTestId("design-right-panel-frame");
+  const leftToggle = page.getByTestId("design-toggle-left-panel"), rightToggle = page.getByTestId("design-toggle-right-panel");
+  const viewport = page.getByTestId("design-viewport");
+  const firstStorageKey = "vellym.design.panels.design/canvas.yaml";
+  const otherStorageKey = "vellym.design.panels.design/other.yaml";
+  const readStoredPanels = (key: string) => page.evaluate(storageKey => {
+    const value = localStorage.getItem(storageKey);
+    return value === null ? null : JSON.parse(value);
+  }, key);
+
+  await expect(leftToggle).toHaveAttribute("aria-pressed", "true");
+  await expect(rightToggle).toHaveAttribute("aria-pressed", "true");
+  const shortcuts = await viewport.getAttribute("aria-keyshortcuts");
+  expect(shortcuts).toContain("Control+\\");
+  expect(shortcuts).toContain("Meta+\\");
+  const initialWidth = (await box(page, "design-viewport")).width;
+  await page.getByTestId("design-left-tab-layers").click();
+  await leftToggle.click();
+  await expect(leftFrame).toHaveAttribute("hidden", "");
+  await expect(leftToggle).toHaveAttribute("aria-pressed", "false");
+  expect((await box(page, "design-viewport")).width).toBeGreaterThan(initialWidth + 200);
+  await rightToggle.click();
+  await expect(rightFrame).toHaveAttribute("hidden", "");
+  await expect(rightToggle).toHaveAttribute("aria-pressed", "false");
+  expect((await box(page, "design-viewport")).width).toBeGreaterThan(initialWidth + 500);
+
+  // The shortcut restores both panels and the still-mounted left panel keeps its selected tab.
+  await viewport.focus();
+  await page.keyboard.press("Control+\\");
+  await expect(leftFrame).not.toHaveAttribute("hidden", "");
+  await expect(rightFrame).not.toHaveAttribute("hidden", "");
+  await expect(page.getByTestId("design-left-tab-layers")).toHaveAttribute("aria-selected", "true");
+
+  // The same shortcut is ignored while the canvas's inline name editor has focus.
+  await page.getByTestId("design-board-label-home").click();
+  await page.keyboard.press("F2");
+  const rename = page.getByTestId("design-board-rename");
+  await expect(rename).toBeVisible();
+  await page.keyboard.press("Control+\\");
+  await expect(leftToggle).toHaveAttribute("aria-pressed", "true");
+  await expect(rightToggle).toHaveAttribute("aria-pressed", "true");
+  await page.keyboard.press("Escape");
+  await expect(rename).toHaveCount(0);
+
+  await page.keyboard.press("Control+\\");
+  await expect(leftFrame).toHaveAttribute("hidden", "");
+  await expect(rightFrame).toHaveAttribute("hidden", "");
+  const boardX = (await box(page, "design-board-label-home")).x;
+  await page.keyboard.press("ArrowRight");
+  await expect.poll(async () => (await box(page, "design-board-label-home")).x).toBeGreaterThan(boardX);
+  await expect.poll(() => readStoredPanels(firstStorageKey)).toEqual({ left: false, right: false });
+
+  // A different canvas has its own default state and storage entry.
+  await page.goto(`${server}/en/pages/other-canvas/`);
+  await expect(page.getByTestId("design-canvas")).toBeVisible();
+  await expect(leftToggle).toHaveAttribute("aria-pressed", "true");
+  await expect(rightToggle).toHaveAttribute("aria-pressed", "true");
+  await rightToggle.click();
+  await expect.poll(() => readStoredPanels(otherStorageKey)).toEqual({ left: true, right: false });
+
+  // The first canvas retains its own hidden state across a fresh load. Invalid storage resets safely.
+  await page.goto(firstCanvasUrl);
+  await expect(leftToggle).toHaveAttribute("aria-pressed", "false");
+  await expect(rightToggle).toHaveAttribute("aria-pressed", "false");
+  await page.reload();
+  await expect(leftToggle).toHaveAttribute("aria-pressed", "false");
+  await expect(rightToggle).toHaveAttribute("aria-pressed", "false");
+  await page.evaluate(key => localStorage.setItem(key, "{broken"), firstStorageKey);
+  await page.reload();
+  await expect(leftToggle).toHaveAttribute("aria-pressed", "true");
+  await expect(rightToggle).toHaveAttribute("aria-pressed", "true");
 });
 
 test("a saved notice does not cover the side panels", async ({ page, server }) => {

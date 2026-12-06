@@ -110,6 +110,10 @@
   min-height: 480px;
   border: var(--border-width) solid var(--border-strong);
 }
+.design-canvas-panel-left { flex: 0 0 240px; min-width: 0; }
+.design-canvas-panel-right { flex: 0 0 280px; min-width: 0; }
+.design-canvas-panel-left[hidden], .design-canvas-panel-right[hidden] { display: none; }
+.design-canvas-panel-left > .design-left-panel, .design-canvas-panel-right > .design-inspector { width: 100%; }
 .design-overlay { position: absolute; inset: 0; pointer-events: none; }
 .design-selection, .design-hover, .design-marquee {
   position: absolute;
