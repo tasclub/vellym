@@ -113,7 +113,9 @@
 .design-canvas-panel-left { flex: 0 0 240px; min-width: 0; }
 .design-canvas-panel-right { flex: 0 0 280px; min-width: 0; }
 .design-canvas-panel-left[hidden], .design-canvas-panel-right[hidden] { display: none; }
-.design-canvas-panel-left > .design-left-panel, .design-canvas-panel-right > .design-inspector { width: 100%; }
+/* The wrappers must not grow with their content: the panel scrolls inside, the canvas keeps its place. */
+.design-canvas-panel-left, .design-canvas-panel-right { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
+.design-canvas-panel-left > .design-left-panel, .design-canvas-panel-right > .design-inspector { width: 100%; flex: 1; min-height: 0; }
 .design-overlay { position: absolute; inset: 0; pointer-events: none; }
 .design-selection, .design-hover, .design-marquee {
   position: absolute;
