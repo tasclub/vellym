@@ -57,9 +57,10 @@ test.describe("canvas creation", () => {
       await expect(dialog.getByLabel("作成先")).toHaveValue("");
       return dialog;
     };
-    const create = async () => {
+    const create = async (fileName?: string) => {
       const dialog = await openDialog();
-      await dialog.getByRole("textbox").fill(title);
+      await dialog.getByRole("textbox", { name: "名前 必須", exact: true }).fill(title);
+      if (fileName) await dialog.getByRole("textbox", { name: "ファイル名", exact: true }).fill(fileName);
       await dialog.getByRole("button", { name: "作成", exact: true }).click();
       // Saved at once: no draft to save, and boards can be added straight away.
       await expect(page.getByTestId("design-add-board")).toBeVisible();
@@ -72,7 +73,7 @@ test.describe("canvas creation", () => {
     // Cancelling makes no file.
     const before = await readdir(project.content);
     const cancelled = await openDialog();
-    await cancelled.getByRole("textbox").fill(title);
+    await cancelled.getByRole("textbox", { name: "名前 必須", exact: true }).fill(title);
     await cancelled.getByRole("button", { name: "キャンセル", exact: true }).click();
     await expect(cancelled).toHaveCount(0);
     expect(await readdir(project.content)).toEqual(before);
@@ -122,7 +123,7 @@ test.describe("canvas creation", () => {
     await expect(tree.getByRole("row", { name: title, exact: true })).toHaveAttribute("aria-level", "1");
     await expect(tree.getByRole("button", { name: new RegExp(`^(フォルダ|Open).*${title}`) })).toHaveCount(0);
     // A second canvas in the same folder sits beside it, and the boards stay with their canvas.
-    await create();
+    await create("画面の設計-2");
     const both = await canvasesIn();
     expect(both.map(item => item.metadata.title)).toEqual([title, title]);
     expect(new Set(both.map(item => item.metadata.name)).size).toBe(2);

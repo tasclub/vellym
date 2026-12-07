@@ -160,6 +160,7 @@ export interface TemplateInput {
   id: string;
   folder?: string;
   name?: string;
+  fileName?: string;
   language: "ja" | "en";
   guide?: boolean;
 }
@@ -244,6 +245,7 @@ export type StructureInput =
       type: "create-page";
       title: string;
       parentPath: string;
+      fileName?: string;
       pageId?: string;
       slug?: string;
     }

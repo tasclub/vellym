@@ -58,25 +58,33 @@ async function open(page: Page, server: string, name = "acceptance-guide") {
   await page.goto(`${server}/ja/pages/${name}/`, { waitUntil: "networkidle" });
   await expect(button(page, "編集")).toBeVisible();
 }
-async function create(page: Page, content: string, kind: "folder" | "page", title: string, parent = "") {
+async function create(page: Page, content: string, kind: "folder" | "page", title: string, parent = "", fileName?: string) {
   const before = await files(content);
   await button(page, "新規作成").click();
   await page.getByRole("menuitem", { name: kind === "folder" ? "フォルダ" : "ページ", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("textbox", { name: kind === "folder" ? "フォルダ名" : "ページタイトル", exact: true }).fill(title);
+  await dialog.getByRole("textbox", { name: kind === "folder" ? "フォルダ名" : "名前 必須", exact: true }).fill(title);
   if (await dialog.getByRole("combobox").count()) await dialog.getByRole("combobox").selectOption(parent);
-  await expect(dialog.getByRole("textbox")).toHaveCount(1);
+  await expect(dialog.getByRole("textbox")).toHaveCount(kind === "folder" ? 1 : 2);
   expect(await files(content)).toEqual(before);
-  await button(dialog, "内容を確認").click();
-  await expect(button(dialog, "この内容で作成")).toBeVisible();
+  if (kind === "folder") {
+    await button(dialog, "内容を確認").click();
+    await expect(button(dialog, "この内容で作成")).toBeVisible();
+  } else if (fileName) {
+    await expect(dialog.getByRole("alert")).toHaveText("同じ名前のファイルがあります");
+    await expect(button(dialog, "作成")).toBeDisabled();
+    await dialog.getByRole("textbox", { name: "ファイル名", exact: true }).fill(fileName);
+  }
   const preview = await dialog.innerText();
   expect(await files(content)).toEqual(before);
-  await button(dialog, "この内容で作成").click();
+  await button(dialog, kind === "folder" ? "この内容で作成" : "作成").click();
   await expect(dialog).toBeHidden();
   if (kind === "page") {
     const after = await files(content);
     expect(Object.keys(after).some(file => !(file in before) && parse(after[file]!)?.kind === "Page"),
       "Page exists immediately after creation, without an extra save").toBe(true);
+    await expect(page.getByRole("textbox", { name: "ページタイトル", exact: true })).toHaveValue(title);
+    await button(page, "キャンセル").click();
     await expect(button(page, "編集")).toBeVisible();
   }
   return preview;
@@ -235,7 +243,7 @@ test("CORE-MANUAL-A06: deep Folder/Page creation, collision, real YAML and valid
   await page.keyboard.press("ArrowDown"); await expect(row).not.toBeFocused();
   const file = path.join(project.content, existing!.relativePath);
   const source = await readFile(file, "utf8");
-  const preview = await create(page, project.content, "page", "Core受入・編集対象", parent);
+  const preview = await create(page, project.content, "page", "Core受入・編集対象", parent, "Core受入・編集対象-2");
   expect(preview).not.toContain(`content/${existing!.relativePath}`);
   expect(await readFile(file, "utf8")).toBe(source);
   const duplicates = (await repository(page, server)).pages.filter((item: { title: string }) => item.title === "Core受入・編集対象");

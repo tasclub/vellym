@@ -166,6 +166,7 @@ export function WorkspaceShell(props: {
   pluginCreateOptions?: Array<{ id: string; commandId: string; pluginId: string; label: string }>;
   onRunTreeCommand?(commandId: string, pluginId: string, parentPath: string): void;
   onAddTemplate?(kind: "template" | "set"): void;
+  onCreatePage?(parentPath: string): void;
   uiLocale: string;
   currentLocale: string;
   onSelect(name: string): void;
@@ -436,6 +437,7 @@ export function WorkspaceShell(props: {
                       aria-label={t("nav.create")}
                       onAction={(key) => {
                         const id = String(key);
+                        if (id === "page" && props.onCreatePage) { props.onCreatePage(""); return; }
                         if (id === "template" || id === "set") {
                           props.onAddTemplate?.(id);
                           return;
@@ -487,6 +489,7 @@ export function WorkspaceShell(props: {
             onSelectFolder={props.onSelectFolder}
             createOptions={props.pluginCreateOptions ?? []}
             onCreate={(kind, parentPath) => {
+              if (kind === "page" && props.onCreatePage) { props.onCreatePage(parentPath); return; }
               if (kind !== "page" && kind !== "folder") {
                 const command = props.pluginCreateOptions?.find((item) => item.id === kind);
                 if (command) props.onRunTreeCommand?.(command.commandId, command.pluginId, parentPath);
@@ -634,6 +637,7 @@ export function WorkspaceShell(props: {
               createOptions={props.pluginCreateOptions ?? []}
               onCreate={(kind, parentPath) => {
                 setDrawerOpen(false);
+                if (kind === "page" && props.onCreatePage) { props.onCreatePage(parentPath); return; }
                 if (kind !== "page" && kind !== "folder") {
                   const command = props.pluginCreateOptions?.find((item) => item.id === kind);
                   if (command) props.onRunTreeCommand?.(command.commandId, command.pluginId, parentPath);

@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, readFile, readdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse, stringify } from "yaml";
-import { cliPath, openTreeRow, test as base, expect } from "../fixtures.js";
+import { cliPath, test as base, expect } from "../fixtures.js";
 
 const test = base.extend({
   project: async ({ project }, use) => {
@@ -48,13 +48,13 @@ test("minimal tracker command is deduplicated and cancellation writes no file", 
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(requiredInput).toHaveAttribute("aria-invalid", "true");
   await expect(dialog.getByRole("alert")).toHaveText("Please enter a value.");
-  await dialog.getByRole("textbox").fill("Cancelled tracker");
+  await requiredInput.fill("Cancelled tracker");
   await expect(requiredInput).not.toHaveAttribute("aria-invalid", "true");
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   expect(await readdir(project.content, { recursive: true })).toEqual(before);
   await page.getByRole("button", { name: "Create in review", exact: true }).click();
   await command.click();
-  await dialog.getByRole("textbox").fill("Unsaved tracker");
+  await dialog.getByRole("textbox", { name: "Name Required", exact: true }).fill("Unsaved tracker");
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.locator('[data-plugin="tickets"][data-view="tracker-settings"]')).toBeVisible();
   await expect(page.locator('[data-view="tracker-settings"]')).toContainText("not saved yet");
@@ -92,13 +92,13 @@ test("minimal tracker command is deduplicated and cancellation writes no file", 
   expect(await readdir(project.content, { recursive: true })).toEqual(before);
   await page.getByRole("button", { name: "Create in review", exact: true }).click();
   await command.click();
-  await dialog.getByRole("textbox").fill("Saved tracker");
+  await dialog.getByRole("textbox", { name: "Name Required", exact: true }).fill("Saved tracker");
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await page.getByRole("button", { name: "Save and create", exact: true }).click();
   await expect.poll(async () => (await readdir(path.join(project.content, "review"))).filter(f => f !== "topic.yaml").length).toBe(1);
   const trackerFile = (await readdir(path.join(project.content, "review"))).find(f => f !== "topic.yaml")!;
   const tracker = parse(await readFile(path.join(project.content, "review", trackerFile), "utf8"));
-  expect(tracker.spec.ticketFolder).toBe(`+${tracker.metadata.name}`);
+  expect(tracker.spec.ticketFolder).toBe("+saved-tracker");
   await page.getByRole("button", { name: "Tracker settings", exact: true }).click();
   await expect(page.locator('[data-view="tracker-settings"]')).toBeVisible();
   const savedStatusRow = page.locator('[data-row="status"]').first();
@@ -122,12 +122,15 @@ test("static build with all ticket plugins offers no tracker command", async ({ 
 test("template trackers create tickets in their own folders @UT-060-031", async ({ page, server, project }) => {
   await page.goto(server);
   for (const name of ["bug", "risk"]) {
-    await openTreeRow(page, { name: /review/i });
-    await page.getByTestId("folder-add").click();
-    await page.getByTestId("folder-add-resource").click();
-    await page.getByTestId(`template-add-option-tickets:${name}`).check();
-    await page.getByTestId("template-add-create").click();
+    await page.goto(server);
+    await page.getByRole("button", { name: "Create in review", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Ticket tracker", exact: true }).click();
+    await page.getByTestId(`create-option-tickets:${name}`).check();
+    await page.getByRole("textbox", { name: "Name Required", exact: true }).fill(name);
+    await page.getByRole("button", { name: "Create", exact: true }).click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
     await expect(page.getByTestId("plugin-list")).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
     const tracker = parse(await readFile(path.join(project.content, "review", `${name}.yaml`), "utf8"));
     expect(tracker.spec.ticketFolder).toBe(`+${name}`);
     await page.getByTestId("plugin-list").getByRole("button", { name: /create|new|add/i }).first().click();

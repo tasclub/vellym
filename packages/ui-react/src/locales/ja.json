@@ -1,4 +1,13 @@
 {
+  "createDialog.page": "ページを作成",
+  "createDialog.tracker": "チケット管理を作成",
+  "createDialog.canvas": "デザインキャンバスを作成",
+  "createDialog.blank": "空白",
+  "createDialog.minimal": "最小構成",
+  "createDialog.fileName": "ファイル名",
+  "createDialog.ticketFolder": "Ticketの置き場所: {{path}}",
+  "createDialog.conflict": "同じ名前のファイルがあります",
+  "createDialog.invalidFileName": "拡張子を付けずに、有効なファイル名を入力してください。",
   "templateAdd.add": "追加",
   "templateAdd.templateAction": "文書を作る",
   "nav.createFromTemplate": "テンプレートから作る…",

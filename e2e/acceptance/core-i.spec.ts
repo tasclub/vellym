@@ -66,13 +66,14 @@ test("templates from the screen and the CLI keep names, skip the same path and a
   const original = await readFile(guide, "utf8");
   await page.goto(server);
   await folderRow(page, "要求").click();
+  await page.getByTestId("folder-add").click();
   await page.getByTestId("folder-add-template").click();
-  await page.getByTestId("template-add-option-functional-requirements").check();
-  await page.getByTestId("template-add-name").fill("ログイン");
-  await expect(page.getByTestId("template-add-preview")).toContainText("要求/ログイン.yaml");
-  await page.getByTestId("template-add-guide").check();
-  await page.getByTestId("template-add-create").click();
-  await expect(page.getByRole("heading", { level: 1, name: "ログイン" })).toBeVisible();
+  await page.getByTestId("create-option-functional-requirements").check();
+  await page.getByRole("textbox", { name: "名前 必須", exact: true }).fill("ログイン");
+  await expect(page.getByTestId("create-path")).toContainText("要求/ログイン.yaml");
+  await page.getByTestId("create-guide").check();
+  await page.getByRole("dialog").getByRole("button", { name: "作成", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "ページタイトル", exact: true })).toHaveValue("ログイン");
   const login = parse(await readFile(path.join(project.content, "要求/ログイン.yaml"), "utf8"));
   const body = login.spec.blocks[0].content as string;
   expect(body).toMatch(/^## 目的/m);
@@ -108,9 +109,11 @@ test("templates from the screen and the CLI keep names, skip the same path and a
 test("ticket management in 管理, a bug tracker from the CLI, and a warning for a closed ticket without updated documents @CORE-MANUAL-E02", async ({ page, server, project }) => {
   await page.goto(server);
   await folderRow(page, "管理").click();
+  await page.getByTestId("folder-add").click();
   await page.getByTestId("folder-add-resource").click();
-  await page.getByTestId("template-add-option-tickets:work").check();
-  await page.getByTestId("template-add-create").click();
+  await page.getByTestId("create-option-tickets:work").check();
+  await page.getByRole("textbox", { name: "ファイル名", exact: true }).fill("tickets");
+  await page.getByRole("dialog").getByRole("button", { name: "作成", exact: true }).click();
   await expect(page.getByTestId("plugin-list")).toBeVisible();
   await page.getByTestId("plugin-list").getByRole("button", { name: /作成|新規|追加/ }).first().click();
   await expect(page.getByTestId("document-save")).toBeVisible();

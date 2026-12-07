@@ -60,6 +60,7 @@ import type {
 } from "@vellym/plugin-api";
 import { FolderView } from "../editor/folder-view.js";
 import { AddFromTemplateDialog, type AddMode } from "../editor/add-from-template-dialog.js";
+import type { CreateKind } from "../editor/create-dialog.js";
 import { fetchInitCatalog, type InitCatalog } from "../shared/api.js";
 import {
   draftCopyText,
@@ -304,6 +305,23 @@ export function App() {
   const [selected, setSelected] = useState<string>();
   const [selectedFolder, setSelectedFolder] = useState<string>();
   const [templateAdd, setTemplateAdd] = useState<{ mode: AddMode; catalog: InitCatalog; folder: string; chooseParent?: boolean }>();
+  const [createDialog, setCreateDialog] = useState<{ kind: CreateKind; folder: string; catalog: InitCatalog; commandId?: string; pluginId?: string }>();
+
+  async function openCreateDialog(kind: CreateKind, folder: string, catalog?: InitCatalog, commandId?: string, pluginId?: string) {
+    try {
+      const entries = catalog ?? (await fetchInitCatalog(bootstrap?.project.uiLocale === "ja" ? "ja" : "en")).data;
+      const command = bootstrap?.plugins?.documentTreeCommands.find(item => item.id === (kind === "tracker" ? "ticket.create-tracker" : "design.create-canvas"));
+      setCreateDialog({ kind, folder, catalog: entries, commandId: commandId ?? command?.id, pluginId: pluginId ?? command?.pluginId });
+    } catch (cause) { setMessage(errorMessage(cause, t)); }
+  }
+
+  function openTemplate(mode: AddMode, catalog: InitCatalog, folder: string) {
+    if (mode.kind === "template") { void openCreateDialog("page", folder, catalog); return; }
+    if (mode.kind === "resource" && catalog.resources.some(item => item.group === mode.group && item.kind === "TicketTracker")) {
+      void openCreateDialog("tracker", folder, catalog); return;
+    }
+    setTemplateAdd({ mode, catalog, folder, chooseParent: true });
+  }
   const [area, setArea] = useState<"documents" | "changes" | "settings">("documents");
   const [gitStatus, setGitStatus] = useState<GitStatus>({ available: false });
   const [changePath, setChangePath] = useState<string>();
@@ -1662,12 +1680,15 @@ export function App() {
             label: resolveLocalizedText(command.title, bootstrap.project.uiLocale)
           })
         )}
-        onRunTreeCommand={(commandId, pluginId, parentPath) =>
-          setPluginCommand({ commandId, pluginId, parentPath })
-        }
+        onCreatePage={folder => void openCreateDialog("page", folder)}
+        onRunTreeCommand={(commandId, pluginId, parentPath) => {
+          if (commandId === "ticket.create-tracker" || commandId === "design.create-canvas") {
+            void openCreateDialog(commandId === "ticket.create-tracker" ? "tracker" : "canvas", parentPath, undefined, commandId, pluginId);
+          } else setPluginCommand({ commandId, pluginId, parentPath });
+        }}
         onAddTemplate={(kind) => {
           void fetchInitCatalog(bootstrap.project.uiLocale === "ja" ? "ja" : "en")
-            .then(response => setTemplateAdd({ mode: { kind }, catalog: response.data, folder: "", chooseParent: true }))
+            .then(response => openTemplate({ kind }, response.data, ""))
             .catch(error => setMessage(errorMessage(error, t)));
         }}
         uiLocale={bootstrap.project.uiLocale}
@@ -1765,18 +1786,13 @@ export function App() {
             folder={selectedFolderNode}
             language={bootstrap.project.uiLocale === "ja" ? "ja" : "en"}
             onAdd={bootstrap.capabilities.structure && bootstrap.capabilities.live
-              ? (mode, catalog) => setTemplateAdd({ mode, catalog, folder: selectedFolder ?? "" })
+              ? (mode, catalog) => openTemplate(mode, catalog, selectedFolder ?? "")
               : undefined}
             onSelectPage={navigate}
             onSelectFolder={setSelectedFolder}
             onCreatePage={
               bootstrap.capabilities.structure
-                ? () =>
-                    setCreateAction({
-                      type: "create-page",
-                      parentPath: selectedFolder ?? "",
-                      chooseParent: true
-                    })
+                ? () => void openCreateDialog("page", selectedFolder ?? "")
                 : undefined
             }
           />
@@ -2056,6 +2072,34 @@ export function App() {
         }}
       />}
       <AppOverlays
+        create={createDialog ? {
+          ...createDialog,
+          pages,
+          folderChoices,
+          language: bootstrap.project.uiLocale === "ja" ? "ja" : "en",
+          onClose: () => setCreateDialog(undefined),
+          onPageApplied: acceptStructureResult,
+          onCreated: async (name, edit) => {
+            await loadList();
+            if (edit) setPendingCreatedPageEdit(bootstrap.capabilities.editing ? name : undefined);
+            setSelectedFolder(undefined);
+            commitNavigation(name);
+          },
+          onCommand: async input => {
+            if (!createDialog.commandId || !createDialog.pluginId) throw new Error(t("templateAdd.failed"));
+            const created = await runPluginCommand(createDialog.commandId, {
+              pluginId: createDialog.pluginId, input, locale: requestedLocale ?? bootstrap.project.requestedLocale
+            });
+            const command = bootstrap.plugins?.documentTreeCommands.find(item => item.id === createDialog.commandId);
+            if (command?.saveOnCreate) {
+              const session: PendingResourceSession = { draft: created.draft, relativePath: created.relativePath };
+              const blocks = pendingPageView(session, requestedLocale ?? bootstrap.project.defaultLocale ?? "ja").knownBlocks;
+              await createPluginResource(pendingDraftForSave(session, created.draft.title, created.draft.slug ?? created.draft.name, blocks, []));
+              await loadList();
+              commitNavigation(created.name);
+            } else openPendingResource(created, selected);
+          }
+        } : undefined}
         unsavedChanges={{
           isOpen: Boolean(pendingLeave),
           destination: leaveDestination,

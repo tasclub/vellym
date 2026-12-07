@@ -17,34 +17,39 @@ const test = base.extend({
   }
 });
 
-test.describe("tree creation", () => {
-  test.use({ plugins: ["tickets"] });
-  test("starts at root from an open nested page and can change template destination", async ({ page, server, project }) => {
+const treeTest = test.extend({
+  project: async ({ project }, use) => {
     await writeFile(path.join(project.content, "target/child.yaml"), stringify({
       apiVersion: "vellym.tasclub.com/v1", kind: "Page",
       metadata: { name: "tree-child", title: "Tree child" },
       spec: { locale: "en", blocks: [] }
     }));
+    await use(project);
+  }
+});
+
+treeTest.describe("tree creation", () => {
+  treeTest.use({ plugins: ["tickets"] });
+  treeTest("starts at root from an open nested page and can change template destination", async ({ page, server, project }) => {
     await page.goto(`${server}/en/pages/tree-child/`);
     await page.getByRole("button", { name: "New", exact: true }).click();
     await page.getByRole("menuitem", { name: "Ticket tracker", exact: true }).click();
     const dialog = page.getByRole("dialog");
     await expect(dialog.getByLabel("Create in")).toHaveValue("");
     await expect(dialog.getByLabel("Create in").locator("option:checked")).toHaveText("Document root");
-    await dialog.getByRole("textbox").fill("Root tracker");
+    await dialog.getByRole("textbox", { name: "Name Required", exact: true }).fill("Root tracker");
     await dialog.getByRole("button", { name: "Create", exact: true }).click();
     await page.getByRole("button", { name: "Save and create", exact: true }).click();
     await expect.poll(async () => (await readdir(project.content)).some(name => name.startsWith("root-tracker") && name.endsWith(".yaml"))).toBe(true);
     await page.getByRole("button", { name: "New", exact: true }).click();
     await page.getByRole("menuitem", { name: "Create from template…" }).click();
-    await expect(page.getByTestId("template-add-dialog")).toBeVisible();
-    await page.getByTestId("template-add-option-decision").check();
-    await page.getByTestId("template-add-name").fill("Tree decision");
-    await expect(page.getByTestId("template-add-preview")).toContainText("tree-decision.yaml");
-    await page.getByTestId("template-add-dialog").getByLabel("Create in").selectOption("target");
-    await expect(page.getByTestId("template-add-create")).toBeDisabled();
-    await expect(page.getByTestId("template-add-preview")).toContainText("target/tree-decision.yaml");
-    await expect(page.getByTestId("template-add-create")).toBeEnabled();
+    await expect(page.getByTestId("create-dialog")).toBeVisible();
+    await page.getByTestId("create-option-decision").check();
+    await dialog.getByRole("textbox", { name: "Name Required", exact: true }).fill("Tree decision");
+    await expect(page.getByTestId("create-path")).toContainText("tree-decision.yaml");
+    await dialog.getByLabel("Create in").selectOption("target");
+    await expect(page.getByTestId("create-path")).toContainText("target/tree-decision.yaml");
+    await expect(dialog.getByRole("button", { name: "Create", exact: true })).toBeEnabled();
   });
 });
 
@@ -58,29 +63,27 @@ test("creates and opens a named document in the current folder @CORE-MANUAL-E01"
   await page.getByTestId("folder-add-template").click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeVisible();
-  const roleSelect = page.getByTestId("template-add-role");
-  expect(await roleSelect.evaluate(node => {
+  const destination = dialog.getByLabel("Create in");
+  expect(await destination.evaluate(node => {
     const input = node.getBoundingClientRect();
     const label = node.parentElement!.getBoundingClientRect();
     return Math.abs(input.width - label.width) < 1;
   })).toBe(true);
-  const option = page.getByTestId("template-add-option-decision");
+  const option = page.getByTestId("create-option-decision");
   await expect(option.locator("xpath=..")).toHaveCSS("display", "grid");
   await expect(option.locator("xpath=..")).toHaveCSS("border-top-style", "solid");
-  await page.getByTestId("template-add-role").selectOption("decisions");
-  await expect(page.getByTestId("template-add-option-vision")).toHaveCount(0);
-  await page.getByTestId("template-add-option-decision").check();
-  await page.getByTestId("template-add-name").fill("Our decision");
-  await expect(page.getByTestId("template-add-preview")).toContainText("target/our-decision.yaml");
-  await expect(page.getByTestId("template-add-guide")).not.toBeChecked();
+  await page.getByTestId("create-option-decision").check();
+  await dialog.getByRole("textbox", { name: "Name Required", exact: true }).fill("Our decision");
+  await expect(page.getByTestId("create-path")).toContainText("target/our-decision.yaml");
+  await expect(page.getByTestId("create-guide")).not.toBeChecked();
   expect(await readdir(path.join(project.content, "target"))).toEqual(["_index.yaml"]);
-  await page.getByTestId("template-add-guide").check();
-  await expect(page.getByTestId("template-add-create")).toBeEnabled();
+  await page.getByTestId("create-guide").check();
+  await expect(dialog.getByRole("button", { name: "Create", exact: true })).toBeEnabled();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   await page.screenshot({ path: testInfo.outputPath("template-preview.png") });
   expect(await page.getByRole("dialog").evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
-  await page.getByTestId("template-add-create").click();
-  await expect(page.getByRole("heading", { level: 1, name: "Our decision" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Page title", exact: true })).toHaveValue("Our decision");
   expect(await readFile(path.join(project.content, "target/our-decision.yaml"), "utf8")).toContain("Our decision");
   expect(await readFile(path.join(project.root, "VELLYM.md"), "utf8")).toContain("vellym:guide:add-template-decision");
   await page.reload();
@@ -88,11 +91,10 @@ test("creates and opens a named document in the current folder @CORE-MANUAL-E01"
   await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
   await page.getByTestId("folder-add").click();
   await page.getByTestId("folder-add-template").click();
-  await page.getByTestId("template-add-option-decision").check();
-  await page.getByTestId("template-add-name").fill("Another decision");
-  await expect(page.getByTestId("template-add-create")).toBeEnabled();
-  await page.getByTestId("template-add-create").click();
-  await expect(page.getByRole("heading", { level: 1, name: "Another decision" })).toBeVisible();
+  await page.getByTestId("create-option-decision").check();
+  await dialog.getByRole("textbox", { name: "Name Required", exact: true }).fill("Another decision");
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Page title", exact: true })).toHaveValue("Another decision");
   expect(await readFile(path.join(project.content, "target/another-decision.yaml"), "utf8")).toContain("Another decision");
 });
 
@@ -184,8 +186,8 @@ test("hides the guide opt-in when absent and refuses a stale preview without cre
   await page.goto(server);
   await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
   await page.getByTestId("folder-add").click();
-  await page.getByTestId("folder-add-template").click();
-  await page.getByTestId("template-add-option-decision").check();
+  await page.getByTestId("folder-add-set").click();
+  await page.getByTestId("template-add-option-sprint").check();
   await page.getByTestId("template-add-name").fill("Stale decision");
   await expect(page.getByTestId("template-add-create")).toBeEnabled();
   await expect(page.getByTestId("template-add-guide")).toHaveCount(0);
@@ -210,12 +212,12 @@ test.describe("plugin contributions", () => {
     await expect(addResource).toHaveText("Create ticket management");
     await addResource.click();
     await expect(page.getByRole("heading", { name: "Create ticket management", exact: true })).toBeVisible();
-    await expect(page.getByTestId("template-add-dialog")).toContainText("Preview writes nothing; Create saves immediately.");
-    await page.getByTestId("template-add-option-tickets:work").check();
-    await expect(page.getByTestId("template-add-create")).toBeEnabled();
+    await page.getByTestId("create-option-tickets:work").check();
+    await page.getByRole("textbox", { name: "Name Required", exact: true }).fill("Work");
+    await expect(page.getByRole("button", { name: "Create", exact: true })).toBeEnabled();
     expect(await readdir(path.join(project.content, "target"))).toEqual(["_index.yaml"]);
     expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
-    await page.getByTestId("template-add-create").click();
+    await page.getByRole("button", { name: "Create", exact: true }).click();
     await expect(page.getByTestId("plugin-list")).toBeVisible();
     const trackerFile = (await readdir(path.join(project.content, "target"))).find(file => file !== "_index.yaml" && file.endsWith(".yaml"));
     expect(trackerFile).toBeTruthy();
@@ -235,11 +237,10 @@ test.describe("plugin contributions", () => {
     await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
     await page.getByTestId("folder-add").click();
     await page.getByTestId("folder-add-resource").click();
-    await page.getByTestId("template-add-option-tickets:work").check();
-    await expect(page.getByTestId("template-add-preview")).toContainText("Skip");
-    await expect(page.getByTestId("template-add-create")).toBeEnabled();
-    await page.getByTestId("template-add-create").click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await page.getByTestId("create-option-tickets:work").check();
+    await page.getByRole("textbox", { name: "Name Required", exact: true }).fill("Work");
+    await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("A file with the same name already exists.");
+    await expect(page.getByRole("button", { name: "Create", exact: true })).toBeDisabled();
   });
 });
 
@@ -258,11 +259,10 @@ japanese("Japanese template selection is accessible at 768px", async ({ page, se
   await expect(page.getByTestId("folder-add-template")).toHaveText("文書を作る");
   await expect(page.getByTestId("folder-add-set")).toHaveText("まとめて作る");
   await page.getByTestId("folder-add-template").click();
-  await page.getByTestId("template-add-role").selectOption("decisions");
-  await page.getByTestId("template-add-option-decision").check();
-  await page.getByTestId("template-add-name").fill("設計の決定");
-  await expect(page.getByTestId("template-add-create")).toBeEnabled();
-  await expect(page.getByTestId("template-add-guide")).not.toBeChecked();
+  await page.getByTestId("create-option-decision").check();
+  await page.getByRole("textbox", { name: "名前 必須", exact: true }).fill("設計の決定");
+  await expect(page.getByRole("button", { name: "作成", exact: true })).toBeEnabled();
+  await expect(page.getByTestId("create-guide")).not.toBeChecked();
   expect((await new AxeBuilder({ page }).analyze()).violations).toEqual([]);
   expect(await page.getByRole("dialog").evaluate(node => node.scrollWidth <= node.clientWidth)).toBe(true);
   await page.screenshot({ path: testInfo.outputPath("template-ja-768.png") });

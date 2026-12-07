@@ -19,7 +19,7 @@ test.describe("DESIGN-A01", () => {
     await page.getByRole("button", { name: "新規作成", exact: true }).click();
     await page.getByRole("menuitem", { name: "デザインキャンバス", exact: true }).click();
     const dialog = page.getByRole("dialog", { name: "デザインキャンバスを作成" });
-    await dialog.getByRole("textbox").fill("アプリ");
+    await dialog.getByRole("textbox", { name: "名前 必須", exact: true }).fill("アプリ");
     await dialog.getByRole("button", { name: "作成", exact: true }).click();
     await expect(page.getByTestId("design-add-board")).toBeVisible();
 

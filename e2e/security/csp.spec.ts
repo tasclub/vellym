@@ -96,11 +96,10 @@ test("document content cannot execute and navigation has no CSP violations", asy
   await openTreeRow(page, { name: /Target folder/ });
   await page.getByTestId("folder-add").click();
   await page.getByTestId("folder-add-template").click();
-  await page.getByTestId("template-add-role").selectOption("decisions");
-  await page.getByTestId("template-add-option-decision").check();
-  await page.getByTestId("template-add-name").fill("Our decision");
-  await page.getByTestId("template-add-create").click();
-  await expect(page.getByRole("heading", { name: "Our decision", exact: true })).toBeVisible();
+  await page.getByTestId("create-option-decision").check();
+  await page.getByRole("textbox", { name: "Name Required", exact: true }).fill("Our decision");
+  await page.getByRole("dialog").getByRole("button", { name: "Create", exact: true }).click();
+  await expect(page.getByRole("textbox", { name: "Page title", exact: true })).toHaveValue("Our decision");
   expect(await page.evaluate(() => (window as any).__violations)).toEqual([]);
 });
 

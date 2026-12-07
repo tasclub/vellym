@@ -1,4 +1,13 @@
 {
+  "createDialog.page": "Create a page",
+  "createDialog.tracker": "Create ticket management",
+  "createDialog.canvas": "Create a design canvas",
+  "createDialog.blank": "Blank",
+  "createDialog.minimal": "Minimal configuration",
+  "createDialog.fileName": "File name",
+  "createDialog.ticketFolder": "Ticket location: {{path}}",
+  "createDialog.conflict": "A file with the same name already exists.",
+  "createDialog.invalidFileName": "Enter a valid file name without the extension.",
   "templateAdd.add": "Add",
   "templateAdd.templateAction": "Create a document",
   "nav.createFromTemplate": "Create from template…",
