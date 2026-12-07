@@ -275,10 +275,10 @@ const entries = {
   },
   "document tree": async (page: import("@playwright/test").Page) => {
     await page.getByRole("button", { name: "Create in デモ：チケット管理" }).click();
-    await page.getByRole("menuitem", { name: "Create ticket management with minimal setup", exact: true }).click();
+    await page.getByRole("menuitem", { name: "Ticket tracker", exact: true }).click();
     const dialog = page.getByRole("dialog");
-    await dialog.getByRole("textbox").fill("draft-tracker");
-    await expect(dialog.getByRole("heading", { name: "New create ticket management with minimal setup", exact: true })).toBeVisible();
+    await dialog.getByRole("textbox", { name: "Name Required", exact: true }).fill("draft-tracker");
+    await expect(dialog.getByRole("heading", { name: "Create Ticket tracker", exact: true })).toBeVisible();
     await dialog.getByRole("button", { name: "Create", exact: true }).click();
   },
   kanban: async (page: import("@playwright/test").Page) => {

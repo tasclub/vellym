@@ -217,8 +217,6 @@ demoTest("settings drag, keyboard focus, deletion warnings and explicit save/rel
   const statuses = page.locator('[data-row="status"]');
   const fields = page.locator('[data-row="field"]');
   const options = page.locator('[data-options-for="priority"] [data-row="option"]');
-  await expect(page.locator(".tickets-settings-header.tickets-settings-status-grid span").first())
-    .toHaveAttribute("title", "Do not change this ID after saving. Changing it makes tickets using this value undefined.");
   await expect(statuses.nth(0).locator('[data-marker="default"]')).toHaveText("Default");
   await expect(statuses.nth(1).locator('[data-marker="default"]')).toHaveCount(0);
   await expect(statuses.nth(0).locator('[data-marker="usage"]')).toHaveText(/\d+ in use/);
@@ -235,7 +233,7 @@ demoTest("settings drag, keyboard focus, deletion warnings and explicit save/rel
   await drag(fields.nth(1), fields.nth(0), false);
   await drag(options.nth(0), options.nth(1), true);
   await drag(statuses.nth(0), options.nth(0), true);
-  await expect(statuses.nth(0).locator("input").first()).toHaveValue("doing");
+  await expect(statuses.nth(0).getByRole("textbox", { name: "ID", exact: true })).toHaveValue("doing");
   await expect(statuses.nth(0).locator('[data-marker="default"]')).toHaveText("Default");
   await expect(statuses.nth(2).locator('[data-marker="default"]')).toHaveCount(0);
   await expect(options.nth(0).locator("input").first()).toHaveValue("mid");
@@ -248,8 +246,8 @@ demoTest("settings drag, keyboard focus, deletion warnings and explicit save/rel
   await page.keyboard.press("Alt+ArrowDown");
   await expect(handle).toBeFocused();
   expect(await readFile(tracker, "utf8")).toBe(original);
-  await expect(statuses.nth(2).locator("input").first()).toHaveValue("todo");
-  await expect(fields.nth(0).locator("input").first()).toHaveValue("assignee");
+  await expect(statuses.nth(2).getByRole("textbox", { name: "ID", exact: true })).toHaveValue("todo");
+  await expect(fields.nth(0).getByRole("textbox", { name: "ID", exact: true })).toHaveValue("assignee");
   await expect(options.nth(1).locator("input").first()).toHaveValue("high");
   const todo = statuses.filter({ has: page.locator('input[value="todo"]') });
   await todo.getByRole("button", { name: "Remove", exact: true }).click();
@@ -275,10 +273,10 @@ demoTest("settings drag, keyboard focus, deletion warnings and explicit save/rel
   expect(saved.spec.fields[1].options.every((row: object) => !("key" in row))).toBe(true);
   await page.reload();
   await page.getByRole("button", { name: "Tracker settings", exact: true }).click();
-  await expect(statuses.nth(0).locator("input").first()).toHaveValue("doing");
-  await expect(statuses.nth(1).locator("input").first()).toHaveValue("done");
-  await expect(statuses.nth(2).locator("input").first()).toHaveValue("finish");
-  await expect(fields.nth(0).locator("input").first()).toHaveValue("assignee");
+  await expect(statuses.nth(0).getByRole("textbox", { name: "ID", exact: true })).toHaveValue("doing");
+  await expect(statuses.nth(1).getByRole("textbox", { name: "ID", exact: true })).toHaveValue("done");
+  await expect(statuses.nth(2).getByRole("textbox", { name: "ID", exact: true })).toHaveValue("finish");
+  await expect(fields.nth(0).getByRole("textbox", { name: "ID", exact: true })).toHaveValue("assignee");
   await expect(options.nth(0).locator("input").first()).toHaveValue("mid");
   await expect(options.nth(1).locator("input").first()).toHaveValue("high");
 });

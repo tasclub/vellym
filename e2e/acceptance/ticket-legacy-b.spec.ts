@@ -93,7 +93,7 @@ test("creation validates before writing and persists typed defaults @TICKET-MANU
   expect(name).toMatch(/^ticket-[0-9a-hjkmnp-tv-z]{26}$/);
   await expect(button(page, "保存").first()).toBeVisible();
   expect(await readdir(path.dirname(file(project.content, name)))).toEqual(before);
-  await expect(page.locator('dl[class*="plugin-detail-fields"] dt').filter({ hasText: /担当＊\s*必須/ })).toBeVisible();
+  await expect(page.locator('dl[class*="plugin-detail-fields"] dt').filter({ hasText: /担当\*\s*必須/ })).toBeVisible();
   await button(page, "保存").first().click();
   await expect(page.locator("#plugin-field-owner")).toBeFocused();
   expect(await readdir(path.dirname(file(project.content, name)))).toEqual(before);
@@ -134,7 +134,7 @@ test("missing required values remain readable, cancelable and CLI-valid @TICKET-
   await expect(page.locator("#plugin-field-owner")).toBeEditable();
   const detail = page.locator('dl[class*="plugin-detail-fields"]');
   await expect(detail).toContainText("必須");
-  await expect(detail).toContainText(/未入力|空/);
+  await expect(detail).toContainText("入力してください");
   await page.locator("#plugin-field-priority").selectOption("high");
   page.once("dialog", dialog => dialog.accept());
   await button(page, "キャンセル").first().click();

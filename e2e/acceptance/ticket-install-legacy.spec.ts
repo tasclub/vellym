@@ -88,13 +88,13 @@ test("A02 packed tickets activates its create menu and opens a newly saved track
   expect(bootstrap.data.plugins.browserEntries.map((entry: { id: string }) => entry.id)).toEqual(["tickets"]);
   await page.goto(server, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "新規作成", exact: true }).click();
-  const command = page.getByRole("menuitem", { name: "チケット管理を最小構成で作る", exact: true });
+  const command = page.getByRole("menuitem", { name: "チケット管理", exact: true });
   await expect(command).toBeVisible();
   await command.click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("textbox").first().fill("acceptance-tracker");
+  await dialog.getByRole("textbox", { name: "名前 必須", exact: true }).fill("acceptance-tracker");
   await dialog.getByRole("button", { name: "作成", exact: true }).click();
-  await page.getByRole("button", { name: "保存", exact: true }).first().click();
+  await page.getByRole("button", { name: "保存して作成", exact: true }).first().click();
   await expect(page.getByRole("button", { name: "チケット一覧", exact: true })).toBeVisible();
   // Both persisted and reloadable, rather than merely rendering a draft.
   const repository = await (await fetch(`${server}/api/v1/repository`)).json();
