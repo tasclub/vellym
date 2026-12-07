@@ -9,10 +9,20 @@ import { errorMessage } from "../shared/error-message.js";
 import styles from "./structure-dialog.module.css";
 import createStyles from "./create-dialog.module.css";
 
-export type CreateKind = "page" | "tracker" | "canvas";
+/**
+ * What the dialog creates. A page, or a plugin resource: the templates of one kind (when a
+ * tree command declares `createsKind`) or of one template group (no command).
+ */
+export type CreateTarget =
+  | { type: "page" }
+  | {
+    type: "resource"; label: string; resourceKind?: string; group?: string;
+    /** The tree command that creates the empty resource, with the texts it declares (already localized). */
+    command?: { id: string; pluginId: string; blankLabel?: string; createHint?: string };
+  };
 
 export function CreateDialog(props: {
-  kind: CreateKind;
+  target: CreateTarget;
   catalog: InitCatalog;
   folder: string;
   folderChoices: { path: string; label: string }[];
@@ -36,8 +46,15 @@ export function CreateDialog(props: {
   const [guideAvailable, setGuideAvailable] = useState(false);
   const submitting = useRef(false);
   const nameInput = useRef<HTMLInputElement>(null);
-  const entries = props.kind === "page" ? props.catalog.templates
-    : props.kind === "tracker" ? props.catalog.resources.filter(entry => entry.kind === "TicketTracker") : [];
+  const target = props.target;
+  const isPage = target.type === "page";
+  const entries = target.type === "page" ? props.catalog.templates
+    : target.resourceKind ? props.catalog.resources.filter(entry => entry.kind === target.resourceKind)
+      : target.group !== undefined ? props.catalog.resources.filter(entry => entry.group === target.group) : [];
+  // The first choice creates an empty resource through the command; a group without one has only templates.
+  const hasBlank = isPage || (target.type === "resource" && !!target.command);
+  const command = target.type === "resource" ? target.command : undefined;
+  const choiceMissing = !hasBlank && !id;
   const fileName = fileNameFromTitle(manualFileName ?? name.trim());
   const path = [folder, `${fileName}.yaml`].filter(Boolean).join("/");
   const validFileName = !!fileName && fileName.toLowerCase() !== "_index";
@@ -49,16 +66,16 @@ export function CreateDialog(props: {
     if (!id || !validFileName || !name.trim()) return;
     let active = true;
     void previewTemplates({
-      kind: props.kind === "page" ? "template" : "resource", id,
+      kind: isPage ? "template" : "resource", id,
       name: name.trim(), folder, fileName, language: props.language
     }).then(({ data }) => { if (active) setGuideAvailable(!!data.guide?.available); }).catch(() => {
       // The submit path reports API failures; this request only discovers optional guide support.
     });
     return () => { active = false; };
-  }, [id, props.kind, props.language, folder, fileName, name, validFileName]);
+  }, [id, isPage, props.language, folder, fileName, name, validFileName]);
 
   async function create() {
-    if (submitting.current || conflict) return;
+    if (submitting.current || conflict || choiceMissing) return;
     if (!name.trim()) { setEmpty(true); nameInput.current?.focus(); return; }
     if (!validFileName) return;
     submitting.current = true;
@@ -67,14 +84,14 @@ export function CreateDialog(props: {
     try {
       if (id) {
         const { data: plan } = await previewTemplates({
-          kind: props.kind === "page" ? "template" : "resource", id,
+          kind: isPage ? "template" : "resource", id,
           name: name.trim(), folder, fileName, language: props.language, guide
         });
         const file = plan.files.find(item => item.relativePath === path);
         if (!file || file.status === "skip") { setServerConflict(true); return; }
         await applyTemplates(plan);
-        if (file.name) await props.onCreated(file.name, props.kind === "page");
-      } else if (props.kind === "page") {
+        if (file.name) await props.onCreated(file.name, isPage);
+      } else if (isPage) {
         const { data: plan } = await previewStructure({ type: "create-page", title: name.trim(), parentPath: folder, fileName });
         // Older structure planning allocates a suffix for a path that appeared after opening.
         // Never silently create a different path from the one the user approved.
@@ -94,11 +111,11 @@ export function CreateDialog(props: {
     }
   }
 
-  return <Dialog isOpen title={t(`createDialog.${props.kind}`)} dismissable={!busy}
+  return <Dialog isOpen title={isPage ? t("createDialog.page") : t("createDialog.resource", { label: target.label })} dismissable={!busy}
     onClose={() => { if (!busy) props.onClose(); }}
     actions={<>
       <Button onClick={props.onClose} disabled={busy}>{t("editor.cancel")}</Button>
-      <Button tone="primary" type="submit" form="create-dialog-form" disabled={busy || conflict || (!!name.trim() && !validFileName)}>
+      <Button tone="primary" type="submit" form="create-dialog-form" disabled={busy || conflict || choiceMissing || (!!name.trim() && !validFileName)}>
         {t("plugin.createSubmit")}
       </Button>
     </>}>
@@ -108,10 +125,10 @@ export function CreateDialog(props: {
       {entries.length > 0 && <fieldset className={styles.choiceGroup} disabled={busy}>
         <legend>{t("templateAdd.chooseTemplate")}</legend>
         <div className={`${styles.choiceList} ${createStyles.templates}`}>
-          <label className={styles.choiceOption}>
-            <input type="radio" name="create-template" checked={!id} onChange={() => { setId(""); resetError(); }} />
-            <span>{t(props.kind === "tracker" ? "createDialog.minimal" : "createDialog.blank")}</span>
-          </label>
+          {hasBlank && <label className={styles.choiceOption}>
+            <input type="radio" name="create-template" data-testid="create-option-blank" checked={!id} onChange={() => { setId(""); resetError(); }} />
+            <span>{command?.blankLabel ?? t("createDialog.blank")}</span>
+          </label>}
           {entries.map(entry => <label key={entry.id} className={styles.choiceOption}>
             <input type="radio" name="create-template" data-testid={`create-option-${entry.id}`} checked={id === entry.id}
               onChange={() => { setId(entry.id); if (!name.trim()) setName(entry.title); resetError(); }} />
@@ -139,7 +156,9 @@ export function CreateDialog(props: {
       </label>
       <div id="create-file-hint" className={createStyles.path}>
         <p className={styles.hint} data-testid="create-path">{path}</p>
-        {props.kind === "tracker" && <p className={styles.hint}>{t("createDialog.ticketFolder", { path: [folder, `+${fileName}/`].filter(Boolean).join("/") })}</p>}
+        {command?.createHint && <p className={styles.hint} data-testid="create-hint">
+          {command.createHint.replaceAll("{folder}", folder ? `${folder}/` : "").replaceAll("{fileStem}", fileName)}
+        </p>}
         {conflict && <p className={styles.fieldError} role="alert">{t("createDialog.conflict")}</p>}
         {!conflict && !!name.trim() && !validFileName && <p className={styles.fieldError} role="alert">{t("createDialog.invalidFileName")}</p>}
       </div>

@@ -114,7 +114,7 @@ test("creates trackers with the requested locale and preserves custom labels thr
   await page.getByRole("button", { name: "Create in review", exact: true }).click();
   await page.getByRole("menuitem", { name: "Ticket tracker", exact: true }).click();
   const dialog = page.getByRole("dialog");
-  await dialog.getByRole("textbox").fill("English review tracker");
+  await dialog.getByRole("textbox", { name: "Name Required", exact: true }).fill("English review tracker");
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
 
   await expect(page).toHaveURL(/\/en\/pages\/english-review-tracker-[a-z0-9]+\/$/);
@@ -138,7 +138,7 @@ test("creates trackers with the requested locale and preserves custom labels thr
   await settings.getByRole("button", { name: "Save and create", exact: true }).click();
   expect((await firstSave).status()).toBe(201);
 
-  const trackerPath = path.join(project.content, "review", `${trackerName}.yaml`);
+  const trackerPath = path.join(project.content, "review", "english-review-tracker.yaml");
   const saved = parse(await readFile(trackerPath, "utf8")) as {
     kind: string;
     spec: { statuses: Array<{ id: string; label: string; category: string }> };
@@ -159,7 +159,7 @@ test("creates trackers with the requested locale and preserves custom labels thr
   await expect(japaneseSettingsButton).toBeVisible();
   await japaneseSettingsButton.click();
   await expectSettingsLabels(settings, customLabels);
-  expect(await yamlFiles(project.content)).toContain(`review/${trackerName}.yaml`);
+  expect(await yamlFiles(project.content)).toContain("review/english-review-tracker.yaml");
   const afterLocaleChange = parse(await readFile(trackerPath, "utf8")) as typeof saved;
   expect(afterLocaleChange.spec.statuses).toEqual(expectedStatuses(customLabels));
 });

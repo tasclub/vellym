@@ -5,13 +5,9 @@ async function createPageFromTree(page: Page, title: string) {
   await page.getByRole("button", { name: "New", exact: true }).click();
   await page.getByRole("menuitem", { name: "Page", exact: true }).click();
 
-  const dialog = page.getByRole("dialog", { name: "Create page" });
-  await dialog.getByRole("textbox", { name: "Page title" }).fill(title);
-  await dialog.getByRole("button", { name: "Review", exact: true }).click();
-  await dialog.getByRole("button", {
-    name: "Create with these settings",
-    exact: true
-  }).click();
+  const dialog = page.getByRole("dialog", { name: "Create a page" });
+  await dialog.getByRole("textbox", { name: "Name Required", exact: true }).fill(title);
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
 }
 
 test("UT-060-029: creating a page opens its focused editor and saves the body", async ({

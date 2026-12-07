@@ -5,6 +5,7 @@ import path from "node:path";
 import { watch, type FSWatcher } from "chokidar";
 import {
   API_SCHEMA_VERSION,
+  fileNameFromTitle,
   normalizeLocale,
   projectLocales,
   resolveDefaultLocale,
@@ -682,6 +683,9 @@ export async function startDevServer(options: {
                         pluginId: plugin.id,
                         title: command.title,
                         ...(command.saveOnCreate ? { saveOnCreate: true } : {}),
+                        ...(command.createsKind ? { createsKind: command.createsKind } : {}),
+                        ...(command.blankLabel ? { blankLabel: command.blankLabel } : {}),
+                        ...(command.createHint ? { createHint: command.createHint } : {}),
                         ...(inputs ? { inputs } : {})
                       };
                     })
@@ -1270,6 +1274,8 @@ export async function startDevServer(options: {
             }
           }
         }
+        // The host owns the file-name rule: plugins receive the normalized stem (no ".yaml").
+        if (typeof input.fileName === "string") input.fileName = fileNameFromTitle(input.fileName);
         const requestedPluginId = typeof body?.pluginId === "string" ? body.pluginId : undefined;
         const command = pluginRegistry?.plugins
           .filter((plugin) => !requestedPluginId || plugin.id === requestedPluginId)

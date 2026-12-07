@@ -96,7 +96,7 @@ test("the same QA template can create two isolated trackers in one folder", asyn
   for (const title of ["QA 設計", "QA テスト"]) {
     await openTreeRow(page, { name: /Review/ });
     await page.getByTestId("folder-add").click();
-    await page.getByTestId("folder-add-resource").click();
+    await page.getByRole("menuitem", { name: "Ticket tracker", exact: true }).click();
     await page.getByTestId("create-option-tickets:qa").check();
     const dialog = page.getByRole("dialog");
     await dialog.getByRole("textbox", { name: "Name Required", exact: true }).fill(title);

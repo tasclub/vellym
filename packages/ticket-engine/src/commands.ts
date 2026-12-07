@@ -1,5 +1,4 @@
 import type { PluginCommandContribution, PluginResourceDraft } from "@vellym/plugin-api";
-import { fileNameFromTitle } from "@vellym-internal/core";
 import type { Tracker } from "./definitions.js";
 import {
   TICKET_KIND,
@@ -63,6 +62,9 @@ export function createTrackerCommand(settingsViewId: string): PluginCommandContr
     title: { ja: "チケット管理", en: "Ticket tracker" },
     static: false,
     placement: "document-tree",
+    createsKind: TRACKER_KIND,
+    blankLabel: { ja: "最小構成", en: "Minimal configuration" },
+    createHint: { ja: "Ticketの置き場所: {folder}+{fileStem}/", en: "Ticket location: {folder}+{fileStem}/" },
     inputs: [
       {
         id: "title",
@@ -94,7 +96,8 @@ export function createTrackerCommand(settingsViewId: string): PluginCommandContr
       const japanese = context.locale === "ja";
       const name = trackerName(title);
       const fileName = typeof context.input?.fileName === "string" ? context.input.fileName : undefined;
-      const stem = (fileName && fileNameFromTitle(fileName)) || name;
+      // The host passes the normalized file stem.
+      const stem = fileName || name;
       return context
         .createResource({
           kind: TRACKER_KIND,

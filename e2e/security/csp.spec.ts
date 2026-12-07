@@ -95,7 +95,7 @@ test("document content cannot execute and navigation has no CSP violations", asy
   await expect(page.getByTestId("design-save-status")).toHaveAttribute("data-state", "saved");
   await openTreeRow(page, { name: /Target folder/ });
   await page.getByTestId("folder-add").click();
-  await page.getByTestId("folder-add-template").click();
+  await page.getByRole("menuitem", { name: "Page", exact: true }).click();
   await page.getByTestId("create-option-decision").check();
   await page.getByRole("textbox", { name: "Name Required", exact: true }).fill("Our decision");
   await page.getByRole("dialog").getByRole("button", { name: "Create", exact: true }).click();

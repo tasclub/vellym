@@ -358,6 +358,7 @@ describe("creation commands", () => {
     const { commands } = activated();
     const capture: CommandCapture = { drafts: [] };
     const command = commands.get(CREATE_CANVAS_COMMAND_ID)!;
+    expect(command.createsKind).toBe("DesignCanvas");
     const failed = await command.run(
       commandContext({ input: { title: "  " }, capture })
     );

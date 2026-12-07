@@ -60,7 +60,7 @@ import type {
 } from "@vellym/plugin-api";
 import { FolderView } from "../editor/folder-view.js";
 import { AddFromTemplateDialog, type AddMode } from "../editor/add-from-template-dialog.js";
-import type { CreateKind } from "../editor/create-dialog.js";
+import type { CreateTarget } from "../editor/create-dialog.js";
 import { fetchInitCatalog, type InitCatalog } from "../shared/api.js";
 import {
   draftCopyText,
@@ -305,22 +305,15 @@ export function App() {
   const [selected, setSelected] = useState<string>();
   const [selectedFolder, setSelectedFolder] = useState<string>();
   const [templateAdd, setTemplateAdd] = useState<{ mode: AddMode; catalog: InitCatalog; folder: string; chooseParent?: boolean }>();
-  const [createDialog, setCreateDialog] = useState<{ kind: CreateKind; folder: string; catalog: InitCatalog; commandId?: string; pluginId?: string }>();
+  const [createDialog, setCreateDialog] = useState<{ target: CreateTarget; folder: string; catalog: InitCatalog }>();
+  /** The template catalog, read once for the create menu (its plugin groups) and dialogs. */
+  const [createCatalog, setCreateCatalog] = useState<InitCatalog>();
 
-  async function openCreateDialog(kind: CreateKind, folder: string, catalog?: InitCatalog, commandId?: string, pluginId?: string) {
+  async function openCreateDialog(target: CreateTarget, folder: string) {
     try {
-      const entries = catalog ?? (await fetchInitCatalog(bootstrap?.project.uiLocale === "ja" ? "ja" : "en")).data;
-      const command = bootstrap?.plugins?.documentTreeCommands.find(item => item.id === (kind === "tracker" ? "ticket.create-tracker" : "design.create-canvas"));
-      setCreateDialog({ kind, folder, catalog: entries, commandId: commandId ?? command?.id, pluginId: pluginId ?? command?.pluginId });
+      const entries = createCatalog ?? (await fetchInitCatalog(bootstrap?.project.uiLocale === "ja" ? "ja" : "en")).data;
+      setCreateDialog({ target, folder, catalog: entries });
     } catch (cause) { setMessage(errorMessage(cause, t)); }
-  }
-
-  function openTemplate(mode: AddMode, catalog: InitCatalog, folder: string) {
-    if (mode.kind === "template") { void openCreateDialog("page", folder, catalog); return; }
-    if (mode.kind === "resource" && catalog.resources.some(item => item.group === mode.group && item.kind === "TicketTracker")) {
-      void openCreateDialog("tracker", folder, catalog); return;
-    }
-    setTemplateAdd({ mode, catalog, folder, chooseParent: true });
   }
   const [area, setArea] = useState<"documents" | "changes" | "settings">("documents");
   const [gitStatus, setGitStatus] = useState<GitStatus>({ available: false });
@@ -339,6 +332,14 @@ export function App() {
     const timer = window.setInterval(() => void refreshGit(), 5000);
     return () => window.clearInterval(timer);
   }, [bootstrap?.state, bootstrap?.capabilities.live, area]);
+  useEffect(() => {
+    if (bootstrap?.state !== "ready" || !bootstrap.capabilities.live || !bootstrap.capabilities.structure) return;
+    const controller = new AbortController();
+    void fetchInitCatalog(bootstrap.project.uiLocale === "ja" ? "ja" : "en", controller.signal)
+      .then(result => setCreateCatalog(result.data))
+      .catch(() => { /* The menu still offers commands; opening a dialog reports the failure. */ });
+    return () => controller.abort();
+  }, [bootstrap?.state, bootstrap?.capabilities.live, bootstrap?.capabilities.structure, bootstrap?.project.uiLocale]);
   const [focusProblems, setFocusProblems] = useState(false);
   const [view, setView] = useState<PageView>();
   // プラグインが登録したビュー。開いたリソースのkindに対応するものがあれば、
@@ -1607,6 +1608,31 @@ export function App() {
   const treeCommands = (bootstrap.plugins?.documentTreeCommands ?? []).filter(
     (command, index, commands) => commands.findIndex((item) => item.id === command.id) === index
   );
+  // Plugin entries of the create menu, from what plugins declare (no kind is special here):
+  // each tree command, with the templates of the kind it creates (the first command of a kind
+  // takes them), then one entry per remaining template group.
+  const claimedKinds = new Set<string>();
+  const createOptions: Array<{ id: string; label: string; target?: CreateTarget; command?: { id: string; pluginId: string } }> = [
+    ...treeCommands.map(command => {
+      const label = resolveLocalizedText(command.title, bootstrap.project.uiLocale);
+      const ref = {
+        id: command.id, pluginId: command.pluginId,
+        ...(command.blankLabel ? { blankLabel: resolveLocalizedText(command.blankLabel, bootstrap.project.uiLocale) } : {}),
+        ...(command.createHint ? { createHint: resolveLocalizedText(command.createHint, bootstrap.project.uiLocale) } : {})
+      };
+      if (!command.createsKind || claimedKinds.has(command.createsKind)) {
+        // No create dialog for it: the command's own dialog asks its inputs (or, for a second
+        // command of a claimed kind, the dialog without that kind's templates).
+        return command.createsKind
+          ? { id: `${command.pluginId}:${command.id}`, label, target: { type: "resource" as const, label, command: ref } }
+          : { id: `${command.pluginId}:${command.id}`, label, command: ref };
+      }
+      claimedKinds.add(command.createsKind);
+      return { id: `${command.pluginId}:${command.id}`, label, target: { type: "resource" as const, label, resourceKind: command.createsKind, command: ref } };
+    }),
+    ...[...new Set((createCatalog?.resources ?? []).filter(item => !claimedKinds.has(item.kind)).map(item => item.group))]
+      .map(group => ({ id: `group:${group}`, label: group, target: { type: "resource" as const, label: group, group } }))
+  ];
   const unreadableDocumentCount = countUnreadableDocumentFiles(diagnostics);
 
   function openUnreadableDocuments() {
@@ -1672,23 +1698,16 @@ export function App() {
         canSearch={bootstrap.capabilities.search}
         canManage={bootstrap.capabilities.structure}
         canConfigure={bootstrap.capabilities.structure}
-        pluginCreateOptions={treeCommands.map(
-          (command) => ({
-            id: `${command.pluginId}:${command.id}`,
-            commandId: command.id,
-            pluginId: command.pluginId,
-            label: resolveLocalizedText(command.title, bootstrap.project.uiLocale)
-          })
-        )}
-        onCreatePage={folder => void openCreateDialog("page", folder)}
-        onRunTreeCommand={(commandId, pluginId, parentPath) => {
-          if (commandId === "ticket.create-tracker" || commandId === "design.create-canvas") {
-            void openCreateDialog(commandId === "ticket.create-tracker" ? "tracker" : "canvas", parentPath, undefined, commandId, pluginId);
-          } else setPluginCommand({ commandId, pluginId, parentPath });
+        pluginCreateOptions={createOptions.map(({ id, label }) => ({ id, label }))}
+        onCreatePage={folder => void openCreateDialog({ type: "page" }, folder)}
+        onCreateOption={(id, parentPath) => {
+          const option = createOptions.find(item => item.id === id);
+          if (option?.target) void openCreateDialog(option.target, parentPath);
+          else if (option?.command) setPluginCommand({ commandId: option.command.id, pluginId: option.command.pluginId, parentPath });
         }}
-        onAddTemplate={(kind) => {
-          void fetchInitCatalog(bootstrap.project.uiLocale === "ja" ? "ja" : "en")
-            .then(response => openTemplate({ kind }, response.data, ""))
+        onAddSet={parentPath => {
+          void (createCatalog ? Promise.resolve(createCatalog) : fetchInitCatalog(bootstrap.project.uiLocale === "ja" ? "ja" : "en").then(response => response.data))
+            .then(catalog => setTemplateAdd({ mode: { kind: "set" }, catalog, folder: parentPath, chooseParent: true }))
             .catch(error => setMessage(errorMessage(error, t)));
         }}
         uiLocale={bootstrap.project.uiLocale}
@@ -1784,15 +1803,11 @@ export function App() {
         ) : selectedFolder !== undefined || pages.length === 0 ? (
           <FolderView
             folder={selectedFolderNode}
-            language={bootstrap.project.uiLocale === "ja" ? "ja" : "en"}
-            onAdd={bootstrap.capabilities.structure && bootstrap.capabilities.live
-              ? (mode, catalog) => openTemplate(mode, catalog, selectedFolder ?? "")
-              : undefined}
             onSelectPage={navigate}
             onSelectFolder={setSelectedFolder}
             onCreatePage={
               bootstrap.capabilities.structure
-                ? () => void openCreateDialog("page", selectedFolder ?? "")
+                ? () => void openCreateDialog({ type: "page" }, selectedFolder ?? "")
                 : undefined
             }
           />
@@ -2086,11 +2101,12 @@ export function App() {
             commitNavigation(name);
           },
           onCommand: async input => {
-            if (!createDialog.commandId || !createDialog.pluginId) throw new Error(t("templateAdd.failed"));
-            const created = await runPluginCommand(createDialog.commandId, {
-              pluginId: createDialog.pluginId, input, locale: requestedLocale ?? bootstrap.project.requestedLocale
+            const ref = createDialog.target.type === "resource" ? createDialog.target.command : undefined;
+            if (!ref) throw new Error(t("templateAdd.failed"));
+            const created = await runPluginCommand(ref.id, {
+              pluginId: ref.pluginId, input, locale: requestedLocale ?? bootstrap.project.requestedLocale
             });
-            const command = bootstrap.plugins?.documentTreeCommands.find(item => item.id === createDialog.commandId);
+            const command = bootstrap.plugins?.documentTreeCommands.find(item => item.id === ref.id);
             if (command?.saveOnCreate) {
               const session: PendingResourceSession = { draft: created.draft, relativePath: created.relativePath };
               const blocks = pendingPageView(session, requestedLocale ?? bootstrap.project.defaultLocale ?? "ja").knownBlocks;

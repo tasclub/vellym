@@ -5,10 +5,6 @@
 .folder header > div { min-width:0; }
 .folder h1 { overflow-wrap:anywhere; }
 .addButton { flex:none; min-height:36px; padding:var(--space-2) var(--space-4); border:1px solid var(--border-subtle); border-radius:var(--radius-sm); background:var(--surface-raised); color:var(--text-primary); cursor:pointer; }
-.addPopover { z-index:100; max-width:min(90vw, 32rem); max-height:70vh; overflow:auto; padding:var(--space-4); border:1px solid var(--border-subtle); background:var(--surface-raised); box-shadow:0 4px 16px #0003; }
-.addDialog { outline:none; }
-.addDialog button { max-width:100%; overflow-wrap:anywhere; white-space:normal; }
-.addDialog p { margin:var(--space-2) 0 var(--space-4); color:var(--text-muted); }
 .folder header p,.empty p { margin:0 0 var(--space-2); color:var(--text-muted); font-size:var(--size-caption); }
 .folder h1,.empty h1 { margin:0; font-family: var(--font-heading); }
 .folder ul { margin:var(--space-4) 0 0; padding:0; border:1px solid var(--border-subtle); background:var(--surface-raised); list-style:none; }

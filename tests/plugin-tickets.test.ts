@@ -590,13 +590,16 @@ describe("ticket plugin", () => {
   ])("creates a locale-appropriate tracker draft for $locale", async ({ locale, labels }) => {
     const command = activate().commands.get("ticket.create-tracker");
     if (!command) throw new Error("ticket.create-tracker was not registered");
+    // The create menu joins TicketTracker templates to this command by the declared kind.
+    expect(command.createsKind).toBe("TicketTracker");
     const stage = vi.fn(async (draft: import("@vellym/plugin-api").PluginResourceDraft) => {
       if (!draft.name) throw new Error("tracker name is required");
       return { ok: true as const, name: draft.name, draft: { ...draft, name: draft.name } };
     });
     const result = await command.run({
       locale,
-      input: { title: "Development tickets", folder: "30-implementation", fileName: "QA 設計" },
+      // The host normalizes the file name before running the command.
+      input: { title: "Development tickets", folder: "30-implementation", fileName: "QA-設計" },
       records: () => [],
       createResource: stage
     });
@@ -608,7 +611,7 @@ describe("ticket plugin", () => {
       draft: {
         kind: "TicketTracker",
         folder: "30-implementation",
-        fileName: "QA 設計",
+        fileName: "QA-設計",
         spec: {
           ticketFolder: "+QA-設計",
           statuses: [

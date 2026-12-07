@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type {
   DocumentHeading,
   DocumentNavigation,
@@ -11,8 +11,6 @@ import { useTranslation } from "react-i18next";
 import {
   Button,
   Dialog,
-  Menu,
-  MenuItem,
   MenuTrigger,
   Modal,
   ModalOverlay,
@@ -23,7 +21,7 @@ import {
 } from "react-aria-components";
 import { Icon } from "../shared/icon.js";
 import { Button as AppButton } from "../shared/button.js";
-import { DocumentTree } from "./document-tree.js";
+import { CreateMenu, DocumentTree } from "./document-tree.js";
 import { DocumentOutline } from "./document-outline.js";
 import type {
   StructureApplyResult,
@@ -43,6 +41,12 @@ import styles from "./workspace-shell.module.css";
 import { useUiLang } from "../shared/ui-language.js";
 import { KeyboardShortcutsDialog } from "./keyboard-shortcuts-dialog.js";
 import { ShortcutContext, isMacPlatform, matchShortcut, type ShortcutId } from "./shortcuts.js";
+
+export const CreateContext = createContext<{
+  options: Array<{ id: string; label: string }>;
+  create(kind: string, parentPath: string): void;
+  enabled: boolean;
+} | null>(null);
 
 const DEFAULT_TREE_WIDTH = 268;
 const MIN_TREE_WIDTH = 220;
@@ -163,9 +167,9 @@ export function WorkspaceShell(props: {
   canManage: boolean;
   canConfigure: boolean;
   /** プラグインが文書ツリーの追加メニューへ出すもの */
-  pluginCreateOptions?: Array<{ id: string; commandId: string; pluginId: string; label: string }>;
-  onRunTreeCommand?(commandId: string, pluginId: string, parentPath: string): void;
-  onAddTemplate?(kind: "template" | "set"): void;
+  pluginCreateOptions?: Array<{ id: string; label: string }>;
+  onCreateOption?(id: string, parentPath: string): void;
+  onAddSet?(parentPath: string): void;
   onCreatePage?(parentPath: string): void;
   uiLocale: string;
   currentLocale: string;
@@ -193,6 +197,13 @@ export function WorkspaceShell(props: {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [structureAction, setStructureAction] = useState<StructureAction>();
+  /** Every create entry (tree header, folder row, folder page, drawer) goes through here. */
+  function create(kind: string, parentPath: string) {
+    if (kind === "page" && props.onCreatePage) { props.onCreatePage(parentPath); return; }
+    if (kind === "set") { props.onAddSet?.(parentPath); return; }
+    if (kind !== "page" && kind !== "folder") { props.onCreateOption?.(kind, parentPath); return; }
+    setStructureAction({ type: kind === "page" ? "create-page" : "create-folder", parentPath, chooseParent: true });
+  }
   const dragStart = useRef<{ x: number; width: number } | undefined>(undefined);
   const selectedPage = useMemo(
     () => props.navigation.pages.find((page) => page.name === props.selected),
@@ -431,50 +442,8 @@ export function WorkspaceShell(props: {
                   >
                     <Icon name="create" size={16} />
                   </Button>
-                  <Popover lang={uiLang} className={styles.createPopover}>
-                    <Menu
-                      className={`${styles.createMenu} create-action`}
-                      aria-label={t("nav.create")}
-                      onAction={(key) => {
-                        const id = String(key);
-                        if (id === "page" && props.onCreatePage) { props.onCreatePage(""); return; }
-                        if (id === "template" || id === "set") {
-                          props.onAddTemplate?.(id);
-                          return;
-                        }
-                        if (id !== "page" && id !== "folder") {
-                          const command = props.pluginCreateOptions?.find((item) => item.id === id);
-                          if (command) {
-                            props.onRunTreeCommand?.(command.commandId, command.pluginId, "");
-                          }
-                          return;
-                        }
-                        setStructureAction({
-                          type: id === "page" ? "create-page" : "create-folder",
-                          parentPath: "",
-                          chooseParent: true
-                        });
-                      }}
-                    >
-                      <MenuItem id="page" className={styles.createMenuItem}>
-                        {t("nav.page")}
-                      </MenuItem>
-                      <MenuItem id="folder" className={styles.createMenuItem}>
-                        {t("nav.folder")}
-                      </MenuItem>
-                      <MenuItem id="template" className={styles.createMenuItem}>{t("nav.createFromTemplate")}</MenuItem>
-                      <MenuItem id="set" className={styles.createMenuItem}>{t("nav.createSet")}</MenuItem>
-                      {(props.pluginCreateOptions ?? []).map((option) => (
-                        <MenuItem
-                          key={option.id}
-                          id={option.id}
-                          className={styles.createMenuItem}
-                        >
-                          {option.label}
-                        </MenuItem>
-                      ))}
-                    </Menu>
-                  </Popover>
+                  <CreateMenu label={t("nav.create")} options={props.pluginCreateOptions ?? []}
+                    onCreate={kind => create(kind, "")} />
                 </MenuTrigger>
               )}
             </div>
@@ -488,18 +457,7 @@ export function WorkspaceShell(props: {
             onSelect={props.onSelect}
             onSelectFolder={props.onSelectFolder}
             createOptions={props.pluginCreateOptions ?? []}
-            onCreate={(kind, parentPath) => {
-              if (kind === "page" && props.onCreatePage) { props.onCreatePage(parentPath); return; }
-              if (kind !== "page" && kind !== "folder") {
-                const command = props.pluginCreateOptions?.find((item) => item.id === kind);
-                if (command) props.onRunTreeCommand?.(command.commandId, command.pluginId, parentPath);
-                return;
-              }
-              setStructureAction({
-                type: kind === "page" ? "create-page" : "create-folder",
-                parentPath
-              });
-            }}
+            onCreate={create}
             onItemAction={itemAction}
             onMoveItem={
               props.structureAvailable ? props.onMoveTreeItem : undefined
@@ -581,7 +539,7 @@ export function WorkspaceShell(props: {
           onSelect={props.onHeadingSelect}
         />}
         <main id="document-content" className={styles.content} tabIndex={-1}>
-          {props.children}
+          <CreateContext.Provider value={{ options: props.pluginCreateOptions ?? [], create, enabled: props.canManage && props.structureAvailable }}>{props.children}</CreateContext.Provider>
           {props.area === "documents" && !props.workspace && selectedPage && !props.selectedFolder && (
             <nav className={styles.pageTurner} aria-label={t("nav.previousDocuments")}>
               {selectedPage.previous ? (
@@ -637,16 +595,7 @@ export function WorkspaceShell(props: {
               createOptions={props.pluginCreateOptions ?? []}
               onCreate={(kind, parentPath) => {
                 setDrawerOpen(false);
-                if (kind === "page" && props.onCreatePage) { props.onCreatePage(parentPath); return; }
-                if (kind !== "page" && kind !== "folder") {
-                  const command = props.pluginCreateOptions?.find((item) => item.id === kind);
-                  if (command) props.onRunTreeCommand?.(command.commandId, command.pluginId, parentPath);
-                  return;
-                }
-                setStructureAction({
-                  type: kind === "page" ? "create-page" : "create-folder",
-                  parentPath
-                });
+                create(kind, parentPath);
               }}
               onItemAction={(action, itemKey) => {
                 setDrawerOpen(false);

@@ -17,9 +17,9 @@ spec:
         先に`@vellym/tickets`をインストールして有効にする。手順は
         [[using-plugins|プラグインを使う]]を参照。
 
-        `vellym dev`の文書ツリーで、管理したい工程のフォルダにある追加メニューから
-        「チケット管理」を選ぶ。名前を入力すると3状態・追加項目なしの設定画面が開き、初回保存までファイルは作られない。取消や保存せず離脱しても作成されない。
-        またはフォルダ画面の「追加」から「チケット管理を作る」を選び、設定済みの雛形から作れる。プレビューは書き込まず、「作る」で直ちに保存する。
+        `vellym dev`の文書ツリーの「＋」（またはフォルダ画面の「＋ 新規作成」）から「チケット管理」を選ぶ。作成画面で、雛形（「最小構成」か、作業・QAなどの設定済みの雛形）・名前・作成先・ファイル名を決めて「作成」を押す。
+        ファイル名は名前から自動で入り、直すこともできる。Ticketの置き場所は`+<ファイル名>/`になるので、名前を変えれば同じフォルダに複数のチケット管理を置ける。
+        「最小構成」は3状態・追加項目なしの設定画面を開き、初回保存までファイルを作らない（取消や保存せず離脱しても作成されない）。雛形は「作成」で直ちに保存する。
         たとえば開発、テスト、リリース準備の各フォルダへ
         一つずつ置けば、工程ごとに別のチケット管理を持てる。
         Ticket管理テンプレートの一覧と追加方法は[[templates|テンプレートとセット]]を参照。
@@ -248,8 +248,9 @@ spec:
             [[using-plugins|Using Plugins]] for the steps.
 
             In the `vellym dev` document tree, open the add menu on the folder for the stage
-            you want to manage and choose "Ticket tracker." Enter a name to open settings with three statuses and no extra fields; no file is written until the first save, including when you cancel or leave without saving.
-            Alternatively, use "Add" in the folder and choose "Create ticket management" to select a preconfigured template. Preview writes nothing; Create saves immediately. Place one in each of your
+            you want to manage (or "+ New" on the folder page) and choose "Ticket tracker." In the create dialog, pick "Minimal configuration" or a preconfigured template, then a name, destination, and file name, and choose "Create."
+            The file name follows the name and can be edited; tickets go in `+<file name>/`, so different names let several trackers share a folder.
+            "Minimal configuration" opens settings with three statuses and no extra fields and writes no file until the first save, including when you cancel or leave without saving. A template is saved immediately on Create. Place one in each of your
             development, testing, and release-preparation folders to manage those stages
             separately.
             See [[templates|Templates and Sets]] for the ticket-management template catalog and how to add one.

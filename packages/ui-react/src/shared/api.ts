@@ -104,6 +104,12 @@ export interface BootstrapData {
       title: import("@vellym/plugin-api").PluginLocalizedText;
       /** Saved and opened when created from the dialog (no draft). */
       saveOnCreate?: boolean;
+      /** The kind this command creates; resource templates of the same kind join its create dialog. */
+      createsKind?: string;
+      /** Label of the create dialog's first (empty resource) choice. */
+      blankLabel?: import("@vellym/plugin-api").PluginLocalizedText;
+      /** One line under the file name; {folder} and {fileStem} are filled in. */
+      createHint?: import("@vellym/plugin-api").PluginLocalizedText;
       inputs?: readonly import("@vellym/plugin-api").PluginCommandInput[];
     }>;
   };

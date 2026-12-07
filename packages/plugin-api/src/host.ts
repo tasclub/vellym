@@ -137,6 +137,25 @@ export interface PluginCommandContribution {
    */
   saveOnCreate?: boolean;
   /**
+   * このコマンドが作る資源のkind。`placement: "document-tree"`のとき、hostは
+   * 同じkindのリソースの雛形を、このコマンドの作成画面に並べる（先頭はこの
+   * コマンドで作る空の資源）。宣言しなければ、雛形はまとまり（`group`）ごとの
+   * 別の項目になる。
+   */
+  createsKind?: string;
+  /**
+   * 作成画面の先頭の選択肢（このコマンドで作る空の資源）の名前。省略時はhostの
+   * 「空白」。
+   */
+  blankLabel?: PluginLocalizedText;
+  /**
+   * 作成画面のファイル名の下に出す1行の補足。`{folder}`は作成先（末尾に`/`、
+   * 文書ルートなら空）、`{fileStem}`はファイル名から`.yaml`を除いたものに置き換わる。
+   * 例: 一緒に作られるフォルダの場所。hostは`input.fileName`を、この規則で整えた
+   * ファイル名（`.yaml`なし）として渡す。
+   */
+  createHint?: PluginLocalizedText;
+  /**
    * 起こす前に利用者へ尋ねる入力。宣言するとhostが同じ汎用レンダラで
    * 入力欄を出し、`PluginCommandContext.input`へ渡す。
    *

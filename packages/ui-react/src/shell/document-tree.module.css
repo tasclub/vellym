@@ -188,3 +188,10 @@
   line-height: 1.65;
 }
 }
+
+.menuSeparator {
+  height: 1px;
+  margin: var(--space-1) 0;
+  border: 0;
+  background: var(--border-subtle);
+}

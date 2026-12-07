@@ -67,7 +67,7 @@ test("templates from the screen and the CLI keep names, skip the same path and a
   await page.goto(server);
   await folderRow(page, "要求").click();
   await page.getByTestId("folder-add").click();
-  await page.getByTestId("folder-add-template").click();
+  await page.getByRole("menuitem", { name: "ページ", exact: true }).click();
   await page.getByTestId("create-option-functional-requirements").check();
   await page.getByRole("textbox", { name: "名前 必須", exact: true }).fill("ログイン");
   await expect(page.getByTestId("create-path")).toContainText("要求/ログイン.yaml");
@@ -110,7 +110,7 @@ test("ticket management in 管理, a bug tracker from the CLI, and a warning for
   await page.goto(server);
   await folderRow(page, "管理").click();
   await page.getByTestId("folder-add").click();
-  await page.getByTestId("folder-add-resource").click();
+  await page.getByRole("menuitem", { name: "チケット管理", exact: true }).click();
   await page.getByTestId("create-option-tickets:work").check();
   await page.getByRole("textbox", { name: "ファイル名", exact: true }).fill("tickets");
   await page.getByRole("dialog").getByRole("button", { name: "作成", exact: true }).click();
@@ -145,7 +145,8 @@ test("a repeated sprint set makes two folders and previews before creating @CORE
   await page.goto(server);
   await folderRow(page, "管理").click();
   for (const [name, folder] of [["Sprint 1", "sprint-1"], ["Sprint 2", "sprint-2"]] as const) {
-    await page.getByTestId("folder-add-set").click();
+    await page.getByTestId("folder-add").click();
+    await page.getByRole("menuitem", { name: "まとめて作る…", exact: true }).click();
     await page.getByTestId("template-add-option-sprint").check();
     await page.getByTestId("template-add-name").fill(name);
     await expect(page.getByTestId("template-add-preview")).toContainText(`管理/${folder}/`);

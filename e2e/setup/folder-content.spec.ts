@@ -34,7 +34,7 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1024, height: 768 }, 
     const add = page.getByTestId("folder-add");
     const child = page.getByRole("button", { name: "First child Document", exact: true });
     await expect(child).toBeVisible();
-    await expect(page.getByTestId("folder-add-template")).toHaveCount(0);
+    await expect(page.getByRole("menu")).toHaveCount(0);
     const h = (await heading.boundingBox())!;
     const a = (await add.boundingBox())!;
     const c = (await child.boundingBox())!;
@@ -48,7 +48,7 @@ for (const size of [{ width: 1440, height: 900 }, { width: 1024, height: 768 }, 
     expect(a.height).toBeLessThan(54);
     await add.focus();
     await page.keyboard.press("Enter");
-    await expect(page.getByTestId("folder-add-resource")).toHaveCount(3);
+    await expect(page.getByRole("menuitem")).toHaveText(["Page", "Folder", "A".repeat(200), "Second group", "Third group", "Create a set…"]);
     await page.keyboard.press("Escape");
     await expect(add).toBeFocused();
     if (size.width === 768) await page.setViewportSize({ width: 1024, height: 768 });

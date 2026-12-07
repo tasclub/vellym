@@ -42,7 +42,7 @@ treeTest.describe("tree creation", () => {
     await page.getByRole("button", { name: "Save and create", exact: true }).click();
     await expect.poll(async () => (await readdir(project.content)).some(name => name.startsWith("root-tracker") && name.endsWith(".yaml"))).toBe(true);
     await page.getByRole("button", { name: "New", exact: true }).click();
-    await page.getByRole("menuitem", { name: "Create from template…" }).click();
+    await page.getByRole("menuitem", { name: "Page", exact: true }).click();
     await expect(page.getByTestId("create-dialog")).toBeVisible();
     await page.getByTestId("create-option-decision").check();
     await dialog.getByRole("textbox", { name: "Name Required", exact: true }).fill("Tree decision");
@@ -56,11 +56,10 @@ treeTest.describe("tree creation", () => {
 test("creates and opens a named document in the current folder @CORE-MANUAL-E01", async ({ page, server, project }, testInfo) => {
   await page.goto(server);
   await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
+  await expect(page.getByTestId("folder-add")).toHaveText("+ New");
   await page.getByTestId("folder-add").click();
-  await expect(page.getByTestId("folder-add-resource")).toHaveCount(0);
-  await expect(page.getByTestId("folder-add-template")).toHaveText("Create a document");
-  await expect(page.getByTestId("folder-add-set")).toHaveText("Create multiple items");
-  await page.getByTestId("folder-add-template").click();
+  await expect(page.getByRole("menuitem")).toHaveText(["Page", "Folder", "Create a set…"]);
+  await page.getByRole("menuitem", { name: "Page", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeVisible();
   const destination = dialog.getByLabel("Create in");
@@ -90,7 +89,7 @@ test("creates and opens a named document in the current folder @CORE-MANUAL-E01"
   await expect(page.getByRole("heading", { level: 1, name: "Our decision" })).toBeVisible();
   await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
   await page.getByTestId("folder-add").click();
-  await page.getByTestId("folder-add-template").click();
+  await page.getByRole("menuitem", { name: "Page", exact: true }).click();
   await page.getByTestId("create-option-decision").check();
   await dialog.getByRole("textbox", { name: "Name Required", exact: true }).fill("Another decision");
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
@@ -103,7 +102,7 @@ test("adds two distinct sprint folders with a required name @CORE-MANUAL-E03", a
   await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
   for (let index = 0; index < 2; index++) {
     await page.getByTestId("folder-add").click();
-    await page.getByTestId("folder-add-set").click();
+    await page.getByRole("menuitem", { name: "Create a set…", exact: true }).click();
     await page.getByTestId("template-add-option-sprint").check();
     await expect(page.getByTestId("template-add-create")).toBeDisabled();
     await page.getByTestId("template-add-name").fill("Iteration");
@@ -121,7 +120,7 @@ test("keeps the set preview stable while updating its name", async ({ page, serv
   await page.goto(server);
   await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
   await page.getByTestId("folder-add").click();
-  await page.getByTestId("folder-add-set").click();
+  await page.getByRole("menuitem", { name: "Create a set…", exact: true }).click();
   await page.getByTestId("template-add-option-sprint").check();
 
   const name = page.getByTestId("template-add-name");
@@ -157,7 +156,7 @@ test("previews existing files and unavailable contributions as skips", async ({ 
   await page.goto(server);
   await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
   await page.getByTestId("folder-add").click();
-  await page.getByTestId("folder-add-set").click();
+  await page.getByRole("menuitem", { name: "Create a set…", exact: true }).click();
   await page.getByTestId("template-add-option-planning").check();
   const preview = page.getByTestId("template-add-preview");
   await expect(preview).toContainText("target/roadmap.yaml");
@@ -186,7 +185,7 @@ test("hides the guide opt-in when absent and refuses a stale preview without cre
   await page.goto(server);
   await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
   await page.getByTestId("folder-add").click();
-  await page.getByTestId("folder-add-set").click();
+  await page.getByRole("menuitem", { name: "Create a set…", exact: true }).click();
   await page.getByTestId("template-add-option-sprint").check();
   await page.getByTestId("template-add-name").fill("Stale decision");
   await expect(page.getByTestId("template-add-create")).toBeEnabled();
@@ -208,10 +207,8 @@ test.describe("plugin contributions", () => {
     await page.goto(server);
     await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
     await page.getByTestId("folder-add").click();
-    const addResource = page.getByTestId("folder-add-resource");
-    await expect(addResource).toHaveText("Create ticket management");
-    await addResource.click();
-    await expect(page.getByRole("heading", { name: "Create ticket management", exact: true })).toBeVisible();
+    await page.getByRole("menuitem", { name: "Ticket tracker", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Create Ticket tracker", exact: true })).toBeVisible();
     await page.getByTestId("create-option-tickets:work").check();
     await page.getByRole("textbox", { name: "Name Required", exact: true }).fill("Work");
     await expect(page.getByRole("button", { name: "Create", exact: true })).toBeEnabled();
@@ -236,7 +233,7 @@ test.describe("plugin contributions", () => {
     await expect(page.getByRole("heading", { level: 1, name: "New fixture task" })).toBeVisible();
     await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
     await page.getByTestId("folder-add").click();
-    await page.getByTestId("folder-add-resource").click();
+    await page.getByRole("menuitem", { name: "Ticket tracker", exact: true }).click();
     await page.getByTestId("create-option-tickets:work").check();
     await page.getByRole("textbox", { name: "Name Required", exact: true }).fill("Work");
     await expect(page.getByRole("dialog").getByRole("alert")).toHaveText("A file with the same name already exists.");
@@ -256,9 +253,8 @@ japanese("Japanese template selection is accessible at 768px", async ({ page, se
   await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
   await page.setViewportSize({ width: 768, height: 1024 });
   await page.getByTestId("folder-add").click();
-  await expect(page.getByTestId("folder-add-template")).toHaveText("文書を作る");
-  await expect(page.getByTestId("folder-add-set")).toHaveText("まとめて作る");
-  await page.getByTestId("folder-add-template").click();
+  await expect(page.getByRole("menuitem")).toHaveText(["ページ", "フォルダ", "まとめて作る…"]);
+  await page.getByRole("menuitem", { name: "ページ", exact: true }).click();
   await page.getByTestId("create-option-decision").check();
   await page.getByRole("textbox", { name: "名前 必須", exact: true }).fill("設計の決定");
   await expect(page.getByRole("button", { name: "作成", exact: true })).toBeEnabled();
@@ -281,10 +277,16 @@ test("uses an arbitrary plugin group without ticket-specific classification", as
   await page.goto(server);
   await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
   await page.getByTestId("folder-add").click();
-  await expect(page.getByTestId("folder-add-resource")).toHaveText("Custom resources");
-  await page.getByTestId("folder-add-resource").click();
-  await expect(page.getByTestId("template-add-option-custom:thing")).toBeVisible();
-  await expect(page.getByRole("dialog")).toContainText("Custom template");
+  await page.getByRole("menuitem", { name: "Custom resources", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("heading", { name: "Create Custom resources" })).toBeVisible();
+  await expect(page.getByTestId("create-option-custom:thing")).toBeVisible();
+  await expect(page.getByTestId("create-option-blank")).toHaveCount(0);
+  await expect(dialog).toContainText("Custom template");
+  await dialog.getByRole("textbox", { name: "Name Required", exact: true }).fill("Thing");
+  await expect(dialog.getByRole("button", { name: "Create", exact: true })).toBeDisabled();
+  await page.getByTestId("create-option-custom:thing").check();
+  await expect(dialog.getByRole("button", { name: "Create", exact: true })).toBeEnabled();
 });
 
 test("does not expose creation in a static build", async ({ project, staticServer, page }) => {
@@ -295,7 +297,7 @@ test("does not expose creation in a static build", async ({ project, staticServe
   await page.goto(`${origin}/site/`);
   await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
   await expect(page.getByRole("heading", { level: 1, name: "Target folder" })).toBeVisible();
-  for (const id of ["folder-add", "folder-add-template", "folder-add-resource", "folder-add-set"]) {
+  for (const id of ["folder-add"]) {
     await expect(page.getByTestId(id)).toHaveCount(0);
   }
 });
