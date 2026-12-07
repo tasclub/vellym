@@ -204,14 +204,6 @@ function Screen({ context }: { context: PluginRenderContext }) {
       `${count} ${count === 1 ? "ticket is" : "tickets are"} using this value. Removing it leaves them undefined.`
     );
 
-  const idDescription = text(
-    "YAMLや検索の条件で使う名前（英小文字・数字・`-`・`_`）。保存した後は変えないでください",
-    "Name used in YAML and search conditions (lowercase letters, digits, `-`, `_`). Do not change after saving."
-  );
-  const savedIdWarning = text(
-    "IDを変えると、チケットに保存済みの値と一致しなくなります。",
-    "Changing this ID makes it stop matching values already saved in tickets."
-  );
   async function submit() {
     if (!idsValid) return;
     setSaving(true);
@@ -315,18 +307,16 @@ function Screen({ context }: { context: PluginRenderContext }) {
                 value={row.id}
                 aria-label={text("ID", "ID")}
                 aria-invalid={idError !== undefined}
-                aria-describedby={`status-id-description-${row.key}${!draft && row.saved ? ` status-id-warning-${row.key}` : ""}${idError ? ` status-id-error-${row.key}` : ""}`}
+                aria-describedby={idError ? `status-id-error-${row.key}` : undefined}
                 onChange={(event) => patch({ id: event.target.value, idEdited: true })}
               />
-              <small id={`status-id-description-${row.key}`}>{idDescription}</small>
-              {!draft && row.saved ? <small id={`status-id-warning-${row.key}`}>{savedIdWarning}</small> : null}
               {idError ? (
                 <small id={`status-id-error-${row.key}`} role="alert">
                   {idError === "required"
                     ? text("IDを入力してください。", "Enter an ID.")
                     : idError === "duplicate"
                       ? text("IDが重複しています。", "This ID is duplicated.")
-                      : text("英小文字で始め、英小文字・数字・`-`・`_`だけを使ってください。", "Start with a lowercase letter and use only lowercase letters, digits, `-`, and `_`.")}
+                      : text("英小文字・数字・-・_（先頭は英小文字）", "Lowercase letters, digits, - and _ (start with a letter)")}
                 </small>
               ) : null}
             </label>
@@ -429,18 +419,16 @@ function Screen({ context }: { context: PluginRenderContext }) {
                 value={row.id}
                 aria-label={text("ID", "ID")}
                 aria-invalid={idError !== undefined}
-                aria-describedby={`field-id-description-${row.key}${!draft && row.saved ? ` field-id-warning-${row.key}` : ""}${idError ? ` field-id-error-${row.key}` : ""}`}
+                aria-describedby={idError ? `field-id-error-${row.key}` : undefined}
                 onChange={(event) => patch({ id: event.target.value, idEdited: true })}
               />
-              <small id={`field-id-description-${row.key}`}>{idDescription}</small>
-              {!draft && row.saved ? <small id={`field-id-warning-${row.key}`}>{savedIdWarning}</small> : null}
               {idError ? (
                 <small id={`field-id-error-${row.key}`} role="alert">
                   {idError === "required"
                     ? text("IDを入力してください。", "Enter an ID.")
                     : idError === "duplicate"
                       ? text("IDが重複しています。", "This ID is duplicated.")
-                      : text("英小文字で始め、英小文字・数字・`-`・`_`だけを使ってください。", "Start with a lowercase letter and use only lowercase letters, digits, `-`, and `_`.")}
+                      : text("英小文字・数字・-・_（先頭は英小文字）", "Lowercase letters, digits, - and _ (start with a letter)")}
                 </small>
               ) : null}
             </label>

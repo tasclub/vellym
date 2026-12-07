@@ -84,7 +84,7 @@ test("minimal tracker command is deduplicated and cancellation writes no file", 
   await japaneseField.getByRole("textbox").nth(1).fill("manual-id");
   await expect(japaneseField.getByRole("alert")).toContainText("This ID is duplicated");
   await japaneseField.getByRole("textbox").nth(1).fill("文");
-  await expect(japaneseField.getByRole("alert")).toContainText("Start with a lowercase letter");
+  await expect(japaneseField.getByRole("alert")).toContainText("Lowercase letters, digits, - and _");
   await expect(page.getByRole("button", { name: "Save and create", exact: true })).toBeDisabled();
   await expect(page.getByRole("button", { name: "Save and create" })).toBeVisible();
   expect(await readdir(project.content, { recursive: true })).toEqual(before);
@@ -104,7 +104,8 @@ test("minimal tracker command is deduplicated and cancellation writes no file", 
   const savedStatusRow = page.locator('[data-row="status"]').first();
   await expect(savedStatusRow.getByRole("textbox").nth(0)).toHaveAccessibleName("Label");
   await expect(savedStatusRow.getByRole("textbox").nth(1)).toHaveAccessibleName("ID");
-  await expect(savedStatusRow).toContainText("Changing this ID makes it stop matching values already saved in tickets.");
+  // A saved ID stays editable without a per-row warning (UT-060-02 follow-up).
+  await expect(savedStatusRow).not.toContainText("Changing this ID");
   await savedStatusRow.getByRole("textbox", { name: "ID" }).fill("todo-renamed");
   await expect(page.getByRole("button", { name: "Save", exact: true })).toBeEnabled();
 });
