@@ -56,6 +56,17 @@ test("creates and opens a named document in the current folder @CORE-MANUAL-E01"
   await expect(page.getByTestId("folder-add-template")).toHaveText("Create a document");
   await expect(page.getByTestId("folder-add-set")).toHaveText("Create multiple items");
   await page.getByTestId("folder-add-template").click();
+  const dialog = page.getByRole("dialog");
+  await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeVisible();
+  const roleSelect = page.getByTestId("template-add-role");
+  expect(await roleSelect.evaluate(node => {
+    const input = node.getBoundingClientRect();
+    const label = node.parentElement!.getBoundingClientRect();
+    return Math.abs(input.width - label.width) < 1;
+  })).toBe(true);
+  const option = page.getByTestId("template-add-option-decision");
+  await expect(option.locator("xpath=..")).toHaveCSS("display", "grid");
+  await expect(option.locator("xpath=..")).toHaveCSS("border-top-style", "solid");
   await page.getByTestId("template-add-role").selectOption("decisions");
   await expect(page.getByTestId("template-add-option-vision")).toHaveCount(0);
   await page.getByTestId("template-add-option-decision").check();

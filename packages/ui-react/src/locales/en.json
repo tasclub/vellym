@@ -469,7 +469,7 @@
   "plugin.required": "Required",
   "plugin.rendererFailed": "This view could not be drawn. Everything else still works.",
   "plugin.rendererUnavailable": "Could not load a plugin view ({{plugin}}): {{message}}",
-  "plugin.requiredEmpty": "This required field is empty",
+  "plugin.requiredEmpty": "Please enter a value.",
   "plugin.selectAll": "Select every visible row",
   "plugin.selectedCount": "{{count}} selected",
   "plugin.settings": "Settings",

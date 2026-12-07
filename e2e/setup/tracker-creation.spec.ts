@@ -26,7 +26,30 @@ test("minimal tracker command is deduplicated and cancellation writes no file", 
   await command.click();
   const dialog = page.getByRole("dialog");
   await expect(dialog).toContainText("Name");
+  await expect(dialog.getByRole("button", { name: "Close", exact: true })).toBeVisible();
+  const requiredInput = dialog.getByRole("textbox").first();
+  await expect(requiredInput).toHaveAttribute("aria-required", "true");
+  await expect(requiredInput).toHaveAccessibleName("Name Required");
+  const [fieldDisplay, inputWidth, fieldWidth] = await requiredInput.evaluate(input => [
+    getComputedStyle(input.parentElement!).display,
+    input.getBoundingClientRect().width,
+    input.parentElement!.getBoundingClientRect().width
+  ]);
+  expect(fieldDisplay).toBe("grid");
+  expect(Math.abs(inputWidth - fieldWidth)).toBeLessThan(1);
+  const requiredMark = requiredInput.locator("xpath=..").locator('[aria-hidden="true"]');
+  await expect(requiredMark).toHaveText("*");
+  await expect(requiredMark).toHaveCSS("color", "rgb(26, 24, 21)");
+  const [markSize, labelSize] = await requiredMark.evaluate(mark => [
+    Number.parseFloat(getComputedStyle(mark).fontSize),
+    Number.parseFloat(getComputedStyle(mark.parentElement!.parentElement!).fontSize)
+  ]);
+  expect(markSize).toBeLessThan(labelSize);
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(requiredInput).toHaveAttribute("aria-invalid", "true");
+  await expect(dialog.getByRole("alert")).toHaveText("Please enter a value.");
   await dialog.getByRole("textbox").fill("Cancelled tracker");
+  await expect(requiredInput).not.toHaveAttribute("aria-invalid", "true");
   await dialog.getByRole("button", { name: "Cancel", exact: true }).click();
   expect(await readdir(project.content, { recursive: true })).toEqual(before);
   await page.getByRole("button", { name: "Create in review", exact: true }).click();

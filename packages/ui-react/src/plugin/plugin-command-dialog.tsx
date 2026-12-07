@@ -9,7 +9,7 @@ import {
 import { FieldInput, RequiredMark, toSpecValue } from "../shared/field-input.js";
 import { Button } from "../shared/button.js";
 import { Dialog } from "../shared/dialog.js";
-import styles from "./plugin.module.css";
+import structureStyles from "../editor/structure-dialog.module.css";
 
 export interface PluginCommandDescriptor {
   id: string;
@@ -90,6 +90,7 @@ export function PluginCommandDialog({
       <form
         id={formId}
         ref={formRef}
+        className={structureStyles.form}
         noValidate
         onSubmit={(event) => {
           event.preventDefault();
@@ -113,21 +114,30 @@ export function PluginCommandDialog({
           onSubmit(input);
         }}
       >
+        <Button
+          icon
+          className={structureStyles.dialogClose}
+          aria-label={t("structure.close")}
+          onClick={onCancel}
+        >
+          ×
+        </Button>
         {folderChoices ? (
-          <label>{t("plugin.createDestination")}
+          <label className={structureStyles.field}>
+            <span>{t("plugin.createDestination")}</span>
             <select value={folder ?? ""} onChange={event => onFolderChange?.(event.target.value)}>
               {folderChoices.map(choice => <option key={choice.path} value={choice.path}>{choice.label}</option>)}
             </select>
           </label>
         ) : destination !== undefined ? (
-          <p className={styles["plugin-detail-note"]} data-testid="plugin-command-destination">
+          <p className={structureStyles.hint} data-testid="plugin-command-destination">
             {t("plugin.createDestination")}: {destination}
           </p>
         ) : null}
         {fields.map((field, index) => {
           const empty = field.required && !draft[field.id];
           return (
-            <label key={field.id} htmlFor={`plugin-input-${field.id}`}>
+            <label key={field.id} htmlFor={`plugin-input-${field.id}`} className={structureStyles.field}>
               <span>
                 {resolveLocalizedText(field.label, locale)}
                 {field.required ? <RequiredMark /> : null}
@@ -138,15 +148,17 @@ export function PluginCommandDialog({
                 value={draft[field.id] ?? ""}
                 locale={locale}
                 autoFocus={index === 0}
+                required={field.required}
+                invalid={showEmpty && empty}
                 onChange={(next) => setDraft({ ...draft, [field.id]: next })}
               />
               {showEmpty && empty ? (
-                <span className={styles["plugin-detail-note"]} role="alert">
+                <span className={structureStyles.fieldError} role="alert">
                   {t("plugin.requiredEmpty")}
                 </span>
               ) : null}
               {field.description ? (
-                <span className={styles["plugin-detail-note"]}>
+                <span className={structureStyles.hint}>
                   {resolveLocalizedText(field.description, locale)}
                 </span>
               ) : null}

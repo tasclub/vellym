@@ -3,6 +3,7 @@ import { useTranslation } from "react-i18next";
 import { ApiError, applyTemplates, previewTemplates, type InitCatalog, type InitCatalogFolder, type TemplateInput, type TemplatePlan } from "../shared/api.js";
 import { Button } from "../shared/button.js";
 import { Dialog } from "../shared/dialog.js";
+import structureStyles from "./structure-dialog.module.css";
 
 export type AddMode = { kind: TemplateInput["kind"]; group?: string };
 
@@ -56,6 +57,9 @@ export function AddFromTemplateDialog(props: {
   }
   const selected = entries.find(item => item.id === id);
   const needsName = props.mode.kind === "template" || (selected && "repeat" in selected && !!selected.repeat);
+  const title = props.mode.kind === "resource"
+    ? props.mode.group ?? ""
+    : t(props.mode.kind === "set" ? "templateAdd.setAction" : "templateAdd.templateAction");
 
   function invalidatePreview() {
     previewSequence.current += 1;
@@ -128,17 +132,25 @@ export function AddFromTemplateDialog(props: {
     }
   }
 
-  return <Dialog isOpen title={props.mode.kind === "resource"
-    ? props.mode.group ?? ""
-    : t(props.mode.kind === "set" ? "templateAdd.setAction" : "templateAdd.templateAction")}
+  return <Dialog isOpen title={title}
     onClose={() => { if (!busy) closeDialog(); }} dismissable={!busy}
     actions={<>
       <Button onClick={closeDialog} disabled={busy}>{t("templateAdd.cancel")}</Button>
       <Button tone="primary" data-testid="template-add-create" onClick={() => void create()}
         disabled={!plan || planStale || busy || conflict}>{t("templateAdd.create")}</Button>
     </>}>
-    <div data-testid="template-add-dialog" style={{ display: "grid", gap: "var(--space-4)" }}>
-      {props.folderChoices && <label>{t("plugin.createDestination")}
+    <div data-testid="template-add-dialog" className={structureStyles.form}>
+      <Button
+        icon
+        className={structureStyles.dialogClose}
+        aria-label={t("structure.close")}
+        disabled={busy}
+        onClick={closeDialog}
+      >
+        ×
+      </Button>
+      {props.folderChoices && <label className={structureStyles.field}>
+        <span>{t("plugin.createDestination")}</span>
         <select value={props.folder} disabled={creating || conflict} onChange={event => {
           invalidatePreview();
           setPlanStale(true);
@@ -149,8 +161,9 @@ export function AddFromTemplateDialog(props: {
           {props.folderChoices.map(choice => <option key={choice.path} value={choice.path}>{choice.label}</option>)}
         </select>
       </label>}
-      {props.mode.kind === "resource" && <p>{t("templateAdd.resourceSaveHint")}</p>}
-      {roles.length > 0 && <label>{t("templateAdd.role")}
+      {props.mode.kind === "resource" && <p className={structureStyles.hint}>{t("templateAdd.resourceSaveHint")}</p>}
+      {roles.length > 0 && <label className={structureStyles.field}>
+        <span>{t("templateAdd.role")}</span>
         <select data-testid="template-add-role" value={role} onChange={event => {
           invalidatePreview();
           setRole(event.target.value); setId(""); setPlan(undefined); setPlanStale(false); setName(""); setGuide(false);
@@ -159,21 +172,24 @@ export function AddFromTemplateDialog(props: {
           {roles.map(value => <option key={value} value={value}>{roleLabel(value)}</option>)}
         </select>
       </label>}
-      <fieldset disabled={busy || conflict}>
+      <fieldset className={structureStyles.choiceGroup} disabled={busy || conflict}>
         <legend>{t(props.mode.kind === "set" ? "templateAdd.chooseSet" : "templateAdd.chooseTemplate")}</legend>
-        <div style={{ maxHeight: "30vh", overflow: "auto" }}>
-          {visible.map(item => <label key={item.id} style={{ display: "block", paddingBlock: "var(--space-2)" }}>
+        <div className={structureStyles.choiceList}>
+          {visible.map(item => <label key={item.id} className={structureStyles.choiceOption}>
             <input type="radio" name="add-definition" data-testid={`template-add-option-${item.id}`}
               checked={id === item.id} onChange={() => {
                 invalidatePreview();
                 setId(item.id); setName(""); setGuide(false); setPlan(undefined); setPlanStale(false);
-              }} /> {item.title}
-            <small style={{ display: "block" }}>{item.description}</small>
+              }} />
+            <span>
+              {item.title}
+              <small>{item.description}</small>
+            </span>
           </label>)}
         </div>
       </fieldset>
-      {needsName && <label style={{ display: "grid", gridTemplateColumns: "auto minmax(0, 1fr)", gap: "var(--space-3)" }}>
-        {t("templateAdd.name")}
+      {needsName && <label className={structureStyles.field}>
+        <span>{t("templateAdd.name")}</span>
         <input data-testid="template-add-name" value={name} disabled={creating || conflict}
           onChange={event => {
             invalidatePreview();
@@ -183,7 +199,7 @@ export function AddFromTemplateDialog(props: {
             setError("");
           }} />
       </label>}
-      {guideAvailable && <label>
+      {guideAvailable && <label className={structureStyles.inlineField}>
         <input type="checkbox" data-testid="template-add-guide" checked={guide} disabled={busy || conflict}
           onChange={event => {
             invalidatePreview();
@@ -194,6 +210,7 @@ export function AddFromTemplateDialog(props: {
         {t("templateAdd.guide")}
       </label>}
       {plan && <section aria-label={t("templateAdd.preview")} data-testid="template-add-preview"
+        className={structureStyles.preview}
         aria-busy={planStale || busy} style={{ minHeight: "6rem", opacity: planStale ? 0.5 : 1, overflowWrap: "anywhere" }}>
         <h3>{t("templateAdd.preview")}</h3>
         <ul>{plan.files.map(file => <li key={file.relativePath}>
@@ -201,8 +218,8 @@ export function AddFromTemplateDialog(props: {
           {file.reason && <> — {file.reason.message[props.language]}</>}
         </li>)}</ul>
       </section>}
-      {busy && (!plan || creating) && <p role="status">{t("templateAdd.busy")}</p>}
-      {error && <p role="alert">{error}</p>}
+      {busy && (!plan || creating) && <p className={structureStyles.hint} role="status">{t("templateAdd.busy")}</p>}
+      {error && <p className={structureStyles.error} role="alert">{error}</p>}
     </div>
   </Dialog>;
 }
