@@ -89,7 +89,7 @@ describe("init planning and execution", () => {
         expect(await read(`${prefix}VELLYM.md`)).toContain("Document map");
         const index = parse(await read(`${prefix}index.yaml`));
         expect(index.kind).toBe("Page");
-        expect(index.spec.blocks[0].content).toContain("Create from template");
+        expect(index.spec.blocks[0].content).toContain('Add only the documents you need with "New"');
         expect(parse(await read(folders[0]!.relativePath)).kind).toBe("Folder");
         expect(JSON.parse(await read("package.json")).devDependencies.vellym).toMatch(/^\^/);
       });

@@ -175,7 +175,7 @@ export async function planInit(projectRoot: string, input: InitRequest): Promise
     apiVersion: STABLE_API_VERSION, kind: "Page",
     metadata: { name: "vellym-index", title: ja ? "文書の入口" : "Documentation" },
     spec: { locale: request.language, blocks: [{ id: "body", type: "rich-text", format: "commonmark",
-      content: `## ${ja ? "文書の地図" : "Document map"}\n\n${map.join("\n")}\n\n${ja ? "必要な文書だけ「テンプレートから作る」で追加してください。作業の流れはVELLYM.mdを参照してください。" : 'Use "Create from template" to add only the documents you need. See VELLYM.md for the workflow.'}\n` }] }
+      content: `## ${ja ? "文書の地図" : "Document map"}\n\n${map.join("\n")}\n\n${ja ? "必要な文書だけ、文書ツリーやフォルダの「新規作成」から追加してください。作業の流れはVELLYM.mdを参照してください。" : 'Add only the documents you need with "New" in the document tree or a folder. See VELLYM.md for the workflow.'}\n` }] }
   }, { lineWidth: 0 }));
   await add(`${prefix}.gitignore`, "dist/\n");
   const existing = await observe("package.json");
