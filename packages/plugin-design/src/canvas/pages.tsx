@@ -1,3 +1,4 @@
+import { isImeComposing } from "../keyboard.js";
 import { useEffect, useRef, useState } from "react";
 import type { DesignPage } from "../edit/operations.js";
 import { designText } from "../i18n.js";
@@ -43,7 +44,7 @@ export function Pages({ pages, active, onChange, locale, editable = false, onAdd
       {pages.map((page, index) => renaming === page.id
         ? <input key={page.id} className="design-layer-name-input" data-testid="design-page-rename" autoFocus defaultValue={page.title ?? ""}
           aria-label={t("pageRename")} placeholder={page.id}
-          onKeyDown={event => {
+          onKeyDown={event => { if (isImeComposing(event)) return;
             if (event.key === "Escape") { setRenaming(undefined); focusTab(page.id); }
             if (event.key === "Enter") event.currentTarget.blur();
           }}
@@ -70,7 +71,7 @@ export function Pages({ pages, active, onChange, locale, editable = false, onAdd
             onMove?.(from, index + (after ? 1 : 0));
           }}
           onDoubleClick={() => { if (editable && onRename) startRename(page.id); }}
-          onKeyDown={event => {
+          onKeyDown={event => { if (isImeComposing(event)) return;
             if (editable && event.key === "F2" && onRename) { event.preventDefault(); startRename(page.id); return; }
             if (editable && event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown") && onMove) {
               event.preventDefault();
@@ -91,7 +92,7 @@ export function Pages({ pages, active, onChange, locale, editable = false, onAdd
       data-testid="design-page-delete" onClick={() => remove(activePage.id)}>
       {t("deletePage").replace("{name}", activePage.title ?? activePage.id)}</button>}
     {confirm && <div className="design-confirm design-page-confirm" role="alertdialog" aria-modal="false" aria-labelledby="design-page-confirm-text"
-      data-testid="design-page-confirm" onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); setConfirm(undefined); } }}>
+      data-testid="design-page-confirm" onKeyDown={event => { if (isImeComposing(event)) return; if (event.key === "Escape") { event.stopPropagation(); setConfirm(undefined); } }}>
       <p id="design-page-confirm-text">{t("deletePageConfirm")
         .replace("{name}", pages.find(page => page.id === confirm)?.title ?? confirm).replace("{count}", String(boardCount?.(confirm) ?? 0))}</p>
       <div>

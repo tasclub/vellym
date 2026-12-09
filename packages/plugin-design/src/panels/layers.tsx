@@ -1,3 +1,4 @@
+import { isImeComposing } from "../keyboard.js";
 import { useEffect, useMemo, useRef, useState, type DragEvent, type KeyboardEvent } from "react";
 import { DesignIcon } from "./icons.js";
 import type { DesignNode } from "../model/types.js";
@@ -152,6 +153,7 @@ export function Layers({ boards, selected, onSelect, apply, editable, locale, re
   });
   const isOpen = (row: Row) => open.has(row.level === 1 ? row.board : key(row.board, row.node.id));
   const keys = (event: KeyboardEvent<HTMLLIElement>, row: Row) => {
+    if (isImeComposing(event)) return;
     if (renaming) return;
     const at = rows.indexOf(row);
     if (event.altKey && editable && row.parent !== undefined) {
@@ -199,7 +201,7 @@ export function Layers({ boards, selected, onSelect, apply, editable, locale, re
         tabIndex={focused === row ? 0 : -1} className="design-layer" data-drop={target}
         draggable={editable && row.level > 1 && renaming !== id}
         onFocus={event => { if (event.target === event.currentTarget) setFocus(id); }}
-        onKeyDown={event => { if (event.target === event.currentTarget) keys(event, row); }}
+        onKeyDown={event => { if (isImeComposing(event)) return; if (event.target === event.currentTarget) keys(event, row); }}
         onClick={event => {
           if (event.target !== event.currentTarget && (event.target as Element).closest("button, input")) return;
           onSelect([{ board: row.board, id: row.node.id }], event.shiftKey ? "add" : event.ctrlKey || event.metaKey ? "toggle" : "replace");
@@ -228,7 +230,7 @@ export function Layers({ boards, selected, onSelect, apply, editable, locale, re
             onClick={() => setOpenRow(row, !isOpen(row))}>{isOpen(row) ? "▾" : "▸"}</button> : <span className="design-layer-twisty" />}
            {renaming === id ? <input className="design-layer-name-input" data-testid="design-layer-rename" autoFocus defaultValue={row.node.name ?? ""}
              aria-label={t("layerRename")} placeholder={row.node.id}
-             onKeyDown={event => {
+             onKeyDown={event => { if (isImeComposing(event)) return;
                event.stopPropagation();
                if (event.key === "Escape") { event.preventDefault(); finishRename(row, undefined); }
                if (event.key === "Enter") { event.preventDefault(); finishRename(row, event.currentTarget.value); }

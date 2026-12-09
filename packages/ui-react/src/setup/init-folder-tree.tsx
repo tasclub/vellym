@@ -1,3 +1,4 @@
+import { isImeComposing } from "../shared/keyboard.js";
 import { useState, type KeyboardEvent } from "react";
 import { useTranslation } from "react-i18next";
 import type { InitCatalogFolder } from "../shared/api.js";
@@ -17,6 +18,7 @@ export function InitFolderTree(props: {
     return [folder, ...(folder.children ?? []).flatMap(flatten)];
   });
   function navigate(event: KeyboardEvent<HTMLLIElement>, folder: InitCatalogFolder, parent?: string) {
+    if (isImeComposing(event)) return;
     if (event.target !== event.currentTarget) return;
     const index = flat.findIndex(item => item.id === folder.id);
     let target: string | undefined;
@@ -48,7 +50,7 @@ export function InitFolderTree(props: {
           <span>{t("init.folderName")}</span>
           <input data-testid={`setup-folder-${folder.id}`} value={name}
             onChange={event => props.onRename(folder.id, event.target.value)}
-            onKeyDown={event => {
+            onKeyDown={event => { if (isImeComposing(event)) return;
               if (event.key === "Escape") { event.preventDefault(); event.currentTarget.closest<HTMLElement>('[role="treeitem"]')?.focus(); }
             }} />
         </label>

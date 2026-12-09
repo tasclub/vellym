@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { designText } from "../../i18n.js";
 import { TOKEN_REFERENCE_PATTERN } from "../../model/values.js";
 import { useInspectorLocale } from "./locale.js";
+import { isImeComposing } from "../../keyboard.js";
 
 export interface TokenOption { path: string; value: string | number }
 
@@ -66,7 +67,7 @@ export function TokenButton({ tokens, label, current, onPick }: { tokens: readon
       onClick={() => { setPosition(undefined); setOpen(!open); }}>◇</button>
     {open && createPortal(<div ref={panel} id={list} role="group" aria-label={designText.tokens[locale]} className="design-token-list"
       data-testid="design-token-list" style={{ position: "fixed", ...(position ?? { left: -9999, top: 0 }) }}
-      onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); close(); } }}>
+      onKeyDown={event => { if (isImeComposing(event)) return; if (event.key === "Escape") { event.stopPropagation(); close(); } }}>
       {tokens.length ? tokens.map((token, i) => {
         const value = shownValue(token.value);
         return <button key={token.path} ref={i ? undefined : first} type="button" title={`${token.path}\n${value}`}

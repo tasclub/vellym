@@ -1,3 +1,4 @@
+import { isImeComposing } from "../keyboard.js";
 import { useId, useState } from "react";
 import { Button } from "@vellym/plugin-api/ui";
 import type { DesignNode } from "../model/types.js";
@@ -84,7 +85,7 @@ function StylesSection({ context }: { context: InspectorContext }) {
         <input id={createId} type="text" data-testid="design-style-create" value={name}
           title={t(context, "styleCreate")} aria-describedby={`${createId}-help`}
           onChange={event => setName(event.target.value)} onBlur={create}
-          onKeyDown={event => {
+          onKeyDown={event => { if (isImeComposing(event)) return;
             if (event.key === "Enter") { event.preventDefault(); create(); }
             else if (event.key === "Escape") { event.preventDefault(); setName(""); }
           }} />

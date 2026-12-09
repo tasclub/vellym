@@ -1,3 +1,4 @@
+import { isImeComposing } from "../keyboard.js";
 import { useEffect, useId, useState } from "react";
 import type { ComponentProperty, DesignNode } from "../model/types.js";
 import { designText } from "../i18n.js";
@@ -23,7 +24,7 @@ export function TextInput({ label, value, testId, disabled, onCommit, keepAfter 
   return <div className="design-field">
     <label htmlFor={id}>{label}</label>
     <input id={id} type="text" data-testid={testId} value={text} disabled={disabled} onChange={event => setText(event.target.value)}
-      onBlur={commit} onKeyDown={event => {
+      onBlur={commit} onKeyDown={event => { if (isImeComposing(event)) return;
         if (event.key === "Enter") { event.preventDefault(); commit(); }
         else if (event.key === "Escape") { event.preventDefault(); setText(value); }
       }} />

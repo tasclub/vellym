@@ -18,6 +18,7 @@ import "./text.js";
 import "./paint.js";
 import "./stroke.js";
 import "./effects.js";
+import { isImeComposing } from "../keyboard.js";
 
 const TABS: readonly [InspectorTab, keyof typeof designText][] = [["design", "tabDesign"], ["prototype", "tabPrototype"], ["code", "tabCode"]];
 
@@ -45,7 +46,7 @@ export function Inspector({ context, onTab, focusCanvas }: {
   return <InspectorLocale.Provider value={context.locale}>
     <aside className="design-inspector" aria-label={t("inspector")} data-testid="design-inspector"
        onKeyDown={event => {
-         if (event.key !== "Escape" || !(event.target instanceof HTMLElement)
+         if (isImeComposing(event) || event.key !== "Escape" || !(event.target instanceof HTMLElement)
            || !["INPUT", "SELECT", "TEXTAREA"].includes(event.target.tagName)) return;
          // Let the field restore its controlled value before focusing the canvas triggers blur.
          queueMicrotask(focusCanvas);

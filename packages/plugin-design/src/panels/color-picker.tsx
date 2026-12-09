@@ -1,3 +1,4 @@
+import { isImeComposing } from "../keyboard.js";
 import { useEffect, useId, useRef, useState } from "react";
 import { HexAlphaColorPicker } from "react-colorful";
 import { TOKEN_REFERENCE_PATTERN } from "../model/values.js";
@@ -45,14 +46,14 @@ export function ColorField({ label, value, onCommit, tokens, resolve, testId, di
         data-testid={`${testId}-swatch`} onClick={() => setOpen(!open)} />
       <input id={id} type="text" value={text} disabled={disabled} data-testid={testId} spellCheck={false}
         onChange={event => setText(event.target.value)} onBlur={event => commit(event.target.value)}
-        onKeyDown={event => {
+        onKeyDown={event => { if (isImeComposing(event)) return;
           if (event.key === "Enter") { event.preventDefault(); commit(event.currentTarget.value); }
           if (event.key === "Escape") { event.preventDefault(); setText(value ?? ""); }
         }} />
       {!disabled && <TokenButton tokens={tokens} current={value} label={label} onPick={path => onCommit(`{${path}}`, false)} />}
     </div>
     {open && <div className="design-color-popover" role="group" aria-label={label} data-testid={`${testId}-picker`}
-      onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); close(); } }}>
+      onKeyDown={event => { if (isImeComposing(event)) return; if (event.key === "Escape") { event.stopPropagation(); close(); } }}>
       <HexAlphaColorPicker color={value && HEX.test(value) ? normalizeHex(value) : "#000000"}
         onChange={next => onCommit(next.toLowerCase(), true)} />
       <button type="button" onClick={close}>{designText.closePresentation[locale]}</button>

@@ -3,6 +3,7 @@ import { Dialog } from "@vellym/plugin-api/ui";
 import type { SharedStyle } from "../model/types.js";
 import { designText } from "../i18n.js";
 import { TextInput } from "../panels/component-properties.js";
+import { isImeComposing } from "../keyboard.js";
 
 /** A small preview of a style: its first fill (or a dash), and which values it holds. */
 function Swatch({ style }: { style: SharedStyle }) {
@@ -26,7 +27,7 @@ export function StylesDialog({ locale, styles, usage, editable, onRename, onDele
   const names = Object.keys(styles).sort((a, b) => a.localeCompare(b));
   return <Dialog isOpen title={t("stylesList")} dismissable={!confirm} onClose={() => { if (!confirm) onClose(); }}>
     <div ref={dialog} className="design-dialog" data-testid="design-styles-dialog"
-      onKeyDown={event => { if (event.key === "Escape" && confirm) { event.stopPropagation(); done(); } }}>
+      onKeyDown={event => { if (isImeComposing(event)) return; if (event.key === "Escape" && confirm) { event.stopPropagation(); done(); } }}>
       <div className="design-section-head">
         <button ref={close} type="button" data-testid="design-styles-close" onClick={onClose}>{t("closeDialog")}</button>
       </div>

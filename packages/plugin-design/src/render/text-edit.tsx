@@ -1,3 +1,4 @@
+import { isImeComposing } from "../keyboard.js";
 import { createContext, useContext, useLayoutEffect, useRef, type CSSProperties } from "react";
 import type { TextNode, TextSpan } from "../model/types.js";
 import { nodeCss } from "./css.js";
@@ -69,7 +70,7 @@ export function TextEditor({ resolved, ctx }: { resolved: TextNode; ctx: Resolve
     onCompositionEnd={() => { composing.current = false; }}
     onBlur={finish}
     onKeyDown={event => {
-      if (event.nativeEvent.isComposing || composing.current) return;
+      if (isImeComposing(event) || composing.current) return;
       if (event.key === "Escape" || (event.key === "Enter" && (event.ctrlKey || event.metaKey))) {
         event.preventDefault();
         finish();

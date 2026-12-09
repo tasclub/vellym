@@ -1,5 +1,6 @@
 import { readFileSync, readdirSync } from "node:fs";
 import path from "node:path";
+import ts from "typescript";
 import { describe, expect, it } from "vitest";
 
 const workspaceRoot = process.cwd();
@@ -197,6 +198,30 @@ describe("host stays plugin-agnostic", () => {
     const hits = ["core", "runtime-node", "ui-react"].flatMap((name) => sourceFilesWithoutComments(name)
       .flatMap(({ file, lines }) => lines.flatMap((line, index) =>
         words.some((word) => word.test(line)) ? [`${file}:${index + 1}: ${line.trim()}`] : [])));
+    expect(hits).toEqual([]);
+  });
+});
+
+
+describe("IME keyboard safety", () => {
+  it("requires the shared IME guard in every source file comparing Enter", () => {
+    const root = path.join(workspaceRoot, "packages");
+    const hits = (readdirSync(root, { recursive: true }) as string[])
+      .filter(file => /\.tsx?$/.test(file) && !file.endsWith(".d.ts") && !file.includes("/dist/") && !file.includes("/node_modules/"))
+      .filter(file => {
+        const source = ts.createSourceFile(file, readFileSync(path.join(root, file), "utf8"), ts.ScriptTarget.Latest, true, file.endsWith(".tsx") ? ts.ScriptKind.TSX : ts.ScriptKind.TS);
+        let comparesEnter = false, guarded = false;
+        function visit(node: ts.Node) {
+          if (ts.isBinaryExpression(node) && [ts.SyntaxKind.EqualsEqualsEqualsToken, ts.SyntaxKind.EqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsEqualsToken, ts.SyntaxKind.ExclamationEqualsToken].includes(node.operatorToken.kind)) {
+            const pair = [node.left, node.right];
+            if (pair.some(n => ts.isStringLiteral(n) && n.text === "Enter") && pair.some(n => ts.isPropertyAccessExpression(n) && n.name.text === "key")) comparesEnter = true;
+          }
+          if (ts.isCallExpression(node) && ts.isIdentifier(node.expression) && node.expression.text === "isImeComposing") guarded = true;
+          ts.forEachChild(node, visit);
+        }
+        visit(source);
+        return comparesEnter && !guarded;
+      });
     expect(hits).toEqual([]);
   });
 });

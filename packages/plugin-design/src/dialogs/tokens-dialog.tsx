@@ -1,3 +1,4 @@
+import { isImeComposing } from "../keyboard.js";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Dialog } from "@vellym/plugin-api/ui";
 import { designText } from "../i18n.js";
@@ -129,7 +130,7 @@ export function TokensDialog({ locale, api, resolve, onClose }: {
           <span className="design-token-value" data-testid={`design-token-usage-${token.path}`}>{t("tokenUsage").replace("{count}", String(api.usage(token.path)))}</span>
         </button>
         {open && <div id={detail} className="design-token-detail"
-          onKeyDown={event => {
+          onKeyDown={event => { if (isImeComposing(event)) return;
             if (event.key !== "Escape") return;
             event.stopPropagation();
             if (confirm) { done(); return; }
@@ -156,7 +157,7 @@ export function TokensDialog({ locale, api, resolve, onClose }: {
   };
   return <Dialog isOpen title={t("tokensList")} dismissable={!confirm} onClose={() => { if (!confirm) onClose(); }}>
     <div ref={dialog} className="design-dialog" data-testid="design-tokens-dialog"
-      onKeyDown={event => { if (event.key === "Escape" && confirm) { event.stopPropagation(); done(); } }}>
+      onKeyDown={event => { if (isImeComposing(event)) return; if (event.key === "Escape" && confirm) { event.stopPropagation(); done(); } }}>
       <div className="design-section-head">
         <button ref={close} type="button" data-testid="design-tokens-close" onClick={onClose}>{t("closeDialog")}</button>
       </div>
@@ -167,7 +168,7 @@ export function TokensDialog({ locale, api, resolve, onClose }: {
           <input ref={nameField} id="design-token-new-path" data-testid="design-token-new-path" type="text" value={newPath}
             aria-invalid={addError === "tokenNameInvalid" || addError === "tokenNameTaken"} aria-describedby={addError ? "design-token-add-error" : undefined}
             onChange={event => setNewPath(event.target.value)}
-            onKeyDown={event => {
+            onKeyDown={event => { if (isImeComposing(event)) return;
               // Enter with no value yet goes on to the value.
               if (event.key === "Enter" && !newValue.trim()) { event.preventDefault(); valueField.current?.focus(); }
             }} />

@@ -1,3 +1,4 @@
+import { isImeComposing } from "../keyboard.js";
 import { useEffect, useState } from "react";
 import type { DesignNode, TextNode } from "../model/types.js";
 import { designText } from "../i18n.js";
@@ -52,7 +53,7 @@ function TextInput({ context, id, label, value, write, options, tokens, help }: 
       aria-describedby={help ? `design-field-${id}-help` : undefined}
       placeholder={value === MIXED ? t(context, "mixed") : undefined} onChange={event => setText(event.target.value)} onBlur={commit}
       list={options?.length ? `design-field-${id}-options` : undefined}
-      onKeyDown={event => { if (event.key === "Enter") { event.preventDefault(); commit(); } if (event.key === "Escape") setText(shown); }} />
+      onKeyDown={event => { if (isImeComposing(event)) return; if (event.key === "Enter") { event.preventDefault(); commit(); } if (event.key === "Escape") setText(shown); }} />
     {options?.length ? <datalist id={`design-field-${id}-options`}>{options.map(option => <option key={option} value={option} />)}</datalist> : null}
     {tokens && context.editable && <TokenButton tokens={tokens} current={shown} label={t(context, label)} onPick={path => write(`{${path}}`)} />}
     {help && <p id={`design-field-${id}-help`} className="design-field-help">{t(context, help)}</p>}

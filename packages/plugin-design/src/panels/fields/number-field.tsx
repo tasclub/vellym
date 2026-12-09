@@ -1,3 +1,4 @@
+import { isImeComposing } from "../../keyboard.js";
 import { useEffect, useId, useState } from "react";
 import { TOKEN_REFERENCE_PATTERN } from "../../model/values.js";
 import { evaluate } from "./expression.js";
@@ -36,7 +37,7 @@ export function NumberField({ label, value, onCommit, min, max, scale = 1, suffi
       placeholder={value === MIXED ? mixedLabel : undefined} aria-describedby={suffix ? `${id}-suffix` : undefined}
       onChange={event => setText(event.target.value)}
       onBlur={event => commit(event.target.value)}
-      onKeyDown={event => {
+      onKeyDown={event => { if (isImeComposing(event)) return;
         if (event.key === "Enter") { event.preventDefault(); commit(event.currentTarget.value); }
         else if (event.key === "Escape") { event.preventDefault(); setText(shown); }
         else if (event.key === "ArrowUp" || event.key === "ArrowDown") {

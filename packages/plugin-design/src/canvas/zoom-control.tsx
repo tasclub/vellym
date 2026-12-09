@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react";
 import type { useViewport } from "./viewport.js";
 import type { designText } from "../i18n.js";
+import { isImeComposing } from "../keyboard.js";
 
 const levels = [5, 10, 25, 50, 75, 100, 150, 200, 300, 400];
 
@@ -23,6 +24,7 @@ export function ZoomControl({ navigation, selected, t }: {
   }, [open]);
   const choose = (action: () => void) => { action(); setOpen(false); button.current?.focus(); };
   const keys = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (isImeComposing(event)) return;
     if (event.key === "Escape") { event.preventDefault(); event.stopPropagation(); setOpen(false); button.current?.focus(); return; }
     if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
     event.preventDefault(); event.stopPropagation();

@@ -1,3 +1,4 @@
+import { isImeComposing } from "../keyboard.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { DesignIcon } from "../panels/icons.js";
 import { missingFamily } from "../render/font-families.js";
@@ -412,7 +413,7 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
       }}><DesignIcon name="present" /></button>
       {drawn.confirmDelete && <div className="design-confirm" role="alertdialog" aria-modal="false"
         aria-labelledby="design-confirm-text" data-testid="design-confirm-delete"
-        onKeyDown={event => { if (event.key === "Escape") { event.stopPropagation(); drawn.setConfirmDelete(undefined); navigation.viewport.current?.focus(); } }}>
+        onKeyDown={event => { if (isImeComposing(event)) return; if (event.key === "Escape") { event.stopPropagation(); drawn.setConfirmDelete(undefined); navigation.viewport.current?.focus(); } }}>
         <p id="design-confirm-text">{(() => {
           // A component in use says how many instances would lose it.
           // A component (or one of its variants) in use: how many instances use the component.
@@ -575,7 +576,7 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
             const item = hit && m.choose(hit, "enter");
             if (item) m.merge([item], event.shiftKey);
           }}
-          onKeyDown={event => {
+          onKeyDown={event => { if (isImeComposing(event)) return;
             if (!editableTarget(event) && !event.altKey && !event.shiftKey && (event.ctrlKey || event.metaKey) && event.key === "\\") {
               event.preventDefault();
               setPanelVisibility(value => value.left || value.right ? { left: false, right: false } : { left: true, right: true });
@@ -689,7 +690,7 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
                 defaultValue={titles[board.name] ?? board.title ?? board.name} style={{
                   position: "absolute", left: board.spec.x, top: board.spec.y - 28, height: 24, minWidth: 160, padding: "0 4px", fontSize: 12
                 }} onFocus={event => event.currentTarget.select()} onPointerDown={event => event.stopPropagation()}
-                onKeyDown={event => {
+                onKeyDown={event => { if (isImeComposing(event)) return;
                   event.stopPropagation();
                   if (event.key === "Enter") { event.preventDefault(); finishRename(board.name, event.currentTarget.value); }
                   if (event.key === "Escape") { event.preventDefault(); finishRename(board.name, undefined); }
