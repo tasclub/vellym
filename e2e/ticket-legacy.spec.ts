@@ -213,7 +213,7 @@ demoTest("settings drag, keyboard focus, deletion warnings and explicit save/rel
   const tracker = path.join(project.content, "demo-tickets/demo-tickets.yaml");
   const original = await readFile(tracker, "utf8");
   await page.goto(`${server}/ja/pages/demo-tickets/`);
-  await page.getByRole("button", { name: "Tracker settings", exact: true }).click();
+  await page.locator('button[class*="_segment_"]').getByText("Settings", { exact: true }).click();
   const statuses = page.locator('[data-row="status"]');
   const fields = page.locator('[data-row="field"]');
   const options = page.locator('[data-options-for="priority"] [data-row="option"]');
@@ -272,7 +272,7 @@ demoTest("settings drag, keyboard focus, deletion warnings and explicit save/rel
   expect(saved.spec.fields[1].options.map((row: { value: string }) => row.value)).toEqual(["mid", "high", "low"]);
   expect(saved.spec.fields[1].options.every((row: object) => !("key" in row))).toBe(true);
   await page.reload();
-  await page.getByRole("button", { name: "Tracker settings", exact: true }).click();
+  await page.locator('button[class*="_segment_"]').getByText("Settings", { exact: true }).click();
   await expect(statuses.nth(0).getByRole("textbox", { name: "ID", exact: true })).toHaveValue("doing");
   await expect(statuses.nth(1).getByRole("textbox", { name: "ID", exact: true })).toHaveValue("done");
   await expect(statuses.nth(2).getByRole("textbox", { name: "ID", exact: true })).toHaveValue("finish");

@@ -372,7 +372,7 @@ demoTest.describe("ticket width contracts", () => {
         const m = await page.evaluate(() => {
           const rect = (selector: string) => document.querySelector(selector)!.getBoundingClientRect().toJSON();
           return { left: rect(".wbs-row[data-ticket-name] .wbs-left"), row: rect(".wbs-row[data-ticket-name]"), header: rect('[class*="document-header_"]'), scroll: document.scrollingElement!.scrollLeft,
-            buttons: [...document.querySelectorAll("button")].filter(b => ["カンバン", "チケット一覧", "このチケット管理の設定", "WBS"].includes(b.textContent!.trim())).map(b => b.getBoundingClientRect().toJSON()) };
+            buttons: [...document.querySelectorAll("button")].filter(b => ["カンバン", "チケット一覧", "設定", "WBS"].includes(b.textContent!.trim())).map(b => b.getBoundingClientRect().toJSON()) };
         });
         expect(m.left.left).toBeGreaterThanOrEqual(0); expect(m.left.right).toBeLessThanOrEqual(width);
         expect(m.left.width).toBe(width === 390 ? 168 : 400); expect(m.row.height).toBe(width === 390 ? 44 : 36); expect(m.scroll).toBe(0);

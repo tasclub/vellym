@@ -58,6 +58,7 @@ test("minimal tracker command is deduplicated and cancellation writes no file", 
   await dialog.getByRole("button", { name: "Create", exact: true }).click();
   await expect(page.locator('[data-plugin="tickets"][data-view="tracker-settings"]')).toBeVisible();
   await expect(page.locator('[data-view="tracker-settings"]')).toContainText("not saved yet");
+  await expect(page.getByRole("textbox", { name: "Name", exact: true })).toHaveValue("Unsaved tracker");
   await expect(page.locator('[data-view="tracker-settings"]')).toContainText("* indicates a required field");
   await expect(page.locator('[data-view="tracker-settings"]')).toContainText("three initial statuses later");
   await page.getByRole("button", { name: "Add field", exact: true }).click();
@@ -99,8 +100,17 @@ test("minimal tracker command is deduplicated and cancellation writes no file", 
   const trackerFile = (await readdir(path.join(project.content, "review"))).find(f => f !== "topic.yaml")!;
   const tracker = parse(await readFile(path.join(project.content, "review", trackerFile), "utf8"));
   expect(tracker.spec.ticketFolder).toBe("+saved-tracker");
-  await page.getByRole("button", { name: "Tracker settings", exact: true }).click();
+  await page.locator('button[class*="_segment_"]').getByText("Settings", { exact: true }).click();
   await expect(page.locator('[data-view="tracker-settings"]')).toBeVisible();
+  const trackerName = page.getByRole("textbox", { name: "Name", exact: true });
+  await expect(trackerName).toHaveValue("Saved tracker");
+  await trackerName.fill("");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Enter a name.");
+  await trackerName.fill("Renamed tracker");
+  await page.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(page.getByRole("heading", { level: 1, name: "Renamed tracker", exact: true })).toBeVisible();
+  await expect.poll(async () => parse(await readFile(path.join(project.content, "review", trackerFile), "utf8")).metadata.title).toBe("Renamed tracker");
   const savedStatusRow = page.locator('[data-row="status"]').first();
   await expect(savedStatusRow.getByRole("textbox").nth(0)).toHaveAccessibleName("Label");
   await expect(savedStatusRow.getByRole("textbox").nth(1)).toHaveAccessibleName("ID");
@@ -193,7 +203,7 @@ ownershipTest("separate ticket folders isolate list, kanban and WBS and use the 
       await expect(main.getByRole("button", { name: "Nested child", exact: true })).toHaveCount(0);
     }
   }
-  await page.getByRole("button", { name: "Tracker settings", exact: true }).click();
+  await page.locator('button[class*="_segment_"]').getByText("Settings", { exact: true }).click();
   await expect(page.getByTestId("ticket-folder")).toContainText("review/risks");
   await expect(page.getByTestId("ticket-folder").getByRole("textbox")).toHaveCount(0);
   expect(await page.getByTestId("ticket-folder").evaluate(el => el.scrollWidth <= el.clientWidth)).toBe(true);
@@ -236,7 +246,7 @@ sharedTest("CLI and screen diagnose shared and invalid Ticket folders", async ({
   expect(diagnostics.filter((d: { code: string }) => d.code === "TICKET_TRACKER_FOLDER_SHARED")).toHaveLength(2);
   expect(diagnostics.filter((d: { code: string }) => d.code === "TICKET_TRACKER_FOLDER_INVALID")).toHaveLength(1);
   await page.goto(`${server}/en/pages/shared-a/`, { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: /^Settings/ }).click();
+  await page.getByRole("complementary", { name: "Product" }).getByRole("button", { name: /^Settings/ }).click();
   // Diagnostics are part of the project settings, not just the command output.
   const shared = page.getByRole("listitem").filter({ hasText: "TICKET_TRACKER_FOLDER_SHARED" });
   await expect(shared).toHaveCount(2);

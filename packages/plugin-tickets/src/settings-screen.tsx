@@ -149,6 +149,9 @@ function Screen({ context }: { context: PluginRenderContext }) {
   const ticketsPath = readTrackers({ records: () => context.target ? [context.target] : [] })[0]?.ticketsPath;
   const [statuses, setStatuses] = useState(() => readStatuses(spec));
   const [fields, setFields] = useState(() => readFields(spec));
+  const [name, setName] = useState(() => context.target?.title ?? "");
+  const [savedName, setSavedName] = useState(() => context.target?.title ?? "");
+  const [nameTouched, setNameTouched] = useState(false);
   const statusIdErrors = useMemo(() => validateIds(statuses), [statuses]);
   const fieldIdErrors = useMemo(() => validateIds(fields), [fields]);
   const idsValid = statusIdErrors.size === 0 && fieldIdErrors.size === 0;
@@ -205,6 +208,8 @@ function Screen({ context }: { context: PluginRenderContext }) {
     );
 
   async function submit() {
+    setNameTouched(true);
+    if (!name.trim()) return;
     if (!idsValid) return;
     setSaving(true);
     setMessage("");
@@ -240,12 +245,23 @@ function Screen({ context }: { context: PluginRenderContext }) {
       ...(parentField || savedHierarchy.parentField !== undefined
         ? [{ path: ["hierarchy", "parentField"], value: parentField || null }] : [])
     ]);
-    setSaving(false);
     if (result.ok) {
       setCreated(true);
       setStatuses((rows) => rows.map((row) => ({ ...row, idEdited: true, saved: true })));
       setFields((rows) => rows.map((row) => ({ ...row, idEdited: true, saved: true })));
+      if (!draft && name !== savedName && context.renameResource && context.target) {
+        const renamed = result.hash
+          ? await context.renameResource(context.target.name, name, { baseHash: result.hash })
+          : { ok: false as const, message: text("保存後の版を取得できませんでした。", "The saved version was unavailable.") };
+        if (!renamed.ok) {
+          setSaving(false);
+          setMessage(text("状態・項目は保存されましたが、名前は変更されていません。", "Statuses and fields were saved, but the name was not changed.") + ` ${renamed.message}`);
+          return;
+        }
+        setSavedName(name);
+      }
     }
+    setSaving(false);
     setMessage(result.ok ? text("保存しました", "Saved") : result.message);
   }
 
@@ -259,6 +275,12 @@ function Screen({ context }: { context: PluginRenderContext }) {
       {draft ? <p>{text("新しいチケット管理（まだ保存していません）。状態と項目を決めて『保存して作成』を押すと作られます。", "New ticket tracker (not saved yet). Choose statuses and fields, then select Save and create to create it.")}</p> : null}
       <p>{text("* は必須項目です。", "* indicates a required field.")}</p>
       <p data-testid="ticket-folder">{text("Ticketの置き場所", "Ticket location")}: <code>{ticketsPath || "."}</code></p>
+      <p><label>{text("名前", "Name")}{" "}
+        <input value={name} readOnly={draft} aria-invalid={nameTouched && !name.trim()}
+          aria-describedby={nameTouched && !name.trim() ? "tracker-name-error" : undefined}
+          onChange={(event) => setName(event.target.value)} />
+      </label>
+      {nameTouched && !name.trim() ? <small id="tracker-name-error" role="alert">{text("名前を入力してください。", "Enter a name.")}</small> : null}</p>
       <h2>{text("ステータス", "Statuses")}</h2>
       {draft ? <p>{text("初期の3つの状態はあとで足したり変えたりできます。", "You can add or change the three initial statuses later.")}</p> : null}
       <div className="tickets-settings-header tickets-settings-status-grid" aria-hidden="true">

@@ -36,7 +36,7 @@ export default definePlugin({
       view: ticketTrackerSettingsView,
       role: "settings",
       opensKind: "TicketTracker",
-      label: { ja: "このチケット管理の設定", en: "Tracker settings" },
+      label: { ja: "設定", en: "Settings" },
       static: false
     });
     host.registerView({

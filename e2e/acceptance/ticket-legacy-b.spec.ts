@@ -285,7 +285,7 @@ test("bulk changes only selected files, merges external edits, archives and rest
 
 test("definition editing persists column flags/order and empty definitions open @TICKET-MANUAL-B08 @TICKET-MANUAL-B01c", async ({ project, server, page }) => {
   await list(page, server);
-  await button(page, "このチケット管理の設定").click();
+  await page.locator('button[class*="_segment_"]').getByText("設定", { exact: true }).click();
   const row = (id: string) => page.locator('main [data-row="field"]').filter({ has: page.locator(`input[value="${id}"]`) });
   await expect(row("due").getByRole("checkbox", { name: "一覧に出す" })).toBeVisible();
   await expect(row("due").getByRole("button", { name: "項目を削除" })).toBeVisible();
@@ -311,7 +311,7 @@ test("definition editing persists column flags/order and empty definitions open 
   // The host groups checkboxes last; the definition's non-boolean order persists.
   await expect(page.locator('dl[class*="plugin-detail-fields"] dt')).toHaveText([/ステータス/, /優先度.*必須/, /担当.*必須/, /期限/, /点数/, /重要/]);
   await button(page, "キャンセル").first().click();
-  await list(page, server); await button(page, "このチケット管理の設定").click();
+  await list(page, server); await page.locator('button[class*="_segment_"]').getByText("設定", { exact: true }).click();
   await button(page, "項目を追加").click();
   await expect(page.locator('main [data-row="field"]').last().getByRole("checkbox", { name: "一覧に出す" })).not.toBeChecked();
   await page.goto(`${server}/ja/pages/empty/`);

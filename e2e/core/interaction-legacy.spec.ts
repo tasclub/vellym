@@ -132,7 +132,7 @@ nativeTest("native-buttons: every legacy surface and selected Git row", async ({
   await expect(page.getByRole("menu")).toBeVisible();
   await noNativeButtons(page, "document tree");
   await page.goto(`${server}/en/pages/tracker/`, { waitUntil: "networkidle" });
-  await page.getByRole("button", { name: "Tracker settings", exact: true }).click();
+  await page.locator('button[class*="_segment_"]').getByText("Settings", { exact: true }).click();
   await noNativeButtons(page, "settings");
   await page.goto(`${server}/en/pages/one/`, { waitUntil: "networkidle" });
   await page.getByRole("button", { name: "Open full-text search" }).click();
@@ -210,7 +210,7 @@ railTest("rail-icons: clean/untracked/ahead markers on desktop and mobile", asyn
     await expect(button.locator('span[aria-hidden="true"]')).toHaveCount(dot ? 1 : 0);
   };
   await changes(0, 0, false);
-  const settings = page.getByRole("button", { name: "Settings", exact: true });
+  const settings = page.locator('button[class*="_segment_"]').getByText("Settings", { exact: true });
   await expect(settings.locator("svg")).toHaveCount(1);
   await expect(settings.locator("svg")).toHaveAttribute("viewBox", "0 0 16 16");
   await expect(settings.locator("svg")).toHaveAttribute("stroke", "currentColor");
@@ -317,7 +317,7 @@ interaction("shortcuts: editing, save, navigation, search, view bounds, help and
   await expect(search).toBeVisible();
   await page.keyboard.press("Escape");
   await page.goto(`${server}/en/pages/tracker/`, { waitUntil: "networkidle" });
-  const views = page.getByRole("button", { name: /^(Kanban|Ticket list|WBS|Tracker settings)$/ });
+  const views = page.getByRole("button", { name: /^(Kanban|Ticket list|WBS|Settings)$/ });
   const pressed = () => views.evaluateAll(buttons => buttons.filter(button => button.getAttribute("aria-pressed") === "true").map(button => button.textContent)[0]);
   await expect(views.first()).toBeVisible();
   const order = await views.allInnerTexts();

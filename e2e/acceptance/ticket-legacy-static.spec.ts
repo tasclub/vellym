@@ -56,7 +56,7 @@ for (const prefix of ["", "/sub"]) {
         await page.waitForLoadState("networkidle");
         const names = await page.getByRole("button").evaluateAll(buttons => buttons.map(button =>
           (button.getAttribute("aria-label") || button.textContent || "").trim()));
-        expect(names.filter(name => /チケットを作成|このチケット管理の設定|アーカイブ|一括|^編集$|^保存$/.test(name))).toEqual([]);
+        expect(names.filter(name => /チケットを作成|設定|アーカイブ|一括|^編集$|^保存$/.test(name))).toEqual([]);
         await expect(page.getByRole("checkbox", { name: /選択/ })).toHaveCount(0);
       }
       const board = page.getByRole("region", { name: /カンバン/ });

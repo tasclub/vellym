@@ -147,7 +147,7 @@ test("creates trackers with the requested locale and preserves custom labels thr
   expect(saved.spec.statuses).toEqual(expectedStatuses(customLabels));
 
   await page.reload({ waitUntil: "networkidle" });
-  const settingsButton = page.getByRole("button", { name: "Tracker settings", exact: true });
+  const settingsButton = page.locator('button[class*="_segment_"]').getByText("Settings", { exact: true });
   await expect(settingsButton).toBeVisible();
   await settingsButton.click();
   await expectSettingsLabels(settings, customLabels);
@@ -155,7 +155,7 @@ test("creates trackers with the requested locale and preserves custom labels thr
   // Reopen the same saved tracker under the Japanese locale. Its user-defined
   // labels are data, not defaults to be translated when a locale changes.
   await page.goto(`${server}/ja/pages/${trackerName}/`);
-  const japaneseSettingsButton = page.getByRole("button", { name: "Tracker settings", exact: true });
+  const japaneseSettingsButton = page.locator('button[class*="_segment_"]').getByText("Settings", { exact: true });
   await expect(japaneseSettingsButton).toBeVisible();
   await japaneseSettingsButton.click();
   await expectSettingsLabels(settings, customLabels);

@@ -103,7 +103,7 @@ test("invalid values stay visible, editable and warning-only; saving preserves u
 test("definition removal previews impact and writes only the tracker @TICKET-MANUAL-C03", async ({ project, server, page }) => {
   const before = await bytes(project.content);
   await open(page, server, "dev");
-  await button(page, "このチケット管理の設定").click();
+  await page.locator('button[class*="_segment_"]').getByText("設定", { exact: true }).click();
   const row = page.locator('main [data-row="status"]').filter({ has: page.locator('input[value="open"]') });
   await row.getByRole("button", { name: "削除" }).click();
   await expect(page.locator("main")).toContainText(/(使って|使用|影響)[^\n]*[0-9]+件|[0-9]+件[^\n]*(使って|使用|影響)/);
