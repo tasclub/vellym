@@ -331,6 +331,21 @@ export async function loadPlugins(
   return registry;
 }
 
+/** Detect official packages from the project, using the loader's resolution. */
+export function detectOfficialPlugins(configDir: string): { installed: string[]; missing: string[] } {
+  const require = createRequire(path.join(path.resolve(configDir), "noop.js"));
+  const installed: string[] = [];
+  const missing: string[] = [];
+  for (const name of ["@vellym/tickets", "@vellym/kanban", "@vellym/wbs", "@vellym/design"]) {
+    try {
+      (findPackageJson(require, name) ? installed : missing).push(name);
+    } catch {
+      missing.push(name);
+    }
+  }
+  return { installed, missing };
+}
+
 /**
  * プラグインの`package.json`を見つける。
  *

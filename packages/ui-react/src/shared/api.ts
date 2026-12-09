@@ -144,10 +144,12 @@ export interface InitInput {
   folderNames?: Record<string, string>;
   supplementGuide?: boolean;
   language: "ja" | "en";
-  plugins: Array<string | { name: string; version: string; id?: string }>;
+  uiLanguage?: "ja" | "en";
+  plugins?: Array<string | { name: string; version: string; id?: string }>;
 }
 
 export interface InitPlan {
+  plugins: { installed: string[]; missing: string[] };
   projectRoot: string;
   configPath: string;
   request: InitInput;

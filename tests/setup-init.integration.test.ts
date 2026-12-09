@@ -7,6 +7,7 @@ import { buildDocumentNavigation } from "@vellym-internal/core";
 import { planInit, applyInit, type InitRequest } from "../packages/runtime-node/src/setup-init.js";
 import { loadCatalog } from "../packages/runtime-node/src/catalog/load.js";
 import { loadConfig } from "../packages/runtime-node/src/config.js";
+import { detectOfficialPlugins } from "../packages/runtime-node/src/plugins.js";
 import {
   loadRepository,
   localizedFolderSummaries,
@@ -54,6 +55,31 @@ afterEach(async () => {
 });
 
 describe("init planning and execution", () => {
+  it.each(["ja", "en"] as const)("keeps display language separate from %s documents", async language => {
+    const uiLanguage = language === "ja" ? "en" : "ja";
+    const plan = await planInit(root, request({ language, uiLanguage }));
+    await applyInit(plan);
+    expect(parse(await read("docs/vellym.config.yaml")).ui.language).toBe(uiLanguage);
+    expect(parse(await read("docs/index.yaml")).spec.locale).toBe(language);
+    const folder = language === "ja" ? "概要" : "overview";
+    expect(parse(await read(`docs/${folder}/_index.yaml`)).spec.locale).toBe(language);
+    expect(await read("docs/VELLYM.md")).toContain(language === "ja" ? "文書の地図" : "Document map");
+  });
+  it("detects only official packages installed in the project, not the host CLI", async () => {
+    expect(detectOfficialPlugins(root)).toEqual({
+      installed: [], missing: ["@vellym/tickets", "@vellym/kanban", "@vellym/wbs", "@vellym/design"]
+    });
+    const plugin = path.join(root, "node_modules/@vellym/tickets");
+    await fs.mkdir(plugin, { recursive: true });
+    // Like loadPlugins, detection supports packages that do not export package.json.
+    await fs.writeFile(path.join(plugin, "package.json"), JSON.stringify({
+      name: "@vellym/tickets", type: "module", exports: { ".": { import: "./index.js" } }
+    }));
+    await fs.writeFile(path.join(plugin, "index.js"), "export {};");
+    expect(detectOfficialPlugins(root)).toEqual({
+      installed: ["@vellym/tickets"], missing: ["@vellym/kanban", "@vellym/wbs", "@vellym/design"]
+    });
+  });
   for (const structure of ["by-type", "by-phase", "by-feature"] as const) {
     for (const location of ["docs", "vellym", "."] as const) {
       it(`creates only the shell for ${structure} in ${location}`, async () => {
@@ -263,7 +289,8 @@ describe("init planning and execution", () => {
       { folderNames: { architecture: "../outside" } },
       { folderNames: { architecture: "same", management: "same" } },
       { folderNames: { unknown: "custom" } },
-      { plugins: ["../outside"] }
+      { plugins: ["../outside"] },
+      { uiLanguage: "fr" as "en" }
     ];
     for (const overrides of invalidRequests) await expect(planInit(root, request(overrides))).rejects.toMatchObject({ status: 400 });
     await fs.symlink(path.dirname(root), path.join(root, "docs"));

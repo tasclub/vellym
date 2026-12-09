@@ -72,16 +72,16 @@ const test = base.extend({
     await use(project);
   }
 });
+test.use({ locale: "ja-JP" });
 
 test("browser setup shows the existing entry as skipped and keeps its bytes @CORE-MANUAL-D01", async ({ page, server, project }) => {
   const entry = path.join(project.root, "docs/index.yaml");
   const hash = await sha256(entry);
   await page.goto(server);
-  await page.getByTestId("setup-language").selectOption("ja");
+  await page.getByTestId("setup-ui-language").selectOption("ja");
   await expect(page.getByTestId("setup-root-docs")).toBeChecked();
   await page.getByTestId("setup-next").click();
   await page.getByTestId("setup-structure-by-type").check();
-  await page.getByTestId("setup-next").click();
   await page.getByTestId("setup-next").click();
   await expect(page.getByTestId("setup-files-skip")).toContainText("docs/index.yaml");
   await expect(page.getByTestId("setup-files-create")).not.toContainText("docs/index.yaml");

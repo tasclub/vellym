@@ -28,6 +28,8 @@ export interface InitRequest {
   folderNames?: Record<string, string>;
   supplementGuide?: boolean;
   language: "ja" | "en";
+  /** Browser display language; omitted by CLI to preserve --language behaviour. */
+  uiLanguage?: "ja" | "en";
   plugins: Array<string | { name: string; version: string; id?: string }>;
   guideSections?: Array<{ id: string; title: string; body: string }>;
   hostVersion?: string;
@@ -72,6 +74,7 @@ export async function planInit(projectRoot: string, input: InitRequest): Promise
   if (!input || !["docs", "vellym", "."].includes(input.root) ||
       !["by-type", "by-phase", "by-feature"].includes(input.structure) ||
       !["ja", "en"].includes(input.language) || typeof input.numbered !== "boolean" ||
+      (input.uiLanguage !== undefined && !["ja", "en"].includes(input.uiLanguage)) ||
       (input.supplementGuide !== undefined && typeof input.supplementGuide !== "boolean") ||
       !Array.isArray(input.plugins) ||
       (input.folderNames !== undefined && (!input.folderNames || typeof input.folderNames !== "object" || Array.isArray(input.folderNames)))) invalid();
@@ -156,7 +159,7 @@ export async function planInit(projectRoot: string, input: InitRequest): Promise
     spec: { locale: request.language, order: ["index.yaml", ...topLevelFolders] }
   }));
   await add(`${prefix}vellym.config.yaml`, stringify({
-    schemaVersion: "1.0", ui: { language: request.language }, plugins: plugins.map(plugin => plugin.name),
+    schemaVersion: "1.0", ui: { language: request.uiLanguage ?? request.language }, plugins: plugins.map(plugin => plugin.name),
     setup: { structure: request.structure, numbered: request.numbered,
       ...(request.folderNames ? { folderNames: request.folderNames } : {}) }
   }));

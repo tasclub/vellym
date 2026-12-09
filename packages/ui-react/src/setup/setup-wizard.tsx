@@ -31,15 +31,16 @@ export function SetupWizard(props: {
 }) {
   const { t } = useTranslation();
   const [step, setStep] = useState(1);
-  const [language, setLanguage] = useState<SupportedLanguage>(props.initialLanguage ?? "ja");
+  const [uiLanguage, setDisplayLanguage] = useState<SupportedLanguage>(
+    () => props.initialLanguage ?? (navigator.language.toLowerCase().startsWith("ja") ? "ja" : "en")
+  );
+  const [contentLanguage, setContentLanguage] = useState<SupportedLanguage>(uiLanguage);
   const [root, setRoot] = useState<InitInput["root"]>("docs");
   const [structure, setStructure] = useState<InitInput["structure"]>("by-type");
   const [numbered, setNumbered] = useState(false);
-  const [supplementGuide, setSupplementGuide] = useState(false);
   // Overrides are scoped by structure and language; returning to a step or type
   // restores edits without carrying translated defaults into the next language.
   const [names, setNames] = useState<Record<string, Record<string, string>>>({});
-  const [plugins, setPlugins] = useState<string[]>([]);
   const [catalog, setCatalog] = useState<InitCatalog>();
   const [catalogLanguage, setCatalogLanguage] = useState<SupportedLanguage>();
   const [plan, setPlan] = useState<InitPlan>();
@@ -47,7 +48,7 @@ export function SetupWizard(props: {
   const [message, setMessage] = useState("");
   const [failedApply, setFailedApply] = useState(false);
   const heading = useRef<HTMLHeadingElement>(null);
-  const scope = `${language}:${structure}`;
+  const scope = `${contentLanguage}:${structure}`;
   const folderNames = useMemo(() => names[scope] ?? {}, [names, scope]);
   const activeNames = useMemo(() => {
     const ids = new Set<string>();
@@ -55,38 +56,35 @@ export function SetupWizard(props: {
       for (const folder of folders) { ids.add(folder.id); visit(folder.children ?? []); }
     }
     visit(catalog?.structures.find(item => item.id === structure)?.folders ?? []);
-    if (supplementGuide) visit(catalog?.structures.find(item => item.id === "guide")?.folders ?? []);
     return Object.fromEntries(Object.entries(folderNames).filter(([id]) => ids.has(id)));
-  }, [catalog, structure, supplementGuide, folderNames]);
+  }, [catalog, structure, folderNames]);
   const input = useMemo<InitInput>(() => ({
-    root, structure, numbered, supplementGuide, language, folderNames: activeNames,
-    plugins: pluginOptions.filter(option => plugins.includes(option.id)).map(option => option.packageName)
-  }), [root, structure, numbered, supplementGuide, language, activeNames, plugins]);
-  const ready = catalogLanguage === language && Boolean(catalog);
+    root, structure, numbered, language: contentLanguage, uiLanguage, folderNames: activeNames
+  }), [root, structure, numbered, contentLanguage, uiLanguage, activeNames]);
+  const ready = catalogLanguage === contentLanguage && Boolean(catalog);
   const folders = ready ? [
-    ...(catalog?.structures.find(item => item.id === structure)?.folders ?? []),
-    ...(supplementGuide ? catalog?.structures.find(item => item.id === "guide")?.folders ?? [] : [])
+    ...(catalog?.structures.find(item => item.id === structure)?.folders ?? [])
   ] : [];
   const resolvedRoot = `${props.projectRoot.replace(/\/+$/, "")}${root === "." ? "" : `/${root}`}` || "/";
 
-  useEffect(() => { setUiLanguage(language); }, [language]);
+  useEffect(() => { setUiLanguage(uiLanguage); }, [uiLanguage]);
   useEffect(() => { heading.current?.focus(); }, [step]);
   useEffect(() => {
     const controller = new AbortController();
     setMessage("");
-    fetchInitCatalog(language, controller.signal).then(response => {
+    fetchInitCatalog(contentLanguage, controller.signal).then(response => {
       setCatalog(response.data);
-      setCatalogLanguage(language);
+      setCatalogLanguage(contentLanguage);
     }).catch(error => {
       if (!controller.signal.aborted) setMessage(errorMessage(error, t));
     });
     return () => controller.abort();
-  }, [language, t]);
+  }, [contentLanguage, t]);
 
   // A cancelled request must never replace the plan for newer choices. Clear
   // the old plan before requesting, so Create cannot submit stale input.
   useEffect(() => {
-    if (step !== 4) return;
+    if (step !== 3) return;
     let cancelled = false;
     setPlan(undefined);
     setBusy(true);
@@ -114,7 +112,7 @@ export function SetupWizard(props: {
       // exist: open the workspace and let it pick the entry instead.
       const entry = root === "." ? "index.yaml" : `${root}/index.yaml`;
       const created = plan.files.some(file => file.relativePath === entry && file.status === "create");
-      window.history.replaceState(null, "", created ? `/${language}/pages/vellym-index/` : `/${language}/`);
+      window.history.replaceState(null, "", created ? `/${uiLanguage}/pages/vellym-index/` : `/${uiLanguage}/`);
       props.onComplete();
     } catch (error) {
       setFailedApply(true);
@@ -128,12 +126,19 @@ export function SetupWizard(props: {
     } finally { setBusy(false); }
   }
 
-  const steps = ["location", "structure", "plugins", "review"] as const;
+  const steps = ["location", "structure", "review"] as const;
   return (
     <main className={styles["setup-shell"]} data-testid="setup-wizard">
       <header className={styles["setup-header"]}>
         <span className={styles["setup-brand"]}>Vellym</span>
         <span>{t("init.title")}</span>
+        <label className={styles["setup-language"]}>
+          <span>{t("init.uiLanguage")}</span>
+          <select data-testid="setup-ui-language" value={uiLanguage} onChange={event => setDisplayLanguage(event.target.value as SupportedLanguage)}>
+            <option lang="ja" value="ja">日本語</option>
+            <option lang="en" value="en">English</option>
+          </select>
+        </label>
       </header>
       <ol className={styles["setup-steps"]} aria-label={t("setup.progressLabel")} data-testid="setup-progress">
         {steps.map((label, index) => (
@@ -158,13 +163,6 @@ export function SetupWizard(props: {
             ))}
           </fieldset>
           <p className={styles["init-path"]}>{t("init.absolutePath")} <code data-testid="setup-absolute-path">{resolvedRoot}</code></p>
-          <label className={styles["init-field"]}>
-            <span>{t("init.language")}</span>
-            <select data-testid="setup-language" value={language} onChange={event => setLanguage(event.target.value as SupportedLanguage)}>
-              <option lang="ja" value="ja">日本語</option>
-              <option lang="en" value="en">English</option>
-            </select>
-          </label>
         </>}
         {step === 2 && <div className={styles["init-columns"]}>
           <div>
@@ -181,26 +179,31 @@ export function SetupWizard(props: {
                 </label>
               ))}
             </fieldset>
-            <label className={styles["init-check"]}><input type="checkbox" data-testid="setup-guide"
-              checked={supplementGuide} onChange={event => setSupplementGuide(event.target.checked)} />{t("init.supplementGuide")}</label>
             <label className={styles["init-check"]}><input type="checkbox" data-testid="setup-numbered"
               checked={numbered} onChange={event => setNumbered(event.target.checked)} />{t("init.numbered")}</label>
           </div>
           <div>
+            <label className={styles["init-field"]}>
+              <span>{t("init.language")}</span>
+              <select data-testid="setup-language" value={contentLanguage} onChange={event => setContentLanguage(event.target.value as SupportedLanguage)}>
+                <option lang="ja" value="ja">日本語</option>
+                <option lang="en" value="en">English</option>
+              </select>
+            </label>
             <h2>{t("init.folderTree")}</h2>
             <InitFolderTree folders={folders} numbered={numbered} names={folderNames}
               onRename={(id, value) => setNames(current => ({ ...current, [scope]: { ...current[scope], [id]: value } }))} />
           </div>
         </div>}
-        {step === 3 && <fieldset className={styles["profile-list"]}>
-          <legend>{t("init.plugins")}</legend>
-          {pluginOptions.map(option => <label key={option.id} className={plugins.includes(option.id) ? styles.selected : ""}>
-            <input type="checkbox" data-testid={`setup-plugin-${option.id}`} checked={plugins.includes(option.id)}
-              onChange={event => setPlugins(current => event.target.checked ? [...current, option.id] : current.filter(item => item !== option.id))} />
-            <span><strong>{t(option.titleKey)}</strong><small>{t(option.hintKey)}</small></span>
-          </label>)}
-        </fieldset>}
-        {step === 4 && <>
+        {step === 3 && <>
+          <h2>{t("init.plugins")}</h2>
+          <ul className={styles["init-files"]} data-testid="setup-plugins">
+            {plan && pluginOptions.map(option => <li key={option.id}>
+              {t(option.titleKey)} — {plan.plugins.installed.includes(option.packageName)
+                ? t("init.pluginEnabled")
+                : <>{t("init.pluginMissing")} <code>npm install {option.packageName}</code></>}
+            </li>)}
+          </ul>
           <p role="status" data-testid="setup-plan-status">{busy ? t("init.planning") : t("init.summary", {
             create: plan?.files.filter(file => file.status !== "skip").length ?? 0,
             skip: plan?.files.filter(file => file.status === "skip").length ?? 0
@@ -218,7 +221,7 @@ export function SetupWizard(props: {
         </div>}
         <div className={styles["setup-actions"]}>
           {step > 1 && <Button data-testid="setup-back" disabled={busy} onClick={() => setStep(current => current - 1)}>{t("init.back")}</Button>}
-          {step < 4
+          {step < 3
             ? <Button tone="primary" data-testid="setup-next" disabled={!ready} onClick={() => setStep(current => current + 1)}>{t("init.next")}</Button>
             : <Button tone="primary" data-testid="setup-create" disabled={busy || !plan} onClick={() => void create()}>{busy ? t("init.creating") : t("init.create")}</Button>}
         </div>

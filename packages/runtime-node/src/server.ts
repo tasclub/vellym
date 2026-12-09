@@ -59,7 +59,7 @@ import {
 import { applyInit, planInit, type InitRequest } from "./setup-init.js";
 import { applyAdd, planAdd, type AddRequest, type AddPlan } from "./setup-add.js";
 import { loadCatalog } from "./catalog/load.js";
-import { pluginResourceTemplates, pluginGuideSections } from "./plugins.js";
+import { pluginResourceTemplates, pluginGuideSections, detectOfficialPlugins } from "./plugins.js";
 import { appendGuideSection } from "./vellym-guide.js";
 async function setupHostVersion(): Promise<string> {
   for (const relative of ["../package.json", "../../vellym/package.json"]) {
@@ -723,15 +723,17 @@ export async function startDevServer(options: {
       ) {
         requireSetup();
         const input = objectInput(await readJson(request));
+        const plugins = detectOfficialPlugins(projectRoot);
         const base = await planInit(projectRoot, {
           ...input as unknown as InitRequest,
+          plugins: plugins.installed,
           guideSections: [],
           ...(options.hostVersion ? { hostVersion: options.hostVersion } : {})
         });
         const registry = await loadPlugins({ configDir: path.join(projectRoot, base.request.root), packageNames: base.request.plugins.map(p => typeof p === "string" ? p : p.name), hostVersion: options.hostVersion ?? base.request.hostVersion ?? await setupHostVersion() });
         const plan = await planInit(projectRoot, { ...base.request, guideSections: pluginGuideSections(registry.plugins, base.request.language) });
         const nextConfigPath = path.join(projectRoot, plan.request.root, "vellym.config.yaml");
-        json(response, 200, envelope({ ...plan, configPath: nextConfigPath }));
+        json(response, 200, envelope({ ...plan, plugins, configPath: nextConfigPath }));
         return;
       }
       if (
@@ -742,8 +744,10 @@ export async function startDevServer(options: {
         const raw = objectInput(await readJson(request));
         assertPlanHash(raw.planHash);
         const input = objectInput(raw.request);
+        const plugins = detectOfficialPlugins(projectRoot);
         const base = await planInit(projectRoot, {
           ...input as unknown as InitRequest,
+          plugins: plugins.installed,
           guideSections: [],
           ...(options.hostVersion ? { hostVersion: options.hostVersion } : {})
         });

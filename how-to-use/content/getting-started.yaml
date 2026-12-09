@@ -57,8 +57,11 @@ spec:
         ## 設定ファイルなしで始める
 
         `vellym.config.yaml`が無いディレクトリで`vellym dev`を起動すると、
-        ブラウザ上の**初期セットアップ**が表示される。画面の案内に従って言語・保存先・
-        文書構成を選ぶと、そのまま同じサーバーで文書ワークスペースへ切り替わる。
+        ブラウザ上の**初期セットアップ**が表示される。「置き場所」「構成」「確認」の3段で、
+        保存先と文書構成を選ぶ。「構成」の一覧の上でフォルダと文書の言語を選べる。
+        表示言語はブラウザの言語（日本語以外は英語）で始まり、右上で切り替えても文書の言語は変わらない。
+        インストール済みの公式プラグインは自動で使う。「確認」に使うものと未導入のものの
+        `npm install @vellym/<名前>`を表示する。作成すると同じサーバーで文書ワークスペースへ切り替わる。
         セットアップ画面の流れは[[browser-guide|ブラウザ画面の使い方]]を参照。
 
         設定ファイルが存在するが壊れている場合は、上書きせず設定エラーとして表示する。
@@ -144,8 +147,13 @@ spec:
             ## Start without a config file
 
             If you run `vellym dev` in a directory with no `vellym.config.yaml`, the
-            in-browser **setup** appears. Follow it to choose language, location, and document
-            structure; it then switches to the document workspace on the same server. The
+            in-browser **setup** appears with three steps: Location, Structure, and Review.
+            Choose the folder and document language above the folder list in Structure.
+            The display starts in Japanese for Japanese browsers and English otherwise.
+            Switching the display language in the header does not change the document language.
+            Installed official plugins are enabled automatically; Review lists them and shows
+            `npm install @vellym/<name>` for missing ones. Creating the files switches to the
+            document workspace on the same server. The
             setup flow is described in [[browser-guide|Using the Browser UI]].
 
             If a config file exists but is broken, Vellym does not overwrite it and shows a

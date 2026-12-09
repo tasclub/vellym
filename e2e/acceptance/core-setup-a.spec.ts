@@ -27,11 +27,12 @@ const test = base.extend({
     await use(project);
   }
 });
+test.use({ locale: "ja-JP" });
 
-test("an uninitialized project opens the four-step setup inside the test folder @CORE-MANUAL-A01", async ({ page, server, project }) => {
+test("an uninitialized project opens the three-step setup inside the test folder @CORE-MANUAL-A01", async ({ page, server, project }) => {
   await page.goto(server);
   const progress = page.getByTestId("setup-progress").getByRole("listitem");
-  await expect(progress).toHaveCount(4);
+  await expect(progress).toHaveCount(3);
   // Documents, search and structure management are not available before setup.
   await expect(page.getByRole("treegrid", { name: "文書", exact: true })).toHaveCount(0);
   await expect(page.getByRole("button", { name: "全文検索を開く" })).toHaveCount(0);
@@ -40,13 +41,13 @@ test("an uninitialized project opens the four-step setup inside the test folder 
   const where = await page.getByTestId("setup-absolute-path").innerText();
   expect([path.join(project.root, "docs"), path.join(root, "docs")]).toContain(where);
   // Back and forward keep the choices.
-  await page.getByTestId("setup-language").selectOption("ja");
+  await page.getByTestId("setup-ui-language").selectOption("ja");
   await page.getByTestId("setup-next").click();
   await page.getByTestId("setup-structure-by-phase").check();
   await page.getByTestId("setup-next").click();
   await page.getByTestId("setup-back").click();
   await page.getByTestId("setup-back").click();
-  await expect(page.getByTestId("setup-language")).toHaveValue("ja");
+  await expect(page.getByTestId("setup-ui-language")).toHaveValue("ja");
   await expect(page.getByTestId("setup-root-docs")).toBeChecked();
   await page.getByTestId("setup-next").click();
   await expect(page.getByTestId("setup-structure-by-phase")).toBeChecked();
@@ -57,21 +58,22 @@ test("an uninitialized project opens the four-step setup inside the test folder 
 test("the recommended browser setup creates docs/ only and validate finds it @CORE-MANUAL-A02", async ({ page, server, project }) => {
   const before = await readdir(project.root);
   await page.goto(server);
-  await page.getByTestId("setup-language").selectOption("ja");
+  await page.getByTestId("setup-ui-language").selectOption("ja");
   await expect(page.getByTestId("setup-root-docs")).toBeChecked();
   await page.getByTestId("setup-next").click();
   await expect(page.getByTestId("setup-structure-by-type")).toBeChecked();
   await expect(page.getByTestId("setup-numbered")).not.toBeChecked();
   await page.getByTestId("setup-next").click();
-  await page.getByTestId("setup-next").click();
+  await expect(page.getByTestId("setup-plugins").getByRole("listitem")).toHaveCount(4);
+  for (const name of ["tickets", "kanban", "wbs", "design"]) {
+    await expect(page.getByTestId("setup-plugins")).toContainText(`npm install @vellym/${name}`);
+  }
   for (const file of ["docs/vellym.config.yaml", "docs/VELLYM.md", "docs/index.yaml", "docs/.gitignore", "package.json", "docs/要求/_index.yaml"]) {
     await expect(page.getByTestId("setup-files-create")).toContainText(file);
   }
   // Go back one step and return: the choices are kept.
   await page.getByTestId("setup-back").click();
-  await page.getByTestId("setup-back").click();
   await expect(page.getByTestId("setup-structure-by-type")).toBeChecked();
-  await page.getByTestId("setup-next").click();
   await page.getByTestId("setup-next").click();
   await expect(page.getByTestId("setup-create")).toBeEnabled();
   expect(await readdir(project.root)).toEqual(before);
