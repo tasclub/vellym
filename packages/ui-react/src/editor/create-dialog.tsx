@@ -113,6 +113,7 @@ export function CreateDialog(props: {
 
   return <Dialog isOpen title={isPage ? t("createDialog.page") : t("createDialog.resource", { label: target.label })} dismissable={!busy}
     onClose={() => { if (!busy) props.onClose(); }}
+    headerActions={<Button icon className={styles.dialogClose} aria-label={t("structure.close")} disabled={busy} onClick={props.onClose}>×</Button>}
     actions={<>
       <Button onClick={props.onClose} disabled={busy}>{t("editor.cancel")}</Button>
       <Button tone="primary" type="submit" form="create-dialog-form" disabled={busy || conflict || choiceMissing || (!!name.trim() && !validFileName)}>
@@ -121,7 +122,6 @@ export function CreateDialog(props: {
     </>}>
     <form id="create-dialog-form" className={`${styles.form} ${createStyles.form}`} data-testid="create-dialog" noValidate
       onSubmit={event => { event.preventDefault(); void create(); }}>
-      <Button icon className={styles.dialogClose} aria-label={t("structure.close")} disabled={busy} onClick={props.onClose}>×</Button>
       {entries.length > 0 && <fieldset className={styles.choiceGroup} disabled={busy}>
         <legend>{t("templateAdd.chooseTemplate")}</legend>
         <div className={`${styles.choiceList} ${createStyles.templates}`}>

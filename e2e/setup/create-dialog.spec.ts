@@ -42,23 +42,44 @@ test("one create action opens a blank page for editing at the displayed path", a
   expect(parse(await readFile(path.join(project.content, "review/chosen.yaml"), "utf8")).metadata.title).toBe("Changed title");
 });
 
-test("template names only fill an empty name; existing paths block creation and edits recover", async ({ page, server }) => {
+test("template names only fill an empty name; existing paths block creation and edits recover", async ({ page, server }, testInfo) => {
+  await page.setViewportSize({ width: 1280, height: 600 });
   await page.goto(server);
   await page.getByRole("button", { name: "New", exact: true }).click();
   await page.getByRole("menuitem", { name: "Page", exact: true }).click();
   const dialog = page.getByRole("dialog");
   const name = dialog.getByRole("textbox", { name: "Name Required", exact: true });
+  const bounds = await dialog.boundingBox();
+  expect(bounds).not.toBeNull();
+  expect(bounds).toMatchObject({ width: 560, height: 536 });
   await page.getByTestId("create-option-decision").check();
+  expect(await dialog.boundingBox()).toEqual(bounds);
   await expect(name).not.toBeEmpty();
   await name.fill("Keep this");
+  expect(await dialog.boundingBox()).toEqual(bounds);
   await page.getByTestId("create-option-roadmap").check();
+  expect(await dialog.boundingBox()).toEqual(bounds);
   await expect(name).toHaveValue("Keep this");
   await dialog.getByRole("textbox", { name: "File name", exact: true }).fill("topic");
   await expect(dialog.getByRole("alert")).toHaveText("A file with the same name already exists.");
+  expect(await dialog.boundingBox()).toEqual(bounds);
   await expect(dialog.getByRole("button", { name: "Create", exact: true })).toBeDisabled();
   await dialog.getByRole("textbox", { name: "File name", exact: true }).fill("new-topic");
   await expect(dialog.getByRole("alert")).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: "Create", exact: true })).toBeEnabled();
+  const heading = dialog.getByRole("heading");
+  const close = dialog.getByRole("button", { name: "Close", exact: true });
+  const submit = dialog.getByRole("button", { name: "Create", exact: true });
+  const fixedBounds = await Promise.all([heading.boundingBox(), close.boundingBox(), submit.boundingBox()]);
+  const scrollTop = await page.getByTestId("create-dialog").evaluate(form => {
+    const body = form.parentElement!;
+    body.scrollTop = body.scrollHeight;
+    return body.scrollTop;
+  });
+  expect(scrollTop).toBeGreaterThan(0);
+  expect(await Promise.all([heading.boundingBox(), close.boundingBox(), submit.boundingBox()])).toEqual(fixedBounds);
+  expect(await dialog.boundingBox()).toEqual(bounds);
+  await page.screenshot({ path: testInfo.outputPath("fixed-dialog.png") });
 });
 
 test("server conflicts stay under the file name without closing the dialog", async ({ context, server, project }) => {

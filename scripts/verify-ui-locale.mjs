@@ -182,7 +182,7 @@ try {
   await scan("ticket detail");
 
   await open("/en/pages/tracker/");
-  await view("Tracker settings");
+  await tab.locator('button[class*="_segment_"]').filter({ hasText: /^Settings$/ }).click();
   await scan("tracker settings");
 
   await tab.getByRole("button", { name: /^Changes \(/ }).first().click();

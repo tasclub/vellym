@@ -155,12 +155,9 @@ export function TokensDialog({ locale, api, resolve, onClose }: {
       })}
     </ul>;
   };
-  return <Dialog isOpen title={t("tokensList")} dismissable={!confirm} onClose={() => { if (!confirm) onClose(); }}>
+  return <Dialog actions={<button ref={close} type="button" data-testid="design-tokens-close" onClick={onClose}>{t("closeDialog")}</button>} isOpen size="large" title={t("tokensList")} dismissable={!confirm} onClose={() => { if (!confirm) onClose(); }}>
     <div ref={dialog} className="design-dialog" data-testid="design-tokens-dialog"
       onKeyDown={event => { if (isImeComposing(event)) return; if (event.key === "Escape" && confirm) { event.stopPropagation(); done(); } }}>
-      <div className="design-section-head">
-        <button ref={close} type="button" data-testid="design-tokens-close" onClick={onClose}>{t("closeDialog")}</button>
-      </div>
       {editable && <form className="design-field-grid design-token-add" data-testid="design-token-add-form" noValidate
         onSubmit={event => { event.preventDefault(); addToken(); }}>
         <div className="design-field">

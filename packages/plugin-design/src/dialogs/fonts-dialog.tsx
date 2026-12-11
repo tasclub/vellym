@@ -28,11 +28,8 @@ export function FontsDialog({ locale, api, onClose }: { locale: "ja" | "en"; api
   const chosen = catalog?.find(entry => entry.family === family);
   const pick = (name: string) => { setFamily(name); setWeights([]); setBytes(undefined); setMessage(""); };
   const run = async (task: () => Promise<void>) => { setBusy(true); setMessage(""); try { await task(); } finally { setBusy(false); } };
-  return <Dialog isOpen title={t("fontsTitle")} dismissable={!busy} onClose={() => { if (!busy) onClose(); }}>
+  return <Dialog actions={<button type="button" data-testid="design-fonts-close" disabled={busy} onClick={onClose}>{t("closeDialog")}</button>} isOpen size="large" title={t("fontsTitle")} dismissable={!busy} onClose={() => { if (!busy) onClose(); }}>
     <div className="design-dialog" data-testid="design-fonts-dialog">
-      <div className="design-section-head">
-        <button type="button" data-testid="design-fonts-close" disabled={busy} onClick={onClose}>{t("closeDialog")}</button>
-      </div>
       <h3 className="design-subheading">{t("fontsSaved")}</h3>
       {api.families.length ? <ul className="design-override-list">{api.families.map(name => <li key={name} data-testid={`design-font-saved-${name}`}>
         <span style={{ fontFamily: JSON.stringify(name) }}>{name}</span>

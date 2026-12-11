@@ -134,21 +134,13 @@ export function AddFromTemplateDialog(props: {
 
   return <Dialog isOpen title={title}
     onClose={() => { if (!busy) closeDialog(); }} dismissable={!busy}
+    headerActions={<Button icon className={structureStyles.dialogClose} aria-label={t("structure.close")} disabled={busy} onClick={closeDialog}>×</Button>}
     actions={<>
       <Button onClick={closeDialog} disabled={busy}>{t("templateAdd.cancel")}</Button>
       <Button tone="primary" data-testid="template-add-create" onClick={() => void create()}
         disabled={!plan || planStale || busy || conflict}>{t("templateAdd.create")}</Button>
     </>}>
     <div data-testid="template-add-dialog" className={structureStyles.form}>
-      <Button
-        icon
-        className={structureStyles.dialogClose}
-        aria-label={t("structure.close")}
-        disabled={busy}
-        onClick={closeDialog}
-      >
-        ×
-      </Button>
       {props.folderChoices && <label className={structureStyles.field}>
         <span>{t("plugin.createDestination")}</span>
         <select value={props.folder} disabled={creating || conflict} onChange={event => {

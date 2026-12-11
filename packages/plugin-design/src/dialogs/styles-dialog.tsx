@@ -25,12 +25,9 @@ export function StylesDialog({ locale, styles, usage, editable, onRename, onDele
   /** The confirmation goes: focus stays in the dialog (on its close button), so Escape still closes it. */
   const done = () => { setConfirm(undefined); requestAnimationFrame(() => { if (!dialog.current?.contains(document.activeElement)) close.current?.focus(); }); };
   const names = Object.keys(styles).sort((a, b) => a.localeCompare(b));
-  return <Dialog isOpen title={t("stylesList")} dismissable={!confirm} onClose={() => { if (!confirm) onClose(); }}>
+  return <Dialog actions={<button ref={close} type="button" data-testid="design-styles-close" onClick={onClose}>{t("closeDialog")}</button>} isOpen size="large" title={t("stylesList")} dismissable={!confirm} onClose={() => { if (!confirm) onClose(); }}>
     <div ref={dialog} className="design-dialog" data-testid="design-styles-dialog"
       onKeyDown={event => { if (isImeComposing(event)) return; if (event.key === "Escape" && confirm) { event.stopPropagation(); done(); } }}>
-      <div className="design-section-head">
-        <button ref={close} type="button" data-testid="design-styles-close" onClick={onClose}>{t("closeDialog")}</button>
-      </div>
       {names.length ? <ul className="design-style-list">
         {names.map(name => <li key={name} data-testid={`design-style-row-${name}`}>
           <Swatch style={styles[name]!} />

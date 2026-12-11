@@ -19,11 +19,8 @@ export function ExportDialog({ locale, hasSelection, initial, busy, error, onExp
   const [choice, setChoice] = useState<ExportChoice>({ format: initial.format === "png" || initial.format === "pdf" ? initial.format : "svg", scale: initial.scale && initial.scale > 0 ? initial.scale : 1,
     range: hasSelection ? "selection" : "page", embedImages: true, embedFonts: true });
   const set = (patch: Partial<ExportChoice>) => setChoice(previous => ({ ...previous, ...patch }));
-  return <Dialog isOpen title={t("exportTitle")} dismissable={!busy} onClose={() => { if (!busy) onClose(); }}>
+  return <Dialog actions={<><Button data-testid="design-export-close" disabled={busy} onClick={onClose}>{t("closeDialog")}</Button><Button tone="primary" data-testid="design-export-run" disabled={busy} onClick={() => onExport(choice)}>{t("exportRun")}</Button></>} isOpen size="large" title={t("exportTitle")} dismissable={!busy} onClose={() => { if (!busy) onClose(); }}>
     <div className="design-dialog" data-testid="design-export-dialog">
-      <div className="design-section-head design-export-head">
-        <Button data-testid="design-export-close" disabled={busy} onClick={onClose}>{t("closeDialog")}</Button>
-      </div>
       <div className="design-field-grid">
         <div className="design-field">
           <label htmlFor="design-export-format">{t("exportFormat")}</label>
@@ -61,9 +58,6 @@ export function ExportDialog({ locale, hasSelection, initial, busy, error, onExp
       </div>
       {choice.format === "pdf" && <p className="design-inspector-note" data-testid="design-export-pdf-note">{t("exportPdfNote")}</p>}
       {error && <p role="alert" data-testid="design-export-error">{error}</p>}
-      <div className="design-checks">
-        <Button tone="primary" data-testid="design-export-run" disabled={busy} onClick={() => onExport(choice)}>{t("exportRun")}</Button>
-      </div>
     </div>
   </Dialog>;
 }

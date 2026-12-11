@@ -10,18 +10,52 @@
   }
 
   .modal {
-    width: min(100%, 520px);
-    max-height: min(80vh, 720px);
-    overflow: auto;
+    max-width: 100%;
+  }
+
+  .small {
+    width: 420px;
+    max-height: calc(100vh - 64px);
+  }
+
+  .medium {
+    width: 560px;
+    height: min(640px, calc(100vh - 64px));
+  }
+
+  .large {
+    width: min(880px, calc(100vw - 64px));
+    height: min(720px, calc(100vh - 64px));
   }
 
   .dialog {
+    box-sizing: border-box;
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    max-height: inherit;
     padding: var(--space-5);
     border: var(--border-width) solid var(--border-strong);
     border-radius: var(--radius-sm);
     background: var(--surface-raised);
     box-shadow: var(--shadow-overlay);
     outline: none;
+  }
+
+  .body {
+    min-height: 0;
+    flex: 1;
+    overflow: auto;
+  }
+  .small .body { flex: 0 1 auto; }
+
+  .header {
+    display: flex;
+    flex: 0 0 auto;
+    align-items: flex-start;
+    justify-content: space-between;
+    gap: var(--gap-inline);
+    margin-bottom: var(--gap-block);
   }
 
   .dialog p {
@@ -31,12 +65,13 @@
   }
 
   .title {
-    margin: 0 0 var(--gap-block);
+    margin: 0;
     font-size: var(--text-heading);
   }
 
   .actions {
     display: flex;
+    flex: 0 0 auto;
     flex-wrap: wrap;
     justify-content: flex-end;
     gap: var(--gap-inline);
