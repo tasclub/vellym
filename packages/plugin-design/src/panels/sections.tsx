@@ -1,3 +1,4 @@
+import { Button } from "@vellym/plugin-api/ui";
 import type { ReactNode } from "react";
 import type { DesignComponentSpec, DesignNode } from "../model/types.js";
 import type { ComponentShape } from "../edit/operations.js";
@@ -261,9 +262,9 @@ registerSection({
     <h2 id="design-section-boards">{t(context, "sectionBoards")}</h2>
     {context.boards.length ? <ul className="design-board-list">
       {context.boards.map(board => <li key={board.name}>
-        <button type="button" data-testid={`design-inspector-board-${board.name}`} onClick={() => context.selectBoard(board.name)}>
+        <Button type="button" data-testid={`design-inspector-board-${board.name}`} onClick={() => context.selectBoard(board.name)}>
           <span>{board.title}</span><span className="design-token-value">{board.width ?? "?"}×{board.height ?? "?"}</span>
-        </button>
+        </Button>
       </li>)}
     </ul> : <p>{t(context, "noBoards")}</p>}
   </section>

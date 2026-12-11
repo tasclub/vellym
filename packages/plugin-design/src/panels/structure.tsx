@@ -23,12 +23,12 @@ registerSection({
       <div className="design-checks" role="group" aria-label={t(context, "sectionStructure")}>
         <Button type="button" data-testid="design-group" aria-keyshortcuts="Control+G" onClick={api.group}>{t(context, "groupSelection")}</Button>
         <Button type="button" data-testid="design-frame-around" aria-keyshortcuts="Control+Alt+G" onClick={api.frame}>{t(context, "frameSelection")}</Button>
-        {(single?.type === "group" || single?.type === "boolean") && <button type="button" data-testid="design-ungroup"
-          aria-keyshortcuts="Shift+Control+G" onClick={api.ungroup}>{t(context, "ungroupSelection")}</button>}
-        {several && BOOLEAN_OPERATIONS.map(operation => <button key={operation} type="button" data-testid={`design-boolean-${operation}`}
-          onClick={() => api.boolean(operation)}>{t(context, OPERATION_LABEL[operation])}</button>)}
-        {several && <button type="button" data-testid="design-mask" aria-keyshortcuts="Control+Alt+M" onClick={api.mask}>{t(context, "useAsMask")}</button>}
-        {single?.mask && <button type="button" data-testid="design-unmask" onClick={() => api.clearMask(context.targets[0]!.board, single.id)}>{t(context, "removeMask")}</button>}
+        {(single?.type === "group" || single?.type === "boolean") && <Button type="button" data-testid="design-ungroup"
+          aria-keyshortcuts="Shift+Control+G" onClick={api.ungroup}>{t(context, "ungroupSelection")}</Button>}
+        {several && BOOLEAN_OPERATIONS.map(operation => <Button key={operation} type="button" data-testid={`design-boolean-${operation}`}
+          onClick={() => api.boolean(operation)}>{t(context, OPERATION_LABEL[operation])}</Button>)}
+        {several && <Button type="button" data-testid="design-mask" aria-keyshortcuts="Control+Alt+M" onClick={api.mask}>{t(context, "useAsMask")}</Button>}
+        {single?.mask && <Button type="button" data-testid="design-unmask" onClick={() => api.clearMask(context.targets[0]!.board, single.id)}>{t(context, "removeMask")}</Button>}
       </div>
     </section>;
   }

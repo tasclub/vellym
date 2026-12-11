@@ -1,3 +1,4 @@
+import { Button } from "@vellym/plugin-api/ui";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { BoardView, type CanvasRendererData, type NodeEvent } from "../render/board-view.js";
@@ -16,7 +17,7 @@ export function Presentation({ data, start, order, context, fontsCss, locale, on
 }) {
   const t = (key: keyof typeof designText) => designText[key][locale === "ja" ? "ja" : "en"];
   const dialog = useRef<HTMLDialogElement>(null);
-  const close = useRef<HTMLButtonElement>(null);
+  const close = useRef<HTMLSpanElement>(null);
   const dismiss = () => {
     // Release native modal inertness before CanvasScreen restores the trigger focus.
     dialog.current?.close();
@@ -47,7 +48,7 @@ export function Presentation({ data, start, order, context, fontsCss, locale, on
   }, [data.boards, context]);
   useLayoutEffect(() => {
     dialog.current?.showModal();
-    close.current?.focus();
+    close.current?.querySelector("button")?.focus();
     const resize = () => setSize({ width: window.innerWidth, height: window.innerHeight });
     window.addEventListener("resize", resize);
     const query = matchMedia("(prefers-reduced-motion: reduce)");
@@ -181,8 +182,8 @@ export function Presentation({ data, start, order, context, fontsCss, locale, on
     }}
     style={{ position: "fixed", inset: 0, margin: 0, padding: 0, border: 0, maxWidth: "none", maxHeight: "none",
       width: "100vw", height: "100vh", overflow: "hidden", background: "#111827", color: "#fff" }}>
-    <button ref={close} type="button" data-testid="design-presentation-close" onPointerDown={event => event.stopPropagation()}
-      onClick={dismiss} style={{ position: "absolute", right: 4, top: 2, zIndex: 100, color: "#111827", background: "#fff" }}>{t("closePresentation")}</button>
+    <span ref={close}><Button type="button" data-testid="design-presentation-close" onPointerDown={event => event.stopPropagation()}
+      onClick={dismiss} style={{ position: "absolute", right: 4, top: 2, zIndex: 100 }}>{t("closePresentation")}</Button></span>
     <span role="status" style={{ position: "absolute", left: 8, top: 4, zIndex: 100 }}>{notice}</span>
     {[...visible, ...old].map(layer => {
       const leaving = old.includes(layer);

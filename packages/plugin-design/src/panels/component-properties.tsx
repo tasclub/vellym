@@ -1,3 +1,4 @@
+import { Button } from "@vellym/plugin-api/ui";
 import { isImeComposing } from "../keyboard.js";
 import { useEffect, useId, useState } from "react";
 import type { ComponentProperty, DesignNode } from "../model/types.js";
@@ -88,7 +89,7 @@ function ComponentSection({ context }: { context: InspectorContext }) {
         </div>)}
       </div>
       {context.editable && <div className="design-checks">
-        <button type="button" data-testid="design-variant-duplicate" onClick={() => api.duplicate(target.board)}>{t(context, "duplicateVariant")}</button>
+        <Button type="button" data-testid="design-variant-duplicate" onClick={() => api.duplicate(target.board)}>{t(context, "duplicateVariant")}</Button>
       </div>}
     </>}
     <h3 className="design-subheading">{t(context, "propertiesHeading")}</h3>

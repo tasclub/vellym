@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
-import { Dialog } from "@vellym/plugin-api/ui";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Button, Dialog } from "@vellym/plugin-api/ui";
 import { designText } from "../i18n.js";
 import type { FontsApi } from "../canvas/use-fonts.js";
 import { TextInput } from "../panels/component-properties.js";
@@ -21,6 +21,7 @@ export function FontsDialog({ locale, api, onClose }: { locale: "ja" | "en"; api
   const [family, setFamily] = useState<string>(), [weights, setWeights] = useState<number[]>([]);
   const [bytes, setBytes] = useState<number>(), [message, setMessage] = useState(""), [busy, setBusy] = useState(false);
   const [local, setLocal] = useState<{ file?: File; family: string; weight: number }>({ family: "", weight: 400 });
+  const fileField = useRef<HTMLInputElement>(null);
   // The list is loaded only when the dialog opens (about 2,000 families).
   useEffect(() => { void import("../fonts/google-fonts.json").then(module => setCatalog((module.default ?? module) as unknown as CatalogEntry[])); }, []);
   const matches = useMemo(() => (catalog ?? []).filter(entry => (!query || entry.family.toLowerCase().includes(query.toLowerCase()))
@@ -28,7 +29,7 @@ export function FontsDialog({ locale, api, onClose }: { locale: "ja" | "en"; api
   const chosen = catalog?.find(entry => entry.family === family);
   const pick = (name: string) => { setFamily(name); setWeights([]); setBytes(undefined); setMessage(""); };
   const run = async (task: () => Promise<void>) => { setBusy(true); setMessage(""); try { await task(); } finally { setBusy(false); } };
-  return <Dialog actions={<button type="button" data-testid="design-fonts-close" disabled={busy} onClick={onClose}>{t("closeDialog")}</button>} isOpen size="large" title={t("fontsTitle")} dismissable={!busy} onClose={() => { if (!busy) onClose(); }}>
+  return <Dialog actions={<Button type="button" data-testid="design-fonts-close" disabled={busy} onClick={onClose}>{t("closeDialog")}</Button>} isOpen size="large" title={t("fontsTitle")} dismissable={!busy} onClose={() => { if (!busy) onClose(); }}>
     <div className="design-dialog" data-testid="design-fonts-dialog">
       <h3 className="design-subheading">{t("fontsSaved")}</h3>
       {api.families.length ? <ul className="design-override-list">{api.families.map(name => <li key={name} data-testid={`design-font-saved-${name}`}>
@@ -66,22 +67,24 @@ export function FontsDialog({ locale, api, onClose }: { locale: "ja" | "en"; api
               onChange={event => { setBytes(undefined); setWeights(list => event.target.checked ? [...list, weight].sort((a, b) => a - b) : list.filter(w => w !== weight)); }} />{weight}</label>)}
           </div>
           <div className="design-checks">
-            <button type="button" data-testid="design-font-size" disabled={!weights.length || busy} onClick={() => { void run(async () => {
+            <Button type="button" data-testid="design-font-size" disabled={!weights.length || busy} onClick={() => { void run(async () => {
               const result = await api.googleSize(chosen.family, weights);
               if (result.ok) setBytes(result.data.totalBytes); else setMessage(result.message);
-            }); }}>{t("fontsCheckSize")}</button>
+            }); }}>{t("fontsCheckSize")}</Button>
             {bytes !== undefined && <span data-testid="design-font-bytes">{t("fontsTotal").replace("{size}", size(bytes))}</span>}
-            <button type="button" data-testid="design-font-add" disabled={bytes === undefined || busy} onClick={() => { void run(async () => {
+            <Button type="button" data-testid="design-font-add" disabled={bytes === undefined || busy} onClick={() => { void run(async () => {
               const result = await api.addGoogle(chosen.family, weights);
               if (!result.ok) setMessage(result.message); else { setFamily(undefined); setBytes(undefined); }
-            }); }}>{t("fontsAdd")}</button>
+            }); }}>{t("fontsAdd")}</Button>
           </div>
         </div>}
         <h3 className="design-subheading">{t("fontsLocal")}</h3>
         <div className="design-field-grid">
           <div className="design-field">
-            <label htmlFor="design-font-file">{t("fontsFile")}</label>
-            <input id="design-font-file" type="file" data-testid="design-font-file" accept=".woff2,.woff,.ttf,.otf"
+            <span className="design-field-label">{t("fontsFile")}</span>
+            <Button data-testid="design-font-file-pick" onClick={() => fileField.current?.click()}>{t("fontsChooseFile")}</Button>
+            <span className="design-token-value" data-testid="design-font-file-name">{local.file?.name || t("tokensImportNone")}</span>
+            <input ref={fileField} id="design-font-file" type="file" data-testid="design-font-file" accept=".woff2,.woff,.ttf,.otf" hidden aria-label={t("fontsFile")}
               onChange={event => { const file = event.target.files?.[0]; setLocal(previous => ({ ...previous, file, family: previous.family || file?.name.replace(/\.[^.]+$/, "") || "" })); }} />
           </div>
           <TextInput label={t("fontsFamilyName")} value={local.family} testId="design-font-family" onCommit={value => setLocal(previous => ({ ...previous, family: value }))} />
@@ -93,10 +96,10 @@ export function FontsDialog({ locale, api, onClose }: { locale: "ja" | "en"; api
           </div>
         </div>
         <div className="design-checks">
-          <button type="button" data-testid="design-font-upload" disabled={!local.file || !local.family || busy} onClick={() => { void run(async () => {
+          <Button type="button" data-testid="design-font-upload" disabled={!local.file || !local.family || busy} onClick={() => { void run(async () => {
             const result = await api.addLocal(local.file!, local.family, local.weight);
             if (!result.ok) setMessage(result.message); else setLocal({ family: "", weight: 400 });
-          }); }}>{t("fontsUpload")}</button>
+          }); }}>{t("fontsUpload")}</Button>
         </div>
       </>}
       {message && <p role="alert" className="design-inspector-note">{message}</p>}

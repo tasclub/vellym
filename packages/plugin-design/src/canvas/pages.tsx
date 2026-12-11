@@ -1,3 +1,4 @@
+import { Button } from "@vellym/plugin-api/ui";
 import { isImeComposing } from "../keyboard.js";
 import { useEffect, useRef, useState } from "react";
 import type { DesignPage } from "../edit/operations.js";
@@ -16,8 +17,8 @@ export function Pages({ pages, active, onChange, locale, editable = false, onAdd
   const [renaming, setRenaming] = useState<string>();
   const [confirm, setConfirm] = useState<string>();
   const [dragging, setDragging] = useState<string>();
-  const list = useRef<HTMLDivElement>(null), cancel = useRef<HTMLButtonElement>(null);
-  useEffect(() => { if (confirm) cancel.current?.focus(); }, [confirm]);
+  const list = useRef<HTMLDivElement>(null), cancel = useRef<HTMLSpanElement>(null);
+  useEffect(() => { if (confirm) cancel.current?.querySelector("button")?.focus(); }, [confirm]);
   const pending = useRef(0);
   const focusTab = (id: string) => {
     cancelAnimationFrame(pending.current);
@@ -38,7 +39,7 @@ export function Pages({ pages, active, onChange, locale, editable = false, onAdd
   return <div className="design-pages">
     <div className="design-section-head">
       <h2 id="design-pages-heading">{t("pages")}</h2>
-      {editable && onAdd && <button type="button" data-testid="design-page-add" aria-label={t("addPage")} onClick={onAdd}>＋</button>}
+      {editable && onAdd && <Button type="button" data-testid="design-page-add" aria-label={t("addPage")} onClick={onAdd}>＋</Button>}
     </div>
     {pages.length ? <div ref={list} role="tablist" aria-labelledby="design-pages-heading" aria-orientation="vertical" data-testid="design-pages">
       {pages.map((page, index) => renaming === page.id
@@ -88,16 +89,16 @@ export function Pages({ pages, active, onChange, locale, editable = false, onAdd
             (event.currentTarget.parentElement?.children[next] as HTMLElement)?.focus();
           }} onClick={() => onChange(page.id)}>{page.title ?? page.id}</button>)}
     </div> : <p className="design-inspector-empty">{t("noPages")}</p>}
-    {editable && onDelete && activePage && pages.length > 1 && <button type="button" className="design-inline-button design-page-delete"
+    {editable && onDelete && activePage && pages.length > 1 && <Button type="button" className="design-page-delete"
       data-testid="design-page-delete" onClick={() => remove(activePage.id)}>
-      {t("deletePage").replace("{name}", activePage.title ?? activePage.id)}</button>}
+      {t("deletePage").replace("{name}", activePage.title ?? activePage.id)}</Button>}
     {confirm && <div className="design-confirm design-page-confirm" role="alertdialog" aria-modal="false" aria-labelledby="design-page-confirm-text"
       data-testid="design-page-confirm" onKeyDown={event => { if (isImeComposing(event)) return; if (event.key === "Escape") { event.stopPropagation(); setConfirm(undefined); } }}>
       <p id="design-page-confirm-text">{t("deletePageConfirm")
         .replace("{name}", pages.find(page => page.id === confirm)?.title ?? confirm).replace("{count}", String(boardCount?.(confirm) ?? 0))}</p>
       <div>
-        <button ref={cancel} type="button" data-testid="design-page-confirm-cancel" onClick={() => setConfirm(undefined)}>{t("cancel")}</button>
-        <button type="button" data-testid="design-page-confirm-ok" onClick={() => { const id = confirm; setConfirm(undefined); onDelete?.(id); }}>{t("deleteConfirm")}</button>
+        <span ref={cancel}><Button type="button" data-testid="design-page-confirm-cancel" onClick={() => setConfirm(undefined)}>{t("cancel")}</Button></span>
+        <Button type="button" data-testid="design-page-confirm-ok" onClick={() => { const id = confirm; setConfirm(undefined); onDelete?.(id); }}>{t("deleteConfirm")}</Button>
       </div>
     </div>}
   </div>;

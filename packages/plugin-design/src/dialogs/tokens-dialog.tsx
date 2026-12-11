@@ -1,6 +1,6 @@
 import { isImeComposing } from "../keyboard.js";
 import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Dialog } from "@vellym/plugin-api/ui";
+import { Button, Dialog } from "@vellym/plugin-api/ui";
 import { designText } from "../i18n.js";
 import { readTokens } from "../tokens/dtcg.js";
 import { EDITABLE_TYPES, checkValue, getToken, hexFromColor, modeValue, textOf, validPath, type Doc, type EditableType } from "../tokens/edit.js";
@@ -99,8 +99,8 @@ export function TokensDialog({ locale, api, resolve, onClose }: {
   const [confirm, setConfirm] = useState<string>();
   const [axis, setAxis] = useState("theme");
   const [importing, setImporting] = useState<ImportCheck>();
-  const dialog = useRef<HTMLDivElement>(null), close = useRef<HTMLButtonElement>(null);
-  const done = () => { setConfirm(undefined); requestAnimationFrame(() => { if (!dialog.current?.contains(document.activeElement)) close.current?.focus(); }); };
+  const dialog = useRef<HTMLDivElement>(null), close = useRef<HTMLSpanElement>(null);
+  const done = () => { setConfirm(undefined); requestAnimationFrame(() => { if (!dialog.current?.contains(document.activeElement)) close.current?.querySelector("button")?.focus(); }); };
   // Numbers in names in their order (step-2 before step-10).
   const tokens = readTokens(api.tokenDoc ?? {}).sort((a, b) => a.path.localeCompare(b.path, undefined, { numeric: true }));
   const editable = api.editable;
@@ -137,7 +137,7 @@ export function TokensDialog({ locale, api, resolve, onClose }: {
             setExpanded(undefined);
             requestAnimationFrame(() => dialog.current?.querySelector<HTMLElement>(`[data-testid="design-token-toggle-${CSS.escape(token.path)}"]`)?.focus());
           }}>
-        {editable && <button type="button" data-testid={`design-token-delete-${token.path}`} onClick={() => setConfirm(token.path)}>{t("styleDelete")}</button>}
+        {editable && <Button type="button" data-testid={`design-token-delete-${token.path}`} onClick={() => setConfirm(token.path)}>{t("styleDelete")}</Button>}
         <div className="design-field-grid">
           <ValueInput t={t} type={token.type} value={token.value} label={t("tokenValue")} testId={`design-token-value-${token.path}`} editable={editable}
             onCommit={value => { void api.update(token.path, { $value: value }); }} />
@@ -155,7 +155,7 @@ export function TokensDialog({ locale, api, resolve, onClose }: {
       })}
     </ul>;
   };
-  return <Dialog actions={<button ref={close} type="button" data-testid="design-tokens-close" onClick={onClose}>{t("closeDialog")}</button>} isOpen size="large" title={t("tokensList")} dismissable={!confirm} onClose={() => { if (!confirm) onClose(); }}>
+  return <Dialog actions={<span ref={close}><Button type="button" data-testid="design-tokens-close" onClick={onClose}>{t("closeDialog")}</Button></span>} isOpen size="large" title={t("tokensList")} dismissable={!confirm} onClose={() => { if (!confirm) onClose(); }}>
     <div ref={dialog} className="design-dialog" data-testid="design-tokens-dialog"
       onKeyDown={event => { if (isImeComposing(event)) return; if (event.key === "Escape" && confirm) { event.stopPropagation(); done(); } }}>
       {editable && <form className="design-field-grid design-token-add" data-testid="design-token-add-form" noValidate
@@ -183,24 +183,24 @@ export function TokensDialog({ locale, api, resolve, onClose }: {
             onChange={event => setNewValue(event.target.value)} />
         </div>
         <div className="design-field design-token-add-actions">
-          <button type="submit" data-testid="design-token-add">{t("tokenAdd")}</button>
+          <Button type="submit" data-testid="design-token-add">{t("tokenAdd")}</Button>
         </div>
         {addError && <p id="design-token-add-error" role="alert" className="design-field-error" data-testid="design-token-add-error">{t(addError)}</p>}
       </form>}
       {tokens.length ? tree([]) : <p className="design-inspector-note">{t("noTokensYet")}</p>}
       <h3 className="design-subheading">{t("tokensImportExport")}</h3>
       <div className="design-checks">
-        <button type="button" data-testid="design-tokens-export-json" disabled={!api.tokenDoc}
-          onClick={() => download(api.tokenPath?.split("/").at(-1) ?? "tokens.tokens.json", `${JSON.stringify(api.tokenDoc ?? {}, null, 2)}\n`, "application/json")}>{t("tokensExportJson")}</button>
-        {api.resolverDoc && <button type="button" data-testid="design-tokens-export-resolver"
-          onClick={() => download(api.resolverPath?.split("/").at(-1) ?? "tokens.resolver.json", `${JSON.stringify(api.resolverDoc, null, 2)}\n`, "application/json")}>{t("tokensExportResolver")}</button>}
-        <button type="button" data-testid="design-tokens-export-css" disabled={!api.tokenDoc}
-          onClick={() => download("tokens.css", `${tokensCss(api.tokenDoc, api.resolverDoc, api.files, api.resolverPath)}\n`, "text/css")}>{t("tokensExportCss")}</button>
+        <Button type="button" data-testid="design-tokens-export-json" disabled={!api.tokenDoc}
+          onClick={() => download(api.tokenPath?.split("/").at(-1) ?? "tokens.tokens.json", `${JSON.stringify(api.tokenDoc ?? {}, null, 2)}\n`, "application/json")}>{t("tokensExportJson")}</Button>
+        {api.resolverDoc && <Button type="button" data-testid="design-tokens-export-resolver"
+          onClick={() => download(api.resolverPath?.split("/").at(-1) ?? "tokens.resolver.json", `${JSON.stringify(api.resolverDoc, null, 2)}\n`, "application/json")}>{t("tokensExportResolver")}</Button>}
+        <Button type="button" data-testid="design-tokens-export-css" disabled={!api.tokenDoc}
+          onClick={() => download("tokens.css", `${tokensCss(api.tokenDoc, api.resolverDoc, api.files, api.resolverPath)}\n`, "text/css")}>{t("tokensExportCss")}</Button>
       </div>
       {editable && <div className="design-field">
         <span className="design-field-label">{t("tokensImport")}</span>
         <span className="design-token-file">
-          <button type="button" data-testid="design-tokens-import-pick" onClick={() => fileField.current?.click()}>{t("tokensImportPick")}</button>
+          <Button type="button" data-testid="design-tokens-import-pick" onClick={() => fileField.current?.click()}>{t("tokensImportPick")}</Button>
           <span data-testid="design-tokens-import-name">{fileName || t("tokensImportNone")}</span>
         </span>
         <input ref={fileField} id="design-tokens-import-file" type="file" accept=".json,application/json" data-testid="design-tokens-import-file" hidden
@@ -225,11 +225,11 @@ export function TokensDialog({ locale, api, resolve, onClose }: {
           </select>
         </li>)}</ul>
         <div className="design-checks">
-          <button type="button" data-testid="design-tokens-import-run" onClick={() => {
+          <Button type="button" data-testid="design-tokens-import-run" onClick={() => {
             const next = applyImport(api.tokenDoc ?? {}, importing.document, importing.rows);
             void api.importTokens(next).then(() => setImporting(undefined));
-          }}>{t("tokensImportRun")}</button>
-          <button type="button" data-testid="design-tokens-import-cancel" onClick={() => setImporting(undefined)}>{t("cancel")}</button>
+          }}>{t("tokensImportRun")}</Button>
+          <Button type="button" data-testid="design-tokens-import-cancel" onClick={() => setImporting(undefined)}>{t("cancel")}</Button>
         </div>
       </div>}
       <h3 className="design-subheading">{t("modesHeading")}</h3>
@@ -245,8 +245,8 @@ export function TokensDialog({ locale, api, resolve, onClose }: {
       {confirm && <div role="alertdialog" aria-modal="false" aria-labelledby="design-token-confirm-text" className="design-confirm" data-testid="design-token-confirm">
         <p id="design-token-confirm-text">{t("tokenDeleteConfirm").replace("{name}", confirm).replace("{count}", String(api.usage(confirm)))}</p>
         <div>
-          <button type="button" data-testid="design-token-confirm-cancel" onClick={done}>{t("cancel")}</button>
-          <button type="button" data-testid="design-token-confirm-ok" onClick={() => { void api.remove(confirm, resolve(confirm)); done(); }}>{t("deleteConfirm")}</button>
+          <Button type="button" data-testid="design-token-confirm-cancel" onClick={done}>{t("cancel")}</Button>
+          <Button type="button" data-testid="design-token-confirm-ok" onClick={() => { void api.remove(confirm, resolve(confirm)); done(); }}>{t("deleteConfirm")}</Button>
         </div>
       </div>}
     </div>

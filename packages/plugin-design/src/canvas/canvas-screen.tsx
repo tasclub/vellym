@@ -1,3 +1,4 @@
+import { Button } from "@vellym/plugin-api/ui";
 import { isImeComposing } from "../keyboard.js";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { DesignIcon } from "../panels/icons.js";
@@ -386,12 +387,12 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
       <ZoomControl navigation={navigation} selected={!!selected.length} t={t} />
       <button type="button" className="design-icon-button" data-testid="design-rulers-toggle" aria-pressed={rulers} aria-label={t("rulers")} title={t("rulers")}
         onClick={() => setRulers(value => !value)}><DesignIcon name="rulers" /></button>
-      <button type="button" data-testid="design-toggle-left-panel" aria-pressed={panelVisibility.left}
+      <Button type="button" data-testid="design-toggle-left-panel" aria-pressed={panelVisibility.left}
         aria-label={t("leftPanelToggle")} title={`${t("leftPanelToggle")} — ${t("panelToggleHint")}`}
-        onClick={() => setPanelVisibility(value => ({ ...value, left: !value.left }))}>{t("leftPanelToggle")}</button>
-      <button type="button" data-testid="design-toggle-right-panel" aria-pressed={panelVisibility.right}
+        onClick={() => setPanelVisibility(value => ({ ...value, left: !value.left }))}>{t("leftPanelToggle")}</Button>
+      <Button type="button" data-testid="design-toggle-right-panel" aria-pressed={panelVisibility.right}
         aria-label={t("rightPanelToggle")} title={`${t("rightPanelToggle")} — ${t("panelToggleHint")}`}
-        onClick={() => setPanelVisibility(value => ({ ...value, right: !value.right }))}>{t("rightPanelToggle")}</button>
+        onClick={() => setPanelVisibility(value => ({ ...value, right: !value.right }))}>{t("rightPanelToggle")}</Button>
       <ModeSwitch modifiers={resolution.modifiers} modes={shownModes} locale={locale} onChange={next => {
         setModes(next);
         const saved = context.getViewSettings?.();
@@ -425,9 +426,12 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
           ? t("deleteBoardConfirm").replace("{name}", saved.find(board => board.name === drawn.confirmDelete![0])?.title ?? drawn.confirmDelete[0]!)
           : t("deleteBoardsConfirm").replace("{count}", String(drawn.confirmDelete.length))}</p>
         <div>
-          <button ref={drawn.cancelDelete} type="button" data-testid="design-confirm-cancel"
-            onClick={() => { drawn.setConfirmDelete(undefined); navigation.viewport.current?.focus(); }}>{t("cancel")}</button>
-          <button type="button" data-testid="design-confirm-ok" onClick={() => { void drawn.deleteBoards(drawn.confirmDelete!); }}>{t("deleteConfirm")}</button>
+          {/* Button has no public ref prop; retain the drawing hook's focus target through its wrapper. */}
+          <span ref={element => { drawn.cancelDelete.current = element?.querySelector("button") ?? null; }}>
+            <Button type="button" data-testid="design-confirm-cancel"
+              onClick={() => { drawn.setConfirmDelete(undefined); navigation.viewport.current?.focus(); }}>{t("cancel")}</Button>
+          </span>
+          <Button type="button" data-testid="design-confirm-ok" onClick={() => { void drawn.deleteBoards(drawn.confirmDelete!); }}>{t("deleteConfirm")}</Button>
         </div>
       </div>}
       {/* A fixed slot: status text coming and going never re-wraps the toolbar (the canvas would move). */}

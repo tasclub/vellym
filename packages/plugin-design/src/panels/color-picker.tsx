@@ -1,3 +1,4 @@
+import { Button } from "@vellym/plugin-api/ui";
 import { isImeComposing } from "../keyboard.js";
 import { useEffect, useId, useRef, useState } from "react";
 import { HexAlphaColorPicker } from "react-colorful";
@@ -56,7 +57,7 @@ export function ColorField({ label, value, onCommit, tokens, resolve, testId, di
       onKeyDown={event => { if (isImeComposing(event)) return; if (event.key === "Escape") { event.stopPropagation(); close(); } }}>
       <HexAlphaColorPicker color={value && HEX.test(value) ? normalizeHex(value) : "#000000"}
         onChange={next => onCommit(next.toLowerCase(), true)} />
-      <button type="button" onClick={close}>{designText.closePresentation[locale]}</button>
+      <Button type="button" onClick={close}>{designText.closePresentation[locale]}</Button>
     </div>}
   </div>;
 }

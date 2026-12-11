@@ -1,3 +1,4 @@
+import { Button } from "@vellym/plugin-api/ui";
 import { useState, type KeyboardEvent } from "react";
 import { designText } from "../i18n.js";
 import { InspectorLocale } from "./fields/locale.js";
@@ -57,7 +58,7 @@ export function Inspector({ context, onTab, focusCanvas }: {
           data-testid={`design-tab-${id}`} onClick={() => setTab(id)} onKeyDown={event => keys(event, index)}>{t(label)}</button>)}
       </div>
       <div id="design-inspector-panel" role="tabpanel" aria-labelledby={`design-tab-${tab}`}>
-        {context.targets.length > 0 && <button type="button" title={t("backToBoardsHint")} onClick={() => { context.clearSelection(); setTab("design"); }}>{t("backToBoards")}</button>}
+        {context.targets.length > 0 && <Button type="button" className="design-back-to-boards" data-testid="design-back-to-boards" title={t("backToBoardsHint")} onClick={() => { context.clearSelection(); setTab("design"); }}>{t("backToBoards")}</Button>}
         {context.targets.length > 0 && <p className="design-inspector-summary" data-testid="design-inspector-summary">
           {context.targets.length === 1 ? name
             : t("selectedCount").replace("{count}", String(context.targets.length))}</p>}

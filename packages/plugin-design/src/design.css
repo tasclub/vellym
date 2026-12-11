@@ -178,6 +178,7 @@
 .design-inspector-tabs button { white-space: nowrap; padding-inline: var(--space-2); }
 .design-inspector-tabs button[aria-selected="true"] { border-bottom-color: var(--text-primary); font-weight: 700; }
 .design-inspector-summary, .design-inspector-empty { margin: var(--space-3) var(--space-4); color: var(--text-muted); }
+.design-back-to-boards { margin: var(--space-3) var(--space-4) 0; }
 .design-inspector-section { padding: var(--space-3) var(--space-4); border-bottom: var(--border-width) solid var(--border-strong); }
 .design-inspector-section h2 { margin: 0 0 var(--space-3); font-size: var(--text-body); }
 .design-field-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
@@ -391,6 +392,9 @@
 .design-page-tab[data-drop="true"]:hover { box-shadow: inset 0 -2px 0 #1d4ed8; }
 .design-page-delete { margin-top: var(--space-3); }
 .design-page-confirm { position: static; translate: none; margin-top: var(--space-3); }
+/* The 240px page panel cannot fit two padded text actions on one line. */
+.design-page-confirm > div { flex-direction: column; }
+.design-page-confirm > div > span > button { width: 100%; }
 /* A mask's clipped siblings: the wrapper itself is not a target (the masked layers and the mask are). */
 .design-mask { pointer-events: none; }
 .design-mask > * { pointer-events: auto; }

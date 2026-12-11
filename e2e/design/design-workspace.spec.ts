@@ -1,7 +1,7 @@
 import { execFileSync } from "node:child_process";
-import { mkdir, readdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { stringify } from "yaml";
+import { parse, stringify } from "yaml";
 import AxeBuilder from "@axe-core/playwright";
 import { test as base, expect, cliPath, openTreeRow } from "../fixtures.js";
 import type { Page } from "@playwright/test";
@@ -32,6 +32,166 @@ async function open(page: Page, topic: string) {
   await expect(page.getByTestId("design-canvas")).toBeVisible();
 }
 const box = async (page: Page, testId: string) => (await page.getByTestId(testId).boundingBox())!;
+
+const buttonsTest = test.extend({
+  project: async ({ project, locale }, use) => {
+    const config = parse(await readFile(project.config, "utf8"));
+    config.ui.language = locale === "ja-JP" ? "ja" : "en";
+    await writeFile(project.config, stringify(config));
+    const write = (file: string, kind: string, name: string, spec: unknown) =>
+      writeFile(path.join(project.content, `design/${file}.yaml`), stringify({
+        apiVersion: "vellym.tasclub.com/v1", kind, metadata: { name, title: name === "ws-canvas" ? "画面の設計" : name }, spec
+      }));
+    await write("canvas", "DesignCanvas", "ws-canvas", {
+      formatVersion: 1, pages: [{ id: "first", title: "First" }, { id: "second", title: "Second" }],
+      styles: "button-styles", tokens: { files: ["buttons.tokens.json"] }
+    });
+    await write("styles", "DesignStyles", "button-styles", { styles: { brand: { fills: [{ color: "#3366cc" }] } } });
+    await writeFile(path.join(project.content, "design/buttons.tokens.json"), JSON.stringify({
+      color: { brand: { $type: "color", $value: { colorSpace: "srgb", components: [0.2, 0.4, 0.8], alpha: 1 } } }
+    }));
+    await write("+boards/home", "DesignBoard", "home", {
+      canvas: "ws-canvas", page: "first", x: 40, y: 40,
+      root: { id: "root", type: "frame", width: 400, height: 300, fills: [{ color: "#ffffff" }], children: [
+        { id: "group", type: "group", x: 20, y: 20, width: 100, height: 100, children: [
+          { id: "rect", type: "rectangle", width: 100, height: 100, fills: [{ color: "#3366cc" }] }
+        ] }
+      ] }
+    });
+    await mkdir(path.join(project.content, "design/+components"), { recursive: true });
+    await write("+components/button", "DesignComponent", "button", {
+      canvas: "ws-canvas", page: "first", x: 500, y: 40,
+      properties: { size: { type: "variant", options: ["medium"], default: "medium" } },
+      variants: [{ id: "medium", values: { size: "medium" }, root: {
+        id: "button-root", type: "frame", width: 160, height: 60, fills: [{ color: "#3366cc" }], children: []
+      } }]
+    });
+    execFileSync(process.execPath, [cliPath, "validate", "--config", project.config], { stdio: "inherit" });
+    await use(project);
+  }
+});
+
+for (const locale of ["ja", "en"] as const) buttonsTest.describe(locale, () => {
+buttonsTest.use({ locale: locale === "ja" ? "ja-JP" : "en-US" });
+buttonsTest(`design actions use styled buttons (${locale}) @DESIGN-BUTTONS`, async ({ page, server }, info) => {
+  const shot = async (name: string) => {
+    await expect(page.locator('input[type="file"]:visible')).toHaveCount(0);
+    // Native Chromium buttons use an outset border. Styled tabs/icons may have
+    // no class and appearance:auto, so inspect their actual border too.
+    const native = await page.locator("button:visible").evaluateAll(buttons => buttons.filter(button => {
+      const style = getComputedStyle(button);
+      // React Aria's screen-reader-only dismiss button is clipped to 1px.
+      if (button.id.startsWith("react-aria") && button.style.width === "1px" && button.style.height === "1px" && button.tabIndex === -1) return false;
+      return style.appearance === "auto" && ["outset", "inset"].includes(style.borderTopStyle);
+    }).map(button => button.outerHTML));
+    expect(native).toEqual([]);
+    await page.screenshot({ path: info.outputPath(`${locale}-${name}.png`) });
+  };
+  const common = async (id: string) => {
+    const button = page.getByTestId(id);
+    await expect(button).toBeVisible();
+    await expect(button).toHaveClass(/_button_/);
+    if (id !== "design-inspector-board-home") await expect(button).toHaveCSS("border-top-style", "solid");
+  };
+  await open(page, `${server}/${locale}/pages/topic/`);
+  await expect(page.getByTestId("design-inspector").getByRole("heading", { name: locale === "ja" ? "ボード" : "Boards", exact: true })).toBeVisible();
+  await common("design-inspector-board-home");
+  await common("design-toggle-left-panel");
+  await common("design-toggle-right-panel");
+  await page.getByTestId("design-left-tab-pages").click();
+  await common("design-page-add");
+  await common("design-page-delete");
+  await shot("boards-pages-toolbar");
+  await page.getByTestId("design-page-delete").click();
+  await common("design-page-confirm-cancel");
+  await common("design-page-confirm-ok");
+  await expect(page.getByTestId("design-page-confirm-cancel")).toBeFocused();
+  await shot("page-delete");
+  await page.getByTestId("design-page-confirm-cancel").click();
+
+  await page.getByTestId("design-board-home").getByTestId("design-node-group").click();
+  await common("design-ungroup");
+  await shot("structure");
+  await page.getByTestId("design-board-label-button#medium").click();
+  await common("design-variant-duplicate");
+  await shot("component-variant");
+  await page.getByTestId("design-back-to-boards").click();
+  await page.getByTestId("design-inspector-board-home").click();
+  await expect(page.getByTestId("design-back-to-boards")).toHaveText(locale === "ja" ? "← ボード" : "← Boards");
+  await page.getByTestId("design-fill-0-color-swatch").click();
+  await expect(page.getByTestId("design-fill-0-color-picker").getByRole("button")).toHaveClass(/_button_/);
+  await shot("color-inspector");
+  await page.getByTestId("design-fill-0-color-picker").getByRole("button").click();
+  await page.getByTestId("design-viewport").focus();
+  await page.keyboard.press("Delete");
+  await common("design-confirm-cancel");
+  await common("design-confirm-ok");
+  await expect(page.getByTestId("design-confirm-cancel")).toBeFocused();
+  await shot("board-delete");
+  await page.getByTestId("design-confirm-cancel").click();
+  await page.getByTestId("design-back-to-boards").click();
+
+  for (const dialog of ["tokens", "styles", "fonts", "export"]) {
+    await page.getByTestId(`design-${dialog}-open`).click();
+    await common(`design-${dialog}-close`);
+    if (dialog === "tokens") {
+      await common("design-token-add");
+      await page.getByTestId("design-token-toggle-color.brand").click();
+      await common("design-token-delete-color.brand");
+      await shot("tokens");
+      await page.getByTestId("design-token-delete-color.brand").click();
+      await common("design-token-confirm-cancel");
+      await common("design-token-confirm-ok");
+      await shot("token-delete");
+      await page.getByTestId("design-token-confirm-cancel").click();
+      await expect(page.getByTestId("design-tokens-close")).toBeFocused();
+      await page.getByTestId("design-tokens-import-file").setInputFiles({
+        name: "import.tokens.json", mimeType: "application/json",
+        buffer: Buffer.from(JSON.stringify({ space: { extra: { $type: "dimension", $value: { value: 8, unit: "px" } } } }))
+      });
+      await common("design-tokens-import-run");
+      await common("design-tokens-import-cancel");
+      await shot("token-import");
+      await page.getByTestId("design-tokens-import-cancel").click();
+    } else if (dialog === "styles") {
+      await common("design-style-delete-brand");
+      await shot("styles");
+      await page.getByTestId("design-style-delete-brand").click();
+      await common("design-style-confirm-cancel");
+      await common("design-style-confirm-ok");
+      await shot("style-delete");
+      await page.getByTestId("design-style-confirm-cancel").click();
+      await expect(page.getByTestId("design-styles-close")).toBeFocused();
+    } else if (dialog === "fonts") {
+      await page.getByTestId("design-font-Abel").click();
+      await common("design-font-size");
+      await common("design-font-add");
+      await common("design-font-upload");
+      await common("design-font-file-pick");
+      await shot("fonts");
+      const chooser = page.waitForEvent("filechooser");
+      await page.getByTestId("design-font-file-pick").click();
+      await (await chooser).setFiles({ name: "fixture.woff2", mimeType: "font/woff2", buffer: Buffer.from("fixture") });
+      await expect(page.getByTestId("design-font-file-name")).toHaveText("fixture.woff2");
+      await expect(page.getByTestId("design-font-upload")).toBeEnabled();
+      await page.getByTestId("design-font-upload").scrollIntoViewIfNeeded();
+      await shot("fonts-local");
+    } else {
+      await expect(page.getByTestId("design-export-range").locator('option[value="page"]')).toHaveText(
+        locale === "ja" ? "ページ内のすべてのボード（1枚ずつ）" : "All boards on this page (one file each)");
+      await shot("export");
+    }
+    await page.getByTestId(`design-${dialog}-close`).click();
+    await expect(page.getByTestId(`design-${dialog}-open`)).toBeFocused();
+  }
+  await page.getByTestId("design-present").click();
+  await common("design-presentation-close");
+  await expect(page.getByTestId("design-presentation-close")).toBeFocused();
+  await shot("presentation");
+  await page.getByTestId("design-presentation-close").click();
+  await expect(page.getByTestId("design-present")).toBeFocused();
+});
+});
 
 test("the canvas opens as a workspace that fills the window, and back returns @DESIGN-WORKSPACE", async ({ page, server }, info) => {
   await open(page, `${server}/en/pages/topic/`);
