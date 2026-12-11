@@ -42,10 +42,13 @@
     outline: none;
   }
 
+  /* The focus ring (2px outline + 2px offset) is drawn outside the field; leave room for it inside the scroll area, keeping fields aligned with the title. */
   .body {
     min-height: 0;
     flex: 1;
     overflow: auto;
+    padding: var(--space-1);
+    margin-inline: calc(-1 * var(--space-1));
   }
   .small .body { flex: 0 1 auto; }
 

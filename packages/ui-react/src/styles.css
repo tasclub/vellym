@@ -135,7 +135,7 @@
   }
 
   button, input, textarea { font: inherit; }
-  button:focus-visible, input:focus-visible, textarea:focus-visible {
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
     outline: var(--border-width-strong) solid var(--text-primary);
     outline-offset: 2px;
   }
