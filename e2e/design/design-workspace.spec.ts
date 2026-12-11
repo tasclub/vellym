@@ -96,8 +96,8 @@ buttonsTest(`design actions use styled buttons (${locale}) @DESIGN-BUTTONS`, asy
   await open(page, `${server}/${locale}/pages/topic/`);
   await expect(page.getByTestId("design-inspector").getByRole("heading", { name: locale === "ja" ? "ボード" : "Boards", exact: true })).toBeVisible();
   await common("design-inspector-board-home");
-  await common("design-toggle-left-panel");
-  await common("design-toggle-right-panel");
+   await expect(page.getByTestId("design-toggle-left-panel")).toHaveCount(0);
+   await expect(page.getByTestId("design-toggle-right-panel")).toHaveCount(0);
   await page.getByTestId("design-left-tab-pages").click();
   await common("design-page-add");
   await common("design-page-delete");
@@ -230,40 +230,90 @@ test("opened by its URL, back goes to the canvas's folder", async ({ page, serve
   await expect(page.getByRole("main")).toContainText("画面の設計");
 });
 
-test("side panels toggle independently, persist per canvas, and keep keyboard editing available", async ({ page, server }) => {
+test("side panels collapse to rails, resize without moving boards, and persist globally @DESIGN-PANEL-RAIL", async ({ page, server }, info) => {
   await open(page, `${server}/en/pages/topic/`);
   const firstCanvasUrl = page.url();
   const leftFrame = page.getByTestId("design-left-panel-frame"), rightFrame = page.getByTestId("design-right-panel-frame");
-  const leftToggle = page.getByTestId("design-toggle-left-panel"), rightToggle = page.getByTestId("design-toggle-right-panel");
   const viewport = page.getByTestId("design-viewport");
-  const firstStorageKey = "vellym.design.panels.design/canvas.yaml";
-  const otherStorageKey = "vellym.design.panels.design/other.yaml";
-  const readStoredPanels = (key: string) => page.evaluate(storageKey => {
-    const value = localStorage.getItem(storageKey);
-    return value === null ? null : JSON.parse(value);
-  }, key);
-
-  await expect(leftToggle).toHaveAttribute("aria-pressed", "true");
-  await expect(rightToggle).toHaveAttribute("aria-pressed", "true");
+  const readStoredPanels = () => page.evaluate(() => JSON.parse(localStorage.getItem("vellym.design.panels")!));
+  let origin = await box(page, "design-board-label-home");
+  const fixed = async () => {
+    const next = await box(page, "design-board-label-home");
+    expect(next.x).toBeCloseTo(origin.x, 1);
+    expect(next.y).toBeCloseTo(origin.y, 1);
+  };
+  await expect(page.getByTestId("design-toggle-left-panel")).toHaveCount(0);
+  await expect(page.getByTestId("design-toggle-right-panel")).toHaveCount(0);
   const shortcuts = await viewport.getAttribute("aria-keyshortcuts");
   expect(shortcuts).toContain("Control+\\");
   expect(shortcuts).toContain("Meta+\\");
-  const initialWidth = (await box(page, "design-viewport")).width;
   await page.getByTestId("design-left-tab-layers").click();
-  await leftToggle.click();
-  await expect(leftFrame).toHaveAttribute("hidden", "");
-  await expect(leftToggle).toHaveAttribute("aria-pressed", "false");
-  expect((await box(page, "design-viewport")).width).toBeGreaterThan(initialWidth + 200);
-  await rightToggle.click();
-  await expect(rightFrame).toHaveAttribute("hidden", "");
-  await expect(rightToggle).toHaveAttribute("aria-pressed", "false");
-  expect((await box(page, "design-viewport")).width).toBeGreaterThan(initialWidth + 500);
+  for (const side of ["left", "right"]) {
+    await page.getByTestId(`design-${side}-panel-close`).click();
+    await expect(page.getByTestId(`design-${side}-panel-open`)).toBeFocused();
+    expect((await box(page, `design-${side}-panel-frame`)).width).toBe(40);
+    await fixed();
+  }
+  await page.screenshot({ path: info.outputPath("collapsed-rails.png") });
+  for (const [side, tabs] of [["left", ["pages", "layers", "components"]], ["right", ["design", "prototype", "code"]]] as const) {
+    for (const tab of tabs) {
+      const icon = page.getByTestId(`design-${side}-rail-${tab}`);
+      await expect(icon).toHaveAttribute("title", /.+/);
+      await icon.click();
+      await expect(page.getByTestId(side === "left" ? `design-left-tab-${tab}` : `design-tab-${tab}`)).toHaveAttribute("aria-selected", "true");
+      await expect(page.getByTestId(side === "left" ? `design-left-tab-${tab}` : `design-tab-${tab}`)).toBeFocused();
+      await fixed();
+      await page.getByTestId(`design-${side}-panel-close`).click();
+    }
+    await page.getByTestId(`design-${side}-panel-open`).click();
+    await fixed();
+  }
+  for (const side of ["left", "right"]) {
+    const separator = page.getByTestId(`design-${side}-panel-resize`);
+    await expect(separator).toHaveAttribute("role", "separator");
+    await expect(separator).toHaveAttribute("aria-orientation", "vertical");
+    const initial = side === "left" ? 240 : 280, min = side === "left" ? 200 : 240;
+    await separator.focus();
+    await page.keyboard.press(side === "left" ? "ArrowRight" : "ArrowLeft");
+    await expect(separator).toHaveAttribute("aria-valuenow", String(initial + 16));
+    await fixed();
+    const handle = (await separator.boundingBox())!;
+    await page.mouse.move(handle.x + handle.width / 2, handle.y + 80);
+    await page.mouse.down();
+    await page.mouse.move(handle.x + (side === "left" ? 700 : -700), handle.y + 80, { steps: 5 });
+    await page.mouse.up();
+    await expect(separator).toHaveAttribute("aria-valuenow", "480");
+    await fixed();
+    const end = (await separator.boundingBox())!;
+    await page.mouse.move(end.x + 3, end.y + 80);
+    await page.mouse.down();
+    await page.mouse.move(end.x + (side === "left" ? -700 : 700), end.y + 80, { steps: 5 });
+    await page.mouse.up();
+    await expect(separator).toHaveAttribute("aria-valuenow", String(min));
+    await fixed();
+    await separator.dblclick();
+    await expect(separator).toHaveAttribute("aria-valuenow", String(initial));
+    await fixed();
+  }
+  await page.screenshot({ path: info.outputPath("expanded-panels.png") });
+  // Compensation must update the navigation model, not just a visual transform:
+  // fit/zoom and a later collapse still use the same screen-space anchor.
+  await viewport.focus();
+  await page.keyboard.press("Shift+1");
+  origin = await box(page, "design-board-label-home");
+  await page.getByTestId("design-left-panel-close").click();
+  await fixed();
+  await page.getByTestId("design-left-panel-open").click();
+  await fixed();
+  await page.getByTestId("design-left-tab-layers").click();
+  await page.getByTestId("design-left-panel-close").click();
+  await page.getByTestId("design-right-panel-close").click();
 
   // The shortcut restores both panels and the still-mounted left panel keeps its selected tab.
   await viewport.focus();
   await page.keyboard.press("Control+\\");
-  await expect(leftFrame).not.toHaveAttribute("hidden", "");
-  await expect(rightFrame).not.toHaveAttribute("hidden", "");
+  await expect(leftFrame).toHaveAttribute("data-collapsed", "false");
+  await expect(rightFrame).toHaveAttribute("data-collapsed", "false");
   await expect(page.getByTestId("design-left-tab-layers")).toHaveAttribute("aria-selected", "true");
 
   // The same shortcut is ignored while the canvas's inline name editor has focus.
@@ -272,38 +322,40 @@ test("side panels toggle independently, persist per canvas, and keep keyboard ed
   const rename = page.getByTestId("design-board-rename");
   await expect(rename).toBeVisible();
   await page.keyboard.press("Control+\\");
-  await expect(leftToggle).toHaveAttribute("aria-pressed", "true");
-  await expect(rightToggle).toHaveAttribute("aria-pressed", "true");
+  await expect(leftFrame).toHaveAttribute("data-collapsed", "false");
+  await expect(rightFrame).toHaveAttribute("data-collapsed", "false");
   await page.keyboard.press("Escape");
   await expect(rename).toHaveCount(0);
 
   await page.keyboard.press("Control+\\");
-  await expect(leftFrame).toHaveAttribute("hidden", "");
-  await expect(rightFrame).toHaveAttribute("hidden", "");
+  await expect(leftFrame).toHaveAttribute("data-collapsed", "true");
+  await expect(rightFrame).toHaveAttribute("data-collapsed", "true");
   const boardX = (await box(page, "design-board-label-home")).x;
   await page.keyboard.press("ArrowRight");
   await expect.poll(async () => (await box(page, "design-board-label-home")).x).toBeGreaterThan(boardX);
-  await expect.poll(() => readStoredPanels(firstStorageKey)).toEqual({ left: false, right: false });
+  await expect.poll(readStoredPanels).toEqual({ left: { open: false, width: 240 }, right: { open: false, width: 280 } });
 
-  // A different canvas has its own default state and storage entry.
+  // Every canvas shares the same state.
   await page.goto(`${server}/en/pages/other-canvas/`);
   await expect(page.getByTestId("design-canvas")).toBeVisible();
-  await expect(leftToggle).toHaveAttribute("aria-pressed", "true");
-  await expect(rightToggle).toHaveAttribute("aria-pressed", "true");
-  await rightToggle.click();
-  await expect.poll(() => readStoredPanels(otherStorageKey)).toEqual({ left: true, right: false });
+  await expect(leftFrame).toHaveAttribute("data-collapsed", "true");
+  await expect(rightFrame).toHaveAttribute("data-collapsed", "true");
+  await page.getByTestId("design-right-panel-open").click();
+  await page.getByTestId("design-right-panel-resize").focus();
+  await page.keyboard.press("ArrowLeft");
+  await expect.poll(readStoredPanels).toEqual({ left: { open: false, width: 240 }, right: { open: true, width: 296 } });
 
-  // The first canvas retains its own hidden state across a fresh load. Invalid storage resets safely.
+  // Width and collapsed state survive navigation and reload. Invalid storage is safe.
   await page.goto(firstCanvasUrl);
-  await expect(leftToggle).toHaveAttribute("aria-pressed", "false");
-  await expect(rightToggle).toHaveAttribute("aria-pressed", "false");
+  await expect(leftFrame).toHaveAttribute("data-collapsed", "true");
+  await expect(page.getByTestId("design-right-panel-resize")).toHaveAttribute("aria-valuenow", "296");
   await page.reload();
-  await expect(leftToggle).toHaveAttribute("aria-pressed", "false");
-  await expect(rightToggle).toHaveAttribute("aria-pressed", "false");
-  await page.evaluate(key => localStorage.setItem(key, "{broken"), firstStorageKey);
+  await expect(leftFrame).toHaveAttribute("data-collapsed", "true");
+  await expect(page.getByTestId("design-right-panel-resize")).toHaveAttribute("aria-valuenow", "296");
+  await page.evaluate(() => localStorage.setItem("vellym.design.panels", "{broken"));
   await page.reload();
-  await expect(leftToggle).toHaveAttribute("aria-pressed", "true");
-  await expect(rightToggle).toHaveAttribute("aria-pressed", "true");
+  await expect(leftFrame).toHaveAttribute("data-collapsed", "false");
+  await expect(rightFrame).toHaveAttribute("data-collapsed", "false");
 });
 
 test("a saved notice does not cover the side panels", async ({ page, server }) => {

@@ -19,7 +19,8 @@ import { Presentation } from "./presentation.js";
 import { Toolbar } from "../tools/toolbar.js";
 import { TOOL_KEYS, type Tool } from "../tools/shape-tools.js";
 import { Inspector } from "../panels/inspector.js";
-import { LeftPanel } from "../panels/left-panel.js";
+import { LeftPanel, type LeftPanelTab } from "../panels/left-panel.js";
+import { PanelRail, PanelToggle, PanelIcon, PANEL_STORAGE_KEY, readPanels } from "./panel-rail.js";
 import { Layers } from "../panels/layers.js";
 import type { PaintList } from "../panels/sections.js";
 import { isGradient } from "../panels/gradient-axis.js";
@@ -72,29 +73,13 @@ export function CanvasScreen({ context }: PluginViewProps) {
 
 const ARROWS: Readonly<Record<string, [number, number]>> = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
 type LayerRenameRequest = { board: string; id: string; nonce: number };
-type PanelVisibility = { left: boolean; right: boolean };
-
-function readPanelVisibility(key: string | undefined): PanelVisibility {
-  if (!key || typeof window === "undefined") return { left: true, right: true };
-  try {
-    const saved = window.localStorage.getItem(key);
-    if (saved === null) return { left: true, right: true };
-    const parsed: unknown = JSON.parse(saved);
-    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return { left: true, right: true };
-    const visibility = parsed as Record<string, unknown>;
-    if (typeof visibility.left !== "boolean" || typeof visibility.right !== "boolean") return { left: true, right: true };
-    return { left: visibility.left, right: visibility.right };
-  } catch {
-    return { left: true, right: true };
-  }
-}
 
 /** Assembles the canvas: state shared through the model, and the parts that act on it (see use-*.ts). */
 function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps & { data: CanvasRendererData; onDiscard(): void }) {
   const { store, data, reloaded } = useDesignEdit(incoming, context);
   const locale = context.locale === "ja" ? "ja" : "en";
-  const panelVisibilityKey = data.canvas ? `vellym.design.panels.${data.canvas.relativePath}` : undefined;
-  const [panelVisibility, setPanelVisibility] = useState<PanelVisibility>(() => readPanelVisibility(panelVisibilityKey));
+  const [panels, setPanels] = useState(readPanels);
+  const [leftTab, setLeftTab] = useState<LeftPanelTab>(data.canvas?.spec.pages?.length ? "pages" : "layers");
   const [page, setPage] = useState(data.canvas?.spec.pages?.[0]?.id ?? "");
   const [selected, setSelected] = useState<Selection[]>([]);
   const [selectionBounds, setSelectionBounds] = useState<Bounds>();
@@ -113,13 +98,13 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
   /** Alt+hover: distances from the selection to the node under the pointer. */
   const [measures, setMeasures] = useState<Distance[]>([]);
   useEffect(() => {
-    if (!panelVisibilityKey || typeof window === "undefined") return;
+    if (typeof window === "undefined") return;
     try {
-      window.localStorage.setItem(panelVisibilityKey, JSON.stringify(panelVisibility));
+      window.localStorage.setItem(PANEL_STORAGE_KEY, JSON.stringify(panels));
     } catch {
       // Storage is optional; keep the current session usable if the browser denies access.
     }
-  }, [panelVisibility, panelVisibilityKey]);
+  }, [panels]);
   useLayoutEffect(() => setActiveGradient(undefined), [selected]);
   const space = useRef(false);
   const dropped = useRef<Event>(undefined);
@@ -230,6 +215,15 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
   const navigation = useViewport({ hand, onHand: value => setTool(value ? "hand" : "select"), selected: selectionBounds, pageKey: active,
     bounds: [...boards.map(board => ({ x: board.spec.x, y: board.spec.y, width: board.spec.root.width ?? 0, height: board.spec.root.height ?? 0 })),
       ...notes.map(note => ({ x: note.x, y: note.y, width: 280, height: note.kind === "title" ? 40 : 100 }))] });
+  const leftWidth = panels.left.open ? panels.left.width : 40;
+  const previousLeftWidth = useRef(leftWidth);
+  useLayoutEffect(() => {
+    const delta = leftWidth - previousLeftWidth.current;
+    previousLeftWidth.current = leftWidth;
+    // Route compensation through the viewport's existing pan path, so its internal
+    // world coordinates, rulers, and later zoom/pan operations remain in sync.
+    if (delta) navigation.viewport.current?.dispatchEvent(new WheelEvent("wheel", { deltaX: delta, cancelable: true }));
+  }, [leftWidth]);
 
   const m = createModel({ context, store, data, locale, active, saved, boards, geometry, selected, setSelected,
     setHover, setMarquee, setStatus, world: navigation.world, viewport: navigation.viewport });
@@ -387,12 +381,6 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
       <ZoomControl navigation={navigation} selected={!!selected.length} t={t} />
       <button type="button" className="design-icon-button" data-testid="design-rulers-toggle" aria-pressed={rulers} aria-label={t("rulers")} title={t("rulers")}
         onClick={() => setRulers(value => !value)}><DesignIcon name="rulers" /></button>
-      <Button type="button" data-testid="design-toggle-left-panel" aria-pressed={panelVisibility.left}
-        aria-label={t("leftPanelToggle")} title={`${t("leftPanelToggle")} — ${t("panelToggleHint")}`}
-        onClick={() => setPanelVisibility(value => ({ ...value, left: !value.left }))}>{t("leftPanelToggle")}</Button>
-      <Button type="button" data-testid="design-toggle-right-panel" aria-pressed={panelVisibility.right}
-        aria-label={t("rightPanelToggle")} title={`${t("rightPanelToggle")} — ${t("panelToggleHint")}`}
-        onClick={() => setPanelVisibility(value => ({ ...value, right: !value.right }))}>{t("rightPanelToggle")}</Button>
       <ModeSwitch modifiers={resolution.modifiers} modes={shownModes} locale={locale} onChange={next => {
         setModes(next);
         const saved = context.getViewSettings?.();
@@ -444,8 +432,12 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
       </span>
     </div>
     <div className="design-canvas-frame">
-      <div className="design-canvas-panel-left" data-testid="design-left-panel-frame" hidden={!panelVisibility.left}>
-        <LeftPanel locale={locale} initial={pages.length ? "pages" : "layers"} activateLayers={layerRenameRequest?.nonce}
+      <PanelRail side="left" state={panels.left} locale={locale}
+        tabs={(["pages", "layers", "components"] as const).map(id => ({ id, label: t(id), icon: <PanelIcon name={id} /> }))}
+        onTab={id => setLeftTab(id as LeftPanelTab)} onChange={left => setPanels(value => ({ ...value, left }))}
+      >
+        <LeftPanel locale={locale} tab={leftTab} setTab={setLeftTab} activateLayers={layerRenameRequest?.nonce}
+          collapse={<PanelToggle side="left" open={true} locale={locale} onClick={() => setPanels(value => ({ ...value, left: { ...value.left, open: false } }))} />}
           components={<ComponentsPanel locale={locale} editable={store.editable}
             components={data.components.map(row => ({ name: row.name, title: row.title ?? row.name }))}
             onPlace={name => parts.place(name)} onGoTo={parts.goTo} />}
@@ -471,7 +463,7 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
                 ? list.filter(other => other.board !== item.board || other.id !== item.id) : [...list, item], previous));
             }}
             apply={(board, before, after) => store.apply({ changes: [{ targetName: board, before: store.root(board) ?? before, after }] })} />} />
-      </div>
+      </PanelRail>
       <div id="design-page-panel" role={pages.length ? "tabpanel" : undefined}
         aria-labelledby={pages.length ? `design-page-${pages.findIndex(item => item.id === active)}` : undefined}
         style={{ flex: 1, minWidth: 0, position: "relative", overflow: "hidden" }}>
@@ -583,7 +575,10 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
           onKeyDown={event => { if (isImeComposing(event)) return;
             if (!editableTarget(event) && !event.altKey && !event.shiftKey && (event.ctrlKey || event.metaKey) && event.key === "\\") {
               event.preventDefault();
-              setPanelVisibility(value => value.left || value.right ? { left: false, right: false } : { left: true, right: true });
+              setPanels(value => {
+                const open = !(value.left.open || value.right.open);
+                return { left: { ...value.left, open }, right: { ...value.right, open } };
+              });
               return;
             }
             // Ctrl/Cmd+G group, Shift+Ctrl/Cmd+G ungroup, Ctrl/Cmd+Alt+G frame, Ctrl/Cmd+Alt+M mask.
@@ -732,10 +727,14 @@ function CanvasContent({ context, data: incoming, onDiscard }: PluginViewProps &
           </div>
         </div>
       </div>
-      <div className="design-canvas-panel-right" data-testid="design-right-panel-frame" hidden={!panelVisibility.right}>
-        <Inspector context={inspector} onTab={setInspectorTab}
+      <PanelRail side="right" state={panels.right} locale={locale}
+        tabs={([["design", "tabDesign"], ["prototype", "tabPrototype"], ["code", "tabCode"]] as const)
+          .map(([id, label]) => ({ id, label: t(label), icon: <PanelIcon name={id} /> }))}
+        onTab={id => setInspectorTab(id as InspectorTab)} onChange={right => setPanels(value => ({ ...value, right }))}>
+        <Inspector context={inspector} tab={inspectorTab} onTab={setInspectorTab}
+          collapse={<PanelToggle side="right" open={true} locale={locale} onClick={() => setPanels(value => ({ ...value, right: { ...value.right, open: false } }))} />}
           focusCanvas={() => navigation.viewport.current?.focus({ preventScroll: true })} />
-      </div>
+      </PanelRail>
     </div>
     {shared.open && <StylesDialog locale={locale} styles={shared.styles} usage={shared.usage} editable={store.editable}
       onRename={shared.rename} onDelete={shared.remove} onClose={() => { shared.setOpen(false); }} />}

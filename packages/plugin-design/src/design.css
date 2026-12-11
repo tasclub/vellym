@@ -112,10 +112,29 @@
 }
 .design-canvas-panel-left { flex: 0 0 240px; min-width: 0; }
 .design-canvas-panel-right { flex: 0 0 280px; min-width: 0; }
-.design-canvas-panel-left[hidden], .design-canvas-panel-right[hidden] { display: none; }
 /* The wrappers must not grow with their content: the panel scrolls inside, the canvas keeps its place. */
 .design-canvas-panel-left, .design-canvas-panel-right { display: flex; flex-direction: column; min-height: 0; overflow: hidden; }
-.design-canvas-panel-left > .design-left-panel, .design-canvas-panel-right > .design-inspector { width: 100%; flex: 1; min-height: 0; }
+.design-panel-rail { position: relative; }
+.design-panel-content { display: flex; flex: 1; min-height: 0; }
+.design-panel-content[hidden] { display: none; }
+.design-panel-content > .design-left-panel, .design-panel-content > .design-inspector { width: 100%; flex: 1; min-width: 0; min-height: 0; }
+.design-panel-header { display: flex; align-items: stretch; border-bottom: var(--border-width) solid var(--border-strong); }
+.design-panel-header .design-inspector-tabs { flex: 1; min-width: 0; border: 0; }
+.design-panel-header .design-inspector-tabs button { flex: 1 1 auto; min-width: 0; padding-inline: 3px; font-size: 12px; white-space: normal; overflow-wrap: anywhere; }
+/* Override host button minima so collapsed rails stay exactly 40px. */
+.design-canvas-screen .design-panel-rail .design-icon-button {
+  display: inline-flex; align-items: center; justify-content: center;
+  appearance: none; width: 32px; min-width: 32px; height: 34px; min-height: 34px; padding: 0;
+  border: 1px solid transparent; background: transparent; color: var(--text-primary); cursor: pointer;
+}
+.design-canvas-screen .design-panel-rail .design-icon-button:hover { background: var(--surface-hover); border-color: var(--border-subtle); }
+.design-canvas-screen .design-panel-rail .design-icon-button:focus-visible { outline: 2px solid var(--text-primary); outline-offset: -2px; }
+.design-canvas-screen .design-panel-toggle { flex: 0 0 32px; width: 32px; min-width: 0; min-height: 34px; font-size: 20px; }
+.design-panel-icons { display: flex; flex-direction: column; align-items: center; gap: 4px; padding-block: 4px; height: 100%; background: var(--surface-raised); }
+.design-panel-resize { position: absolute; top: 0; bottom: 0; width: 6px; z-index: 3; cursor: col-resize; touch-action: none; }
+.design-canvas-panel-left .design-panel-resize { right: 0; }
+.design-canvas-panel-right .design-panel-resize { left: 0; }
+.design-panel-resize:hover, .design-panel-resize:focus-visible { background: var(--text-muted); outline: 2px solid var(--text-primary); outline-offset: -2px; }
 .design-overlay { position: absolute; inset: 0; pointer-events: none; }
 .design-selection, .design-hover, .design-marquee {
   position: absolute;

@@ -1,5 +1,5 @@
 import { Button } from "@vellym/plugin-api/ui";
-import { useState, type KeyboardEvent } from "react";
+import { useState, type KeyboardEvent, type ReactNode } from "react";
 import { designText } from "../i18n.js";
 import { InspectorLocale } from "./fields/locale.js";
 import { inspectorSections, type InspectorContext, type InspectorTab } from "./sections.js";
@@ -24,10 +24,11 @@ import { isImeComposing } from "../keyboard.js";
 const TABS: readonly [InspectorTab, keyof typeof designText][] = [["design", "tabDesign"], ["prototype", "tabPrototype"], ["code", "tabCode"]];
 
 /** The right panel: tabs, then every registered section that applies to the selection. */
-export function Inspector({ context, onTab, focusCanvas }: {
-  context: InspectorContext; onTab?: (tab: InspectorTab) => void; focusCanvas: () => void;
+export function Inspector({ context, onTab, focusCanvas, tab: controlledTab, collapse }: {
+  context: InspectorContext; onTab?: (tab: InspectorTab) => void; focusCanvas: () => void; tab?: InspectorTab; collapse?: ReactNode;
 }) {
-  const [tab, setShown] = useState<InspectorTab>("design");
+  const [shown, setShown] = useState<InspectorTab>("design");
+  const tab = controlledTab ?? shown;
   // The canvas shows prototype connections only while the Prototype tab is open.
   const setTab = (next: InspectorTab) => { setShown(next); onTab?.(next); };
   const t = (key: keyof typeof designText) => designText[key][context.locale];
@@ -52,11 +53,11 @@ export function Inspector({ context, onTab, focusCanvas }: {
          // Let the field restore its controlled value before focusing the canvas triggers blur.
          queueMicrotask(focusCanvas);
        }}>
-      <div role="tablist" aria-label={t("inspector")} className="design-inspector-tabs">
+      <div className="design-panel-header"><div role="tablist" aria-label={t("inspector")} className="design-inspector-tabs">
         {TABS.map(([id, label], index) => <button key={id} type="button" role="tab" id={`design-tab-${id}`}
           aria-selected={tab === id} aria-controls="design-inspector-panel" tabIndex={tab === id ? 0 : -1}
           data-testid={`design-tab-${id}`} onClick={() => setTab(id)} onKeyDown={event => keys(event, index)}>{t(label)}</button>)}
-      </div>
+      </div>{collapse}</div>
       <div id="design-inspector-panel" role="tabpanel" aria-labelledby={`design-tab-${tab}`}>
         {context.targets.length > 0 && <Button type="button" className="design-back-to-boards" data-testid="design-back-to-boards" title={t("backToBoardsHint")} onClick={() => { context.clearSelection(); setTab("design"); }}>{t("backToBoards")}</Button>}
         {context.targets.length > 0 && <p className="design-inspector-summary" data-testid="design-inspector-summary">
