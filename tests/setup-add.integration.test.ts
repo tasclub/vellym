@@ -6,6 +6,7 @@ import { tmpdir } from "node:os";
 import { loadConfig } from "../packages/runtime-node/src/config.js";
 import { planAdd, applyAdd, type AddRequest } from "../packages/runtime-node/src/setup-add.js";
 import { loadCatalog } from "../packages/runtime-node/src/catalog/load.js";
+import { planStructureChange, applyStructureChange, parseStructureInput } from "../packages/runtime-node/src/structure.js";
 import type { LoadedConfig } from "../packages/runtime-node/src/types.js";
 import work from "../packages/plugin-tickets/templates/work.json";
 import review from "../packages/plugin-tickets/templates/review.json";
@@ -67,6 +68,50 @@ afterEach(async () => {
 });
 
 describe("setup add planning and execution", () => {
+  it("honors explicit locale for generated folder names while preserving legacy folder mappings", async () => {
+    const source = parse(await fs.readFile(config.configPath, "utf8"));
+    source.setup = { structure: "by-type", folderNames: { architecture: "Custom architecture" } };
+    await fs.writeFile(config.configPath, stringify(source));
+    const legacy = await planAdd(config, request());
+    expect(legacy.files.at(-1)?.relativePath).toBe("Custom architecture/decisions/decision.yaml");
+    const plan = await planAdd(config, request({ locale: "ja" }));
+    expect(plan.request.language).toBe("ja");
+    expect(plan.files.at(-1)?.relativePath).toBe("アーキテクチャ/決定記録/決定記録.yaml");
+    await applyAdd(config, plan);
+    for (const file of plan.files) {
+      expect(parse(await fs.readFile(path.join(config.contentRoot, file.relativePath), "utf8")).spec.locale).toBe("ja");
+    }
+  });
+
+  it("writes the selected locale for blank pages and folders, validates it, and retains metadata-free legacy folders", async () => {
+    for (const locale of ["ja", "en"] as const) {
+      const page = await planStructureChange(config.contentRoot, { type: "create-page", title: locale, parentPath: "", locale });
+      await applyStructureChange(config.contentRoot, page);
+      expect(parse(await fs.readFile(path.join(config.contentRoot, page.changes[0]!.destination), "utf8")).spec.locale).toBe(locale);
+      const folder = await planStructureChange(config.contentRoot, { type: "create-folder", name: `${locale}-folder`, parentPath: "", locale });
+      await applyStructureChange(config.contentRoot, folder);
+      expect(parse(await fs.readFile(path.join(config.contentRoot, `${locale}-folder/_index.yaml`), "utf8")).spec.locale).toBe(locale);
+    }
+    const folder = await planStructureChange(config.contentRoot, { type: "create-folder", name: "legacy", parentPath: "" });
+    await applyStructureChange(config.contentRoot, folder);
+    expect(await fs.readdir(path.join(config.contentRoot, "legacy"))).toEqual([]);
+    for (const type of ["create-page", "create-folder"]) {
+      expect(() => parseStructureInput({ type, title: "a", name: "a", parentPath: "", locale: "fr" })).toThrow();
+    }
+    await expect(planAdd(config, request({ locale: "fr" as "ja" }))).rejects.toMatchObject({ status: 400 });
+  });
+
+  it("rolls back a new localized folder even if writing its metadata fails", async () => {
+    const actual = await vi.importActual<typeof fs>("node:fs/promises");
+    const plan = await planStructureChange(config.contentRoot, { type: "create-folder", name: "localized", parentPath: "", locale: "ja" });
+    vi.mocked(fs.open).mockImplementationOnce(async (...args: Parameters<typeof fs.open>) => {
+      const handle = await actual.open(...args);
+      vi.spyOn(handle, "writeFile").mockRejectedValueOnce(new Error("injected metadata failure"));
+      return handle;
+    });
+    await expect(applyStructureChange(config.contentRoot, plan)).rejects.toThrow("injected metadata failure");
+    expect(await entries()).toEqual([]);
+  });
   it("routes by role, creates Folder metadata, and makes preview read-only", async () => {
     const plan = await planAdd(config, request({ guide: true }));
     expect(await entries()).toEqual([]);

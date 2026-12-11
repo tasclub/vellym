@@ -170,6 +170,7 @@ export interface TemplateInput {
   name?: string;
   fileName?: string;
   language: "ja" | "en";
+  locale?: "ja" | "en";
   guide?: boolean;
 }
 
@@ -251,13 +252,14 @@ export interface SlugMigrationPlan {
 export type StructureInput =
   | {
       type: "create-page";
+      locale?: "ja" | "en";
       title: string;
       parentPath: string;
       fileName?: string;
       pageId?: string;
       slug?: string;
     }
-  | { type: "create-folder"; name: string; parentPath: string }
+  | { type: "create-folder"; name: string; parentPath: string; locale?: "ja" | "en" }
   | {
       type: "update-folder";
       folderPath: string;

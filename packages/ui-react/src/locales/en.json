@@ -1,5 +1,6 @@
 {
   "createDialog.page": "Create a page",
+  "createDialog.language": "Language",
   "createDialog.resource": "Create {{label}}",
   "createDialog.blank": "Blank",
   "createDialog.fileName": "File name",

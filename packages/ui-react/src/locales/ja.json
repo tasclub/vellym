@@ -1,5 +1,6 @@
 {
   "createDialog.page": "ページを作成",
+  "createDialog.language": "言語",
   "createDialog.resource": "{{label}}を作成",
   "createDialog.blank": "空白",
   "createDialog.fileName": "ファイル名",

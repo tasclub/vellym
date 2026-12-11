@@ -17,6 +17,7 @@ export interface AddRequest {
   name?: string;
   fileName?: string;
   language: "ja" | "en";
+  locale?: "ja" | "en";
   guide?: boolean;
 }
 
@@ -115,12 +116,13 @@ async function boundary(root: string, relative: string): Promise<void> {
 
 async function buildPlan(config: LoadedConfig, input: AddRequest, options: AddOptions, seeds?: string[]): Promise<AddPlan> {
   if (!input || !["template", "resource", "set"].includes(input.kind) ||
-      !["ja", "en"].includes(input.language) || typeof input.id !== "string" ||
+      (input.locale !== undefined && !["ja", "en"].includes(input.locale)) ||
+      !["ja", "en"].includes(input.locale ?? input.language) || typeof input.id !== "string" ||
       (input.name !== undefined && (typeof input.name !== "string" || !input.name.trim() || /[\0\r\n]/.test(input.name))) ||
       (input.fileName !== undefined && typeof input.fileName !== "string") ||
       (input.folder !== undefined && typeof input.folder !== "string") ||
       (input.guide !== undefined && typeof input.guide !== "boolean")) invalid("追加の指定が不正です");
-  const request = { ...input };
+  const request = { ...input, language: input.locale ?? input.language };
   if (request.folder !== undefined) request.folder = safeFolder(request.folder);
   if (request.name !== undefined) request.name = request.name.trim();
   const language = request.language;
@@ -137,7 +139,9 @@ async function buildPlan(config: LoadedConfig, input: AddRequest, options: AddOp
   const visit = (items: FolderDef[], parent = "") => {
     items.forEach((folder, index) => {
       const numbered = setup?.numbered ?? structure.numberedByDefault;
-      const label = setup?.folderNames?.[folder.id] ??
+      // An explicit creation locale requests localized generated paths. Legacy
+      // language-only callers retain the project's configured folder mapping.
+      const label = (request.locale ? undefined : setup?.folderNames?.[folder.id]) ??
         `${numbered ? `${String(index).padStart(2, "0")}_` : ""}${folder.name[language]}`;
       const destination = safeFolder(path.posix.join(parent, label));
       folders.set(folder.id, destination);

@@ -22,6 +22,7 @@ test("one create action opens a blank page for editing at the displayed path", a
   await page.getByRole("menuitem", { name: "Page", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("radio", { name: "Blank", exact: true })).toBeChecked();
+  await expect(page.getByTestId("create-language")).toHaveValue("en");
   const name = dialog.getByRole("textbox", { name: "Name Required", exact: true });
   const file = dialog.getByRole("textbox", { name: "File name", exact: true });
   await name.fill("QA 設計");
@@ -120,6 +121,7 @@ test("the same QA template can create two isolated trackers in one folder", asyn
     await page.getByRole("menuitem", { name: "Ticket tracker", exact: true }).click();
     await page.getByTestId("create-option-tickets:qa").check();
     const dialog = page.getByRole("dialog");
+    await expect(page.getByTestId("create-language")).toHaveCount(0);
     await dialog.getByRole("textbox", { name: "Name Required", exact: true }).fill(title);
     await expect(page.getByTestId("create-path")).toHaveText(`review/${title.replace(" ", "-")}.yaml`);
     await expect(dialog).toContainText(`review/+${title.replace(" ", "-")}/`);
@@ -145,6 +147,7 @@ test("canvas creation uses the same fields, no template list, and opens the canv
   await page.getByRole("menuitem", { name: "Design canvas", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("radio")).toHaveCount(0);
+  await expect(page.getByTestId("create-language")).toHaveCount(0);
   await dialog.getByRole("textbox", { name: "Name Required", exact: true }).fill("Canvas title");
   await dialog.getByRole("textbox", { name: "File name", exact: true }).fill("my-canvas");
   await expect(page.getByTestId("create-path")).toHaveText("review/my-canvas.yaml");
@@ -152,4 +155,92 @@ test("canvas creation uses the same fields, no template list, and opens the canv
   await expect(dialog).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Canvas", exact: true })).toBeVisible();
   expect(parse(await readFile(path.join(project.content, "review/my-canvas.yaml"), "utf8")).kind).toBe("DesignCanvas");
+});
+
+test("creation language localizes page templates, retains selection, caches catalogs and resets on reopen @UT-060-039", async ({ page, server, project }) => {
+  let japaneseCatalogs = 0;
+  page.on("request", request => {
+    if (request.url().includes("/setup/catalog?") && new URL(request.url()).searchParams.get("language") === "ja") japaneseCatalogs++;
+  });
+  await page.goto(server);
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Page", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  const language = page.getByTestId("create-language");
+  await page.getByTestId("create-option-decision").check();
+  await dialog.getByRole("textbox", { name: "Name Required", exact: true }).fill("Localized decision");
+  await language.selectOption("ja");
+  await expect(page.getByTestId("create-option-decision")).toBeChecked();
+  await expect(page.getByTestId("create-option-decision").locator("..")).toContainText("決定");
+  await language.selectOption("en");
+  await expect(page.getByTestId("create-option-decision").locator("..")).toContainText("Decision");
+  await language.selectOption("ja");
+  await expect(page.getByTestId("create-option-decision")).toBeChecked();
+  await expect(dialog.getByRole("textbox", { name: "Name Required", exact: true })).toHaveValue("Localized decision");
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(japaneseCatalogs).toBe(1);
+  const created = parse(await readFile(path.join(project.content, "localized-decision.yaml"), "utf8"));
+  expect(created.spec.locale).toBe("ja");
+  expect(created.spec.blocks[0].content).toContain("決定");
+
+  await page.goto(server);
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Page", exact: true }).click();
+  await expect(language).toHaveValue("en");
+  await language.selectOption("ja");
+  await dialog.getByRole("textbox", { name: "Name Required", exact: true }).fill("Japanese blank");
+  await expect(dialog.getByRole("button", { name: "Create", exact: true })).toBeEnabled();
+  await dialog.getByRole("button", { name: "Create", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(parse(await readFile(path.join(project.content, "japanese-blank.yaml"), "utf8")).spec.locale).toBe("ja");
+});
+
+test("folder creation records a non-display language and invalidates a reviewed plan @UT-060-039", async ({ page, server, project }) => {
+  await page.goto(server);
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Folder", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await expect(page.getByTestId("create-language")).toHaveValue("en");
+  await dialog.getByRole("textbox", { name: "Folder name", exact: true }).fill("Japanese folder");
+  await dialog.getByRole("button", { name: "Review", exact: true }).click();
+  await expect(dialog.getByRole("button", { name: "Create with these settings", exact: true })).toBeVisible();
+  await page.getByTestId("create-language").selectOption("ja");
+  await expect(dialog.getByRole("button", { name: "Create with these settings", exact: true })).toHaveCount(0);
+  await dialog.getByRole("button", { name: "Review", exact: true }).click();
+  await dialog.getByRole("button", { name: "Create with these settings", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  expect(parse(await readFile(path.join(project.content, "Japanese folder/_index.yaml"), "utf8")).spec.locale).toBe("ja");
+});
+
+test("late catalogs cannot replace the current language and missing template IDs reset to blank @UT-060-039", async ({ page, server }) => {
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  let started!: () => void;
+  const requestStarted = new Promise<void>(resolve => { started = resolve; });
+  await page.route("**/api/v1/setup/catalog?*", async route => {
+    const response = await route.fetch();
+    if (new URL(route.request().url()).searchParams.get("language") !== "ja") {
+      await route.fulfill({ response });
+      return;
+    }
+    const body = await response.json();
+    body.data.templates = body.data.templates.filter((entry: { id: string }) => entry.id !== "decision");
+    started();
+    await gate;
+    await route.fulfill({ response, json: body });
+  });
+  await page.goto(server);
+  await page.getByRole("button", { name: "New", exact: true }).click();
+  await page.getByRole("menuitem", { name: "Page", exact: true }).click();
+  await page.getByTestId("create-option-decision").check();
+  await page.getByTestId("create-language").selectOption("ja");
+  await requestStarted;
+  await expect(page.getByRole("dialog").getByRole("button", { name: "Create", exact: true })).toBeDisabled();
+  await page.getByTestId("create-language").selectOption("en");
+  release();
+  await expect(page.getByTestId("create-option-decision")).toBeChecked();
+  await page.getByTestId("create-language").selectOption("ja");
+  await expect(page.getByTestId("create-option-decision")).toHaveCount(0);
+  await expect(page.getByTestId("create-option-blank")).toBeChecked();
 });

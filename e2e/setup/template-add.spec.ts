@@ -255,6 +255,7 @@ japanese("Japanese template selection is accessible at 768px", async ({ page, se
   await page.getByTestId("folder-add").click();
   await expect(page.getByRole("menuitem")).toHaveText(["ページ", "フォルダ", "まとめて作る…"]);
   await page.getByRole("menuitem", { name: "ページ", exact: true }).click();
+  await expect(page.getByTestId("create-language")).toHaveValue("ja");
   await page.getByTestId("create-option-decision").check();
   await page.getByRole("textbox", { name: "名前 必須", exact: true }).fill("設計の決定");
   await expect(page.getByRole("button", { name: "作成", exact: true })).toBeEnabled();
@@ -267,7 +268,66 @@ japanese("Japanese template selection is accessible at 768px", async ({ page, se
   await expect(page.getByTestId("folder-add")).toBeFocused();
 });
 
+test("set language invalidates old previews and localizes generated folders and documents @UT-060-039", async ({ page, server, project }) => {
+  let releaseOld!: () => void;
+  const oldGate = new Promise<void>(resolve => { releaseOld = resolve; });
+  let oldStarted!: () => void;
+  const oldRequest = new Promise<void>(resolve => { oldStarted = resolve; });
+  await page.route("**/api/v1/templates/plan", async route => {
+    const input = route.request().postDataJSON();
+    if (input.id === "planning" && input.language === "en") {
+      const response = await route.fetch();
+      oldStarted();
+      await oldGate;
+      await route.fulfill({ response });
+    } else await route.continue();
+  });
+  await page.goto(server);
+  await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
+  await page.getByTestId("folder-add").click();
+  await page.getByRole("menuitem", { name: "Create a set…", exact: true }).click();
+  await expect(page.getByTestId("create-language")).toHaveValue("en");
+  await page.getByTestId("template-add-option-planning").check();
+  await oldRequest;
+  await page.getByTestId("create-language").selectOption("ja");
+  await expect(page.getByTestId("template-add-create")).toBeDisabled();
+  await expect(page.getByTestId("template-add-option-planning")).toBeChecked();
+  await expect(page.getByTestId("template-add-preview")).toContainText("target/ロードマップ.yaml");
+  const oldResponse = page.waitForResponse(response => response.url().endsWith("/templates/plan") &&
+    response.request().postDataJSON().language === "en");
+  releaseOld();
+  await oldResponse;
+  await expect(page.getByTestId("template-add-preview")).toContainText("target/ロードマップ.yaml");
+  await expect(page.getByTestId("template-add-create")).toBeEnabled();
+  await page.getByTestId("template-add-create").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  const roadmap = parse(await readFile(path.join(project.content, "target/ロードマップ.yaml"), "utf8"));
+  expect(roadmap.spec.locale).toBe("ja");
+  expect(await readdir(path.join(project.content, "target"))).not.toContain("roadmap.yaml");
+
+  // A repeated set creates its own localized Folder document.
+  await page.getByRole("treegrid").getByRole("row", { name: /Target folder/ }).click();
+  await page.getByTestId("folder-add").click();
+  await page.getByRole("menuitem", { name: "Create a set…", exact: true }).click();
+  await page.getByTestId("create-language").selectOption("ja");
+  await page.getByTestId("template-add-option-sprint").check();
+  await page.getByTestId("template-add-name").fill("反復");
+  await expect(page.getByTestId("template-add-create")).toBeEnabled();
+  await page.getByTestId("template-add-create").click();
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+  expect(parse(await readFile(path.join(project.content, "target/反復/_index.yaml"), "utf8")).spec.locale).toBe("ja");
+});
+
 test("uses an arbitrary plugin group without ticket-specific classification", async ({ page, server }) => {
+  // The synthetic catalog entry has no server-side resource contribution. Mock
+  // its optional guide discovery as well, rather than racing a real 400 at teardown.
+  await page.route("**/api/v1/templates/plan", async route => {
+    const request = route.request().postDataJSON();
+    if (request.id === "custom:thing") await route.fulfill({ json: {
+      data: { request, files: [], identities: [], planHash: "", guide: { available: false } }
+    } });
+    else await route.continue();
+  });
   await page.route("**/api/v1/setup/catalog?*", async route => {
     const response = await route.fetch();
     const body = await response.json();

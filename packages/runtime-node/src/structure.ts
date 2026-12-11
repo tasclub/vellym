@@ -3,6 +3,7 @@ import {
   access,
   lstat,
   mkdir,
+  open,
   readFile,
   readdir,
   realpath,
@@ -27,13 +28,14 @@ import { excludedDirectoriesFor } from "./management-root.js";
 export type StructureInput =
   | {
       type: "create-page";
+      locale?: "ja" | "en";
       title: string;
       fileName?: string;
       parentPath: string;
       pageId?: string;
       slug?: string;
     }
-  | { type: "create-folder"; name: string; parentPath: string }
+  | { type: "create-folder"; name: string; parentPath: string; locale?: "ja" | "en" }
   | {
       type: "update-folder";
       folderPath: string;
@@ -200,6 +202,11 @@ function orderValue(value: unknown): string[] | undefined {
 export function parseStructureInput(value: unknown): StructureInput {
   const candidate = object(value);
   const type = text(candidate.type, "type");
+  if ((type === "create-page" || type === "create-folder") &&
+      candidate.locale !== undefined && candidate.locale !== "ja" && candidate.locale !== "en") {
+    throw new RuntimeError("localeが不正です", 400, "STRUCTURE_INPUT");
+  }
+  const locale = candidate.locale as "ja" | "en" | undefined;
   switch (type) {
     case "create-page": {
       const pageId =
@@ -224,6 +231,7 @@ export function parseStructureInput(value: unknown): StructureInput {
       }
       return {
         type,
+        ...(locale ? { locale } : {}),
         title: text(candidate.title, "title").trim(),
         ...(candidate.fileName !== undefined ? { fileName: text(candidate.fileName, "fileName") } : {}),
         parentPath: relativePath(candidate.parentPath ?? "", "parentPath"),
@@ -234,6 +242,7 @@ export function parseStructureInput(value: unknown): StructureInput {
     case "create-folder":
       return {
         type,
+        ...(locale ? { locale } : {}),
         name: text(candidate.name, "name").trim(),
         parentPath: relativePath(candidate.parentPath ?? "", "parentPath")
       };
@@ -794,13 +803,14 @@ export async function planStructureChange(
   };
 }
 
-function pageSource(pageId: string, slug: string, title: string): string {
+function pageSource(pageId: string, slug: string, title: string, locale?: "ja" | "en"): string {
   return stringify(
     {
       apiVersion: STABLE_API_VERSION,
       kind: "Page",
       metadata: { name: pageId, slug, title },
       spec: {
+        ...(locale ? { locale } : {}),
         blocks: [
           {
             id: "body",
@@ -1103,7 +1113,8 @@ export async function applyStructureChange(
       const output = pageSource(
         current.input.pageId!,
         current.input.slug!,
-        current.input.title
+        current.input.title,
+        current.input.locale
       );
       const checked = validatePage(
         parseDocument(output).toJS(),
@@ -1123,7 +1134,23 @@ export async function applyStructureChange(
       });
     } else if (current.input.type === "create-folder") {
       await mkdir(target);
-      rollback = () => rmdir(target);
+      const indexPath = path.join(target, "_index.yaml");
+      let metadataCreated = false;
+      rollback = async () => {
+        if (metadataCreated) await rm(indexPath, { force: true });
+        await rmdir(target);
+      };
+      if (current.input.locale) {
+        const handle = await open(indexPath, "wx");
+        metadataCreated = true;
+        try {
+          await handle.writeFile(stringify({
+            apiVersion: STABLE_API_VERSION, kind: "Folder",
+            metadata: { title: current.input.name },
+            spec: { locale: current.input.locale, order: [] }
+          }), "utf8");
+        } finally { await handle.close(); }
+      }
       await normalizeFolderOrder(path.dirname(target), contentRoot, {
         append: path.basename(target)
       });

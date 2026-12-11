@@ -307,7 +307,8 @@ export function App() {
   const [templateAdd, setTemplateAdd] = useState<{ mode: AddMode; catalog: InitCatalog; folder: string; chooseParent?: boolean }>();
   const [createDialog, setCreateDialog] = useState<{ target: CreateTarget; folder: string; catalog: InitCatalog }>();
   /** The template catalog, read once for the create menu (its plugin groups) and dialogs. */
-  const [createCatalog, setCreateCatalog] = useState<InitCatalog>();
+  const [localizedCreateCatalog, setLocalizedCreateCatalog] = useState<{ language: string; catalog: InitCatalog }>();
+  const createCatalog = localizedCreateCatalog && localizedCreateCatalog.language === bootstrap?.project.uiLocale ? localizedCreateCatalog.catalog : undefined;
 
   async function openCreateDialog(target: CreateTarget, folder: string) {
     try {
@@ -335,8 +336,9 @@ export function App() {
   useEffect(() => {
     if (bootstrap?.state !== "ready" || !bootstrap.capabilities.live || !bootstrap.capabilities.structure) return;
     const controller = new AbortController();
-    void fetchInitCatalog(bootstrap.project.uiLocale === "ja" ? "ja" : "en", controller.signal)
-      .then(result => setCreateCatalog(result.data))
+    const language = bootstrap.project.uiLocale === "ja" ? "ja" : "en";
+    void fetchInitCatalog(language, controller.signal)
+      .then(result => { if (!controller.signal.aborted) setLocalizedCreateCatalog({ language, catalog: result.data }); })
       .catch(() => { /* The menu still offers commands; opening a dialog reports the failure. */ });
     return () => controller.abort();
   }, [bootstrap?.state, bootstrap?.capabilities.live, bootstrap?.capabilities.structure, bootstrap?.project.uiLocale]);

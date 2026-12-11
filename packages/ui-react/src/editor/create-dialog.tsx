@@ -1,13 +1,50 @@
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { fileNameFromTitle, type PageSummary } from "@vellym-internal/core";
-import { ApiError, applyStructure, applyTemplates, previewStructure, previewTemplates, type InitCatalog, type StructureApplyResult, type StructurePlan } from "../shared/api.js";
+import { ApiError, applyStructure, applyTemplates, fetchInitCatalog, previewStructure, previewTemplates, type InitCatalog, type StructureApplyResult, type StructurePlan } from "../shared/api.js";
 import { Button } from "../shared/button.js";
 import { Dialog } from "../shared/dialog.js";
 import { RequiredMark } from "../shared/field-input.js";
 import { errorMessage } from "../shared/error-message.js";
 import styles from "./structure-dialog.module.css";
 import createStyles from "./create-dialog.module.css";
+
+/** Dialog-local cache. Ignore late responses after switching language or closing. */
+export function useCreationCatalog(initial: InitCatalog, initialLanguage: "ja" | "en", enabled = true) {
+  const [language, setLanguage] = useState(initialLanguage);
+  const cache = useRef(new Map<"ja" | "en", InitCatalog>([[initialLanguage, initial]]));
+  const pending = useRef(new Map<"ja" | "en", Promise<InitCatalog>>());
+  const [catalog, setCatalog] = useState<InitCatalog | undefined>(initial);
+  const [catalogError, setCatalogError] = useState<unknown>();
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+    setCatalogError(undefined);
+    const cached = cache.current.get(language);
+    setCatalog(cached);
+    if (!cached) {
+      let request = pending.current.get(language);
+      if (!request) {
+        request = fetchInitCatalog(language).then(({ data }) => {
+          cache.current.set(language, data);
+          return data;
+        }).finally(() => { pending.current.delete(language); });
+        pending.current.set(language, request);
+      }
+      void request.then(data => { if (active) setCatalog(data); })
+        .catch(cause => { if (active) setCatalogError(cause); });
+    }
+    return () => { active = false; };
+  }, [language, enabled]);
+  return {
+    language, catalog, catalogError,
+    changeLanguage(value: "ja" | "en") {
+      setCatalog(cache.current.get(value));
+      setCatalogError(undefined);
+      setLanguage(value);
+    }
+  };
+}
 
 /**
  * What the dialog creates. A page, or a plugin resource: the templates of one kind (when a
@@ -48,7 +85,9 @@ export function CreateDialog(props: {
   const nameInput = useRef<HTMLInputElement>(null);
   const target = props.target;
   const isPage = target.type === "page";
-  const entries = target.type === "page" ? props.catalog.templates
+  const { language, catalog, catalogError, changeLanguage } = useCreationCatalog(props.catalog, props.language, isPage);
+  const catalogLoading = isPage && !catalog;
+  const entries = target.type === "page" ? catalog?.templates ?? []
     : target.resourceKind ? props.catalog.resources.filter(entry => entry.kind === target.resourceKind)
       : target.group !== undefined ? props.catalog.resources.filter(entry => entry.group === target.group) : [];
   // The first choice creates an empty resource through the command; a group without one has only templates.
@@ -61,21 +100,24 @@ export function CreateDialog(props: {
   const conflict = serverConflict || props.pages.some(page => page.relativePath.toLowerCase() === path.toLowerCase());
   const resetError = () => { setServerConflict(false); setError(""); };
   useEffect(() => {
+    if (isPage && catalog && id && !catalog.templates.some(entry => entry.id === id)) setId("");
+  }, [catalog, id, isPage]);
+  useEffect(() => {
     setGuideAvailable(false);
     setGuide(false);
-    if (!id || !validFileName || !name.trim()) return;
+    if (!id || !validFileName || !name.trim() || catalogLoading) return;
     let active = true;
     void previewTemplates({
       kind: isPage ? "template" : "resource", id,
-      name: name.trim(), folder, fileName, language: props.language
+      name: name.trim(), folder, fileName, language, ...(isPage ? { locale: language } : {})
     }).then(({ data }) => { if (active) setGuideAvailable(!!data.guide?.available); }).catch(() => {
       // The submit path reports API failures; this request only discovers optional guide support.
     });
     return () => { active = false; };
-  }, [id, isPage, props.language, folder, fileName, name, validFileName]);
+  }, [id, isPage, language, folder, fileName, name, validFileName, catalogLoading]);
 
   async function create() {
-    if (submitting.current || conflict || choiceMissing) return;
+    if (submitting.current || conflict || choiceMissing || catalogLoading) return;
     if (!name.trim()) { setEmpty(true); nameInput.current?.focus(); return; }
     if (!validFileName) return;
     submitting.current = true;
@@ -85,14 +127,14 @@ export function CreateDialog(props: {
       if (id) {
         const { data: plan } = await previewTemplates({
           kind: isPage ? "template" : "resource", id,
-          name: name.trim(), folder, fileName, language: props.language, guide
+          name: name.trim(), folder, fileName, language, ...(isPage ? { locale: language } : {}), guide
         });
         const file = plan.files.find(item => item.relativePath === path);
         if (!file || file.status === "skip") { setServerConflict(true); return; }
         await applyTemplates(plan);
         if (file.name) await props.onCreated(file.name, isPage);
       } else if (isPage) {
-        const { data: plan } = await previewStructure({ type: "create-page", title: name.trim(), parentPath: folder, fileName });
+        const { data: plan } = await previewStructure({ type: "create-page", title: name.trim(), parentPath: folder, fileName, locale: language });
         // Older structure planning allocates a suffix for a path that appeared after opening.
         // Never silently create a different path from the one the user approved.
         if (!plan.executable || plan.changes[0]?.destination !== path) { setServerConflict(true); return; }
@@ -116,12 +158,22 @@ export function CreateDialog(props: {
     headerActions={<Button icon className={styles.dialogClose} aria-label={t("structure.close")} disabled={busy} onClick={props.onClose}>×</Button>}
     actions={<>
       <Button onClick={props.onClose} disabled={busy}>{t("editor.cancel")}</Button>
-      <Button tone="primary" type="submit" form="create-dialog-form" disabled={busy || conflict || choiceMissing || (!!name.trim() && !validFileName)}>
+       <Button tone="primary" type="submit" form="create-dialog-form" disabled={busy || catalogLoading || conflict || choiceMissing || (!!name.trim() && !validFileName)}>
         {t("plugin.createSubmit")}
       </Button>
     </>}>
     <form id="create-dialog-form" className={`${styles.form} ${createStyles.form}`} data-testid="create-dialog" noValidate
       onSubmit={event => { event.preventDefault(); void create(); }}>
+      {isPage && <label className={styles.field}>
+        <span>{t("createDialog.language")}</span>
+        <select data-testid="create-language" value={language} disabled={busy} onChange={event => {
+          changeLanguage(event.target.value as "ja" | "en"); resetError(); setGuide(false); setGuideAvailable(false);
+        }}>
+          <option value="ja">日本語</option><option value="en">English</option>
+        </select>
+      </label>}
+      {catalogLoading && !catalogError && <p role="status">{t("editor.loading")}</p>}
+      {!!catalogError && <p role="alert" className={styles.error}>{errorMessage(catalogError, t)}</p>}
       {entries.length > 0 && <fieldset className={styles.choiceGroup} disabled={busy}>
         <legend>{t("templateAdd.chooseTemplate")}</legend>
         <div className={`${styles.choiceList} ${createStyles.templates}`}>

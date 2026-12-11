@@ -784,6 +784,7 @@ export async function startDevServer(options: {
         const raw = objectInput(await readJson(request));
         const resources = pluginResourceTemplates(pluginRegistry?.plugins ?? []);
         if (url.pathname.endsWith("/plan")) {
+          if (raw.locale === undefined && raw.language === undefined) raw.language = localeRequest(url, config.config).uiLocale;
           const plan = await planAdd(config, raw as unknown as AddRequest, { resources });
           const available = await access(path.join(path.dirname(config.configPath), "VELLYM.md"))
             .then(() => true, () => false);
@@ -1068,9 +1069,15 @@ export async function startDevServer(options: {
         request.method === "POST"
       ) {
         const ready = requireReady();
+        const raw = objectInput(await readJson(request));
+        const uiLocale = localeRequest(url, ready.loadedConfig.config).uiLocale;
+        if (raw.type === "create-page" && raw.locale === undefined) raw.locale = uiLocale;
+        // Default-language folders keep the existing metadata-free creation.
+        // Other languages need an explicit Folder document.
+        if (raw.type === "create-folder" && raw.locale === uiLocale) delete raw.locale;
         const plan = await planStructureChange(
           ready.loadedConfig.contentRoot,
-          await readJson(request)
+          raw
         );
         json(response, 200, envelope(plan));
         return;

@@ -4,6 +4,8 @@ import { ApiError, applyTemplates, previewTemplates, type InitCatalog, type Init
 import { Button } from "../shared/button.js";
 import { Dialog } from "../shared/dialog.js";
 import structureStyles from "./structure-dialog.module.css";
+import { useCreationCatalog } from "./create-dialog.js";
+import { errorMessage } from "../shared/error-message.js";
 
 export type AddMode = { kind: TemplateInput["kind"]; group?: string };
 
@@ -18,6 +20,8 @@ export function AddFromTemplateDialog(props: {
   onCreated(name?: string): Promise<void>;
 }) {
   const { t } = useTranslation();
+  const { language, catalog, catalogError, changeLanguage } = useCreationCatalog(props.catalog, props.language, props.mode.kind !== "resource");
+  const catalogLoading = !catalog;
   const [role, setRole] = useState("");
   const [id, setId] = useState("");
   const [name, setName] = useState("");
@@ -31,16 +35,16 @@ export function AddFromTemplateDialog(props: {
   const [conflict, setConflict] = useState(false);
   const previewTimer = useRef<number | undefined>(undefined);
   const previewSequence = useRef(0);
-  const entries = props.mode.kind === "template" ? props.catalog.templates
-    : props.mode.kind === "set" ? props.catalog.sets
+  const entries = props.mode.kind === "template" ? catalog?.templates ?? []
+    : props.mode.kind === "set" ? catalog?.sets ?? []
       : props.catalog.resources.filter(item => item.group === props.mode.group);
   const entryRoles = (item: typeof entries[number]): string[] => "role" in item ? [item.role]
     : "items" in item ? item.items.flatMap(member => "template" in member
-      ? props.catalog.templates.filter(template => template.id === member.template).map(template => template.role) : []) : [];
+      ? (catalog?.templates ?? []).filter(template => template.id === member.template).map(template => template.role) : []) : [];
   const roles = [...new Set(entries.flatMap(entryRoles))];
   const visible = entries.filter(item => !role || entryRoles(item).includes(role));
   function roleLabel(value: string): string {
-    for (const structure of props.catalog.structures) {
+    for (const structure of catalog?.structures ?? []) {
       const mapping = structure.roleMap[value];
       const id = typeof mapping === "string" ? mapping : mapping?.folderId;
       const find = (folders: InitCatalogFolder[]): string | undefined => {
@@ -56,6 +60,10 @@ export function AddFromTemplateDialog(props: {
     return value;
   }
   const selected = entries.find(item => item.id === id);
+  useEffect(() => {
+    if (catalog && id && !selected) { setId(""); setPlan(undefined); }
+    if (catalog && role && !roles.includes(role)) setRole("");
+  }, [catalog, id, selected, role]);
   const needsName = props.mode.kind === "template" || (selected && "repeat" in selected && !!selected.repeat);
   const title = props.mode.kind === "resource"
     ? props.mode.group ?? ""
@@ -71,7 +79,7 @@ export function AddFromTemplateDialog(props: {
 
   useEffect(() => {
     const requestId = ++previewSequence.current;
-    if (!id || (needsName && !name.trim())) {
+    if (!id || !selected || catalogLoading || (needsName && !name.trim())) {
       setBusy(false);
       return;
     }
@@ -82,7 +90,8 @@ export function AddFromTemplateDialog(props: {
       setBusy(true);
       setError("");
       void previewTemplates({
-        kind: props.mode.kind, id, folder: props.folder, language: props.language,
+        kind: props.mode.kind, id, folder: props.folder, language,
+        ...(props.mode.kind !== "resource" ? { locale: language } : {}),
         ...(name.trim() ? { name: name.trim() } : {}), guide
       }).then(result => {
         if (!cancelled && requestId === previewSequence.current) {
@@ -105,7 +114,7 @@ export function AddFromTemplateDialog(props: {
       window.clearTimeout(timer);
       if (previewTimer.current === timer) previewTimer.current = undefined;
     };
-  }, [id, name, guide, needsName, props.mode.kind, props.folder, props.language, t]);
+  }, [id, name, guide, needsName, props.mode.kind, props.folder, language, catalogLoading, selected, t]);
 
   function closeDialog() {
     invalidatePreview();
@@ -113,7 +122,7 @@ export function AddFromTemplateDialog(props: {
   }
 
   async function create() {
-    if (!plan || planStale || busy || creating || conflict) return;
+    if (!plan || planStale || catalogLoading || busy || creating || conflict) return;
     setBusy(true);
     setCreating(true);
     setError("");
@@ -138,9 +147,21 @@ export function AddFromTemplateDialog(props: {
     actions={<>
       <Button onClick={closeDialog} disabled={busy}>{t("templateAdd.cancel")}</Button>
       <Button tone="primary" data-testid="template-add-create" onClick={() => void create()}
-        disabled={!plan || planStale || busy || conflict}>{t("templateAdd.create")}</Button>
+        disabled={!plan || planStale || catalogLoading || busy || conflict}>{t("templateAdd.create")}</Button>
     </>}>
     <div data-testid="template-add-dialog" className={structureStyles.form}>
+      {props.mode.kind !== "resource" && <label className={structureStyles.field}>
+        <span>{t("createDialog.language")}</span>
+        <select data-testid="create-language" value={language} disabled={creating} onChange={event => {
+          invalidatePreview(); setPlan(undefined); setPlanStale(true); setBusy(false);
+          setGuide(false); setGuideAvailable(false); setConflict(false); setError("");
+          changeLanguage(event.target.value as "ja" | "en");
+        }}>
+          <option value="ja">日本語</option><option value="en">English</option>
+        </select>
+      </label>}
+      {catalogLoading && !catalogError && <p role="status">{t("editor.loading")}</p>}
+      {!!catalogError && <p role="alert" className={structureStyles.error}>{errorMessage(catalogError, t)}</p>}
       {props.folderChoices && <label className={structureStyles.field}>
         <span>{t("plugin.createDestination")}</span>
         <select value={props.folder} disabled={creating || conflict} onChange={event => {

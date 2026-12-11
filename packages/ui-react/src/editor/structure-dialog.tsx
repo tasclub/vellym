@@ -58,6 +58,7 @@ export function StructureActionDialog(props: {
 }) {
   const { t } = useTranslation();
   const [title, setTitle] = useState("");
+  const [locale, setLocale] = useState<"ja" | "en">(props.uiLocale === "ja" ? "ja" : "en");
   const [description, setDescription] = useState("");
   const [parentPath, setParentPath] = useState("");
   const [destinationPath, setDestinationPath] = useState("");
@@ -92,6 +93,7 @@ export function StructureActionDialog(props: {
   useEffect(() => {
     if (!action) return;
     setError("");
+    setLocale(props.uiLocale === "ja" ? "ja" : "en");
     setTitle(
       action.type === "update-folder"
         ? props.folders.find((folder) => folder.path === action.folderPath)?.title ?? ""
@@ -160,7 +162,7 @@ export function StructureActionDialog(props: {
   // RELUX-03: 作成の入力が変わったら確認済みプレビューを破棄する。
   useEffect(() => {
     setPreview(undefined);
-  }, [title, parentPath]);
+  }, [title, parentPath, locale]);
 
   function folderLabel(folder: FolderSummary, t: TFunction): string {
     return folder.path
@@ -172,9 +174,9 @@ export function StructureActionDialog(props: {
     if (!action) throw new Error("action is required");
     switch (action.type) {
       case "create-page":
-        return { type: action.type, title, parentPath };
+        return { type: action.type, title, parentPath, locale };
       case "create-folder":
-        return { type: action.type, name: title, parentPath };
+        return { type: action.type, name: title, parentPath, locale };
       case "update-folder":
         return {
           type: action.type,
@@ -343,6 +345,12 @@ export function StructureActionDialog(props: {
             {(action?.type === "create-page" ||
               action?.type === "create-folder") && (
               <>
+                <label className={styles.field}>
+                  <span>{t("createDialog.language")}</span>
+                  <select data-testid="create-language" value={locale} disabled={busy} onChange={event => setLocale(event.target.value as "ja" | "en")}>
+                    <option value="ja">日本語</option><option value="en">English</option>
+                  </select>
+                </label>
                 <label className={styles.field}>
                   <span>
                     {action.type === "create-page"
