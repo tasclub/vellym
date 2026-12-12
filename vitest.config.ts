@@ -19,6 +19,15 @@ export default defineConfig({
       "@vellym/plugin-api": fileURLToPath(
         new URL("./packages/plugin-api/src/index.ts", import.meta.url)
       ),
+      "@vellym-internal/ticket-engine": fileURLToPath(
+        new URL("./packages/ticket-engine/src/index.ts", import.meta.url)
+      ),
+      "@vellym/kanban": fileURLToPath(
+        new URL("./packages/plugin-kanban/src/node.ts", import.meta.url)
+      ),
+      "@vellym/wbs": fileURLToPath(
+        new URL("./packages/plugin-wbs/src/node.ts", import.meta.url)
+      ),
       "@vellym/tickets": fileURLToPath(
         new URL("./packages/plugin-tickets/src/node.ts", import.meta.url)
       )
