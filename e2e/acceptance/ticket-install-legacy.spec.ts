@@ -75,7 +75,7 @@ const test = base.extend<{ packed: { host: string; root: string; cli: string; pa
 
 function command(cwd: string, command: string, args: string[]) {
   const result = spawnSync(command, args, { cwd, encoding: "utf8", timeout: 120_000,
-    env: { ...process.env, npm_config_offline: "true", npm_config_audit: "false", npm_config_fund: "false" } });
+    env: { ...process.env, npm_config_audit: "false", npm_config_fund: "false" } });
   expect(result.error).toBeUndefined();
   expect(result.status, result.stdout + result.stderr).toBe(0);
   return result.stdout;

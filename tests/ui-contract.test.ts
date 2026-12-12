@@ -45,7 +45,8 @@ describe("@vellym/ui", () => {
       for (const entry of readdirSync(from, { withFileTypes: true, recursive: true })) {
         if (!entry.isFile() || !entry.name.endsWith(".d.ts")) continue;
         const full = path.join(entry.parentPath, entry.name);
-        if (base === "packages" && !full.includes(`${path.sep}src${path.sep}`)) continue;
+        // Look at the path inside the repository only: the checkout itself may sit under a folder named src.
+        if (base === "packages" && !path.relative(root, full).split(path.sep).includes("src")) continue;
         if (entry.name === "css.d.ts") continue;
         strays.push(path.relative(root, full));
       }
