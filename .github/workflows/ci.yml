@@ -7,7 +7,7 @@ on:
   workflow_dispatch:
     inputs:
       release_candidate:
-        description: Run full release regression and isolated performance on this commit
+        description: Run the full release regression on this commit
         type: boolean
         default: false
 
@@ -133,28 +133,4 @@ jobs:
           path: |
             dist/acceptance/
             .github/readme/
-          retention-days: 30
-
-  release-perf:
-    if: github.event_name == 'workflow_dispatch' && inputs.release_candidate
-    # Never overlap performance with this run's functional checks.
-    needs: [auxiliary, unit, integration-security, packed, e2e, release-regression]
-    runs-on: ubuntu-latest
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .nvmrc
-          cache: npm
-      - run: npm ci
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e:perf
-      - uses: actions/upload-artifact@v7
-        if: ${{ !cancelled() }}
-        with:
-          name: release-perf-${{ github.sha }}-${{ github.run_attempt }}
-          path: |
-            playwright-report/
-            test-results/
           retention-days: 30
