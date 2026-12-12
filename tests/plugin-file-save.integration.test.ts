@@ -1,3 +1,4 @@
+import os from "node:os";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -5,7 +6,7 @@ import { expect, it } from "vitest";
 import { startDevServer } from "@vellym-internal/runtime-node";
 
 it("creates and updates only registered JSON files with hash and path checks", async () => {
-  const root = await mkdtemp("/tmp/opencode/vellym-file-save-");
+  const root = await mkdtemp(path.join(os.tmpdir(), "vellym-file-save-"));
   const content = path.join(root, "content");
   await mkdir(content);
   const plugin = path.join(root, "node_modules/file-kind");

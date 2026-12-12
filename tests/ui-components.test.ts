@@ -98,7 +98,7 @@ describe("symbol-only host buttons", () => {
       "packages/ui-react/src/editor/structure-dialog.tsx",
       "utf8"
     );
-    expect(source).toMatch(/<HostButton\s+icon\s+className=\{styles\.close\}/);
+    expect(source).toMatch(/<HostButton\s+icon\s+className=\{styles\.dialogClose\}/);
     expect(source).toMatch(/aria-label=\{t\("structure\.close"\)\}/);
   });
 

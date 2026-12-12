@@ -87,7 +87,7 @@ test("inspector returns to boards and shows measured instance size", async ({ pa
   const inspector = page.getByTestId("design-inspector");
   await inspector.getByTestId("design-inspector-board-fixture-board").click();
   await expect(inspector.getByTestId("design-inspector-summary")).toHaveText("Fixture board");
-  const back = inspector.getByRole("button", { name: /Boards on this page|このページのボード/ });
+  const back = inspector.getByRole("button", { name: /^(← )?(Boards|ボード)$/ });
   await expect(back).toHaveAttribute("title", /Esc/);
   await back.click();
   await expect(inspector.getByTestId("design-inspector-board-fixture-board")).toBeVisible();

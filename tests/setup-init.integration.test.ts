@@ -66,7 +66,8 @@ describe("init planning and execution", () => {
     expect(await read("docs/VELLYM.md")).toContain(language === "ja" ? "文書の地図" : "Document map");
   });
   it("detects only official packages installed in the project, not the host CLI", async () => {
-    expect(detectOfficialPlugins(root)).toEqual({
+    const official = ["@vellym/tickets", "@vellym/kanban", "@vellym/wbs", "@vellym/design"];
+    expect(detectOfficialPlugins(root, official)).toEqual({
       installed: [], missing: ["@vellym/tickets", "@vellym/kanban", "@vellym/wbs", "@vellym/design"]
     });
     const plugin = path.join(root, "node_modules/@vellym/tickets");
@@ -76,7 +77,7 @@ describe("init planning and execution", () => {
       name: "@vellym/tickets", type: "module", exports: { ".": { import: "./index.js" } }
     }));
     await fs.writeFile(path.join(plugin, "index.js"), "export {};");
-    expect(detectOfficialPlugins(root)).toEqual({
+    expect(detectOfficialPlugins(root, official)).toEqual({
       installed: ["@vellym/tickets"], missing: ["@vellym/kanban", "@vellym/wbs", "@vellym/design"]
     });
   });

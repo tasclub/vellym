@@ -1,3 +1,4 @@
+import os from "node:os";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -13,7 +14,7 @@ const source = (kind: string, name: string, spec: object) =>
 
 describe("plugin save baselines", () => {
   it("carries source hashes through cached records and index rows", async () => {
-    const root = await mkdtemp("/tmp/opencode/plugin-hash-cache-");
+    const root = await mkdtemp(path.join(os.tmpdir(), "plugin-hash-cache-"));
     try {
       const text = source("Example", "example", { value: 1 });
       await writeFile(path.join(root, "example.yaml"), text);
@@ -47,7 +48,7 @@ describe("plugin save baselines", () => {
   });
 
   it("rejects stale saves without refetching, returns the next hash, and preserves legacy saves", async () => {
-    const project = await mkdtemp("/tmp/opencode/plugin-save-hash-");
+    const project = await mkdtemp(path.join(os.tmpdir(), "plugin-save-hash-"));
     let server: Awaited<ReturnType<typeof startDevServer>> | undefined;
     try {
       const content = path.join(project, "content");

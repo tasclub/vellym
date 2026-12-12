@@ -41,7 +41,7 @@ it("ignores client sections in setup plan and apply", async () => {
   const ui = path.join(root, "ui");
   await mkdir(ui);
   await writeFile(path.join(ui, "index.html"), "UI");
-  const server = await startDevServer({ configPath: path.join(root, "vellym.config.yaml"), uiRoot: ui, hostVersion, port: 0 });
+  const server = await startDevServer({ configPath: path.join(root, "vellym.config.yaml"), uiRoot: ui, hostVersion, port: 0, officialPlugins: ["@vellym/tickets"] });
   try {
     const post = (endpoint: string, body: unknown) => fetch(`${server.url}/api/v1/setup/${endpoint}`, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
     const input = { root: "docs", structure: "by-type", numbered: false, language: "en", plugins: ["@vellym/tickets"], guideSections: [{ id: "evil", title: "evil", body: "evil" }] };

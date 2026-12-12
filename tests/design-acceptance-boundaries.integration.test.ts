@@ -1,3 +1,4 @@
+import os from "node:os";
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -10,7 +11,7 @@ afterEach(async () => {
 });
 
 it("F01/F02: persisted multi-weight font metadata and token links survive a static build, deletion and recovery", async () => {
-  const root = await mkdtemp("/tmp/opencode/design-acceptance-");
+  const root = await mkdtemp(path.join(os.tmpdir(), "design-acceptance-"));
   roots.push(root);
   await mkdir(path.join(root, "node_modules"));
   await symlink(path.resolve("node_modules/@vellym"), path.join(root, "node_modules/@vellym"));

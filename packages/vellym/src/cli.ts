@@ -20,7 +20,8 @@ import { API_SCHEMA_VERSION, type Diagnostic } from "@vellym-internal/core";
 import { initializeProject, initEnvironmentLanguage } from "./init-command.js";
 import { addCommand, AddUsageError } from "./add-command.js";
 import { buildStatic } from "./static-builder.js";
-import { VELLYM_VERSION } from "./version.js";
+import { OFFICIAL_PLUGINS, VELLYM_VERSION } from "./version.js";
+
 import { resolveLocalizedText } from "@vellym/plugin-api";
 import {
   cliLanguageFromArgs,
@@ -28,6 +29,9 @@ import {
   type CliLanguage,
   type CliMessages
 } from "./cli-messages.js";
+
+/** The order the initial setup writes official plugins into the config (the New menu follows it). */
+const setupPluginOrder = ["tickets", "kanban", "wbs", "design"];
 
 class UsageError extends Error {}
 
@@ -373,7 +377,8 @@ async function devCommand(args: string[]): Promise<void> {
     uiRoot: path.join(directory, "ui"),
     host,
     port,
-    hostVersion: VELLYM_VERSION
+    hostVersion: VELLYM_VERSION,
+    officialPlugins: setupPluginOrder.filter(id => Object.hasOwn(OFFICIAL_PLUGINS, id)).map(id => OFFICIAL_PLUGINS[id]!.name)
   });
   if (configProblem) {
     process.stderr.write(`${configProblem === "missing" ? messages.configMissing(server.url) : messages.configUnreadable(server.url)}\n`);

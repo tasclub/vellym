@@ -1,4 +1,11 @@
-import { describe, expect, it } from "vitest";
+import { createElement } from "react";
+import { describe, expect, it, vi } from "vitest";
+
+// The design panels take Button from the host at runtime (import map); this file only reads their section definitions.
+vi.mock("@vellym/plugin-api/ui", () => ({
+  Button: ({ children, icon: _icon, ...props }: Record<string, unknown> & { children?: unknown; icon?: boolean }) => createElement("button", props, children as never),
+  Dialog: ({ children }: { children?: unknown }) => createElement("div", null, children as never)
+}));
 import { evaluate } from "../packages/plugin-design/src/panels/fields/expression.js";
 import { MIXED } from "../packages/plugin-design/src/panels/fields/number-field.js";
 import { inspectorSections, registerSection, shared, type InspectorTarget } from "../packages/plugin-design/src/panels/sections.js";

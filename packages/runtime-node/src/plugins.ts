@@ -331,12 +331,12 @@ export async function loadPlugins(
   return registry;
 }
 
-/** Detect official packages from the project, using the loader's resolution. */
-export function detectOfficialPlugins(configDir: string): { installed: string[]; missing: string[] } {
+/** Detect which of the given official packages the project has, using the loader's resolution. The host passes the names. */
+export function detectOfficialPlugins(configDir: string, packageNames: readonly string[]): { installed: string[]; missing: string[] } {
   const require = createRequire(path.join(path.resolve(configDir), "noop.js"));
   const installed: string[] = [];
   const missing: string[] = [];
-  for (const name of ["@vellym/tickets", "@vellym/kanban", "@vellym/wbs", "@vellym/design"]) {
+  for (const name of packageNames) {
     try {
       (findPackageJson(require, name) ? installed : missing).push(name);
     } catch {

@@ -359,6 +359,8 @@ export async function startDevServer(options: {
    * 省略するとプラグインを読み込まない。
    */
   hostVersion?: string;
+  /** Package names of the official plugins the initial setup uses when the project has them installed. */
+  officialPlugins?: readonly string[];
 }): Promise<{ url: string; close(): Promise<void> }> {
   // The served index.html and its CSP (hashes of its inline scripts), made again only when the file changes.
   let indexCache: { source: Buffer; body: Buffer; csp: string } | undefined;
@@ -723,7 +725,7 @@ export async function startDevServer(options: {
       ) {
         requireSetup();
         const input = objectInput(await readJson(request));
-        const plugins = detectOfficialPlugins(projectRoot);
+        const plugins = detectOfficialPlugins(projectRoot, options.officialPlugins ?? []);
         const base = await planInit(projectRoot, {
           ...input as unknown as InitRequest,
           plugins: plugins.installed,
@@ -744,7 +746,7 @@ export async function startDevServer(options: {
         const raw = objectInput(await readJson(request));
         assertPlanHash(raw.planHash);
         const input = objectInput(raw.request);
-        const plugins = detectOfficialPlugins(projectRoot);
+        const plugins = detectOfficialPlugins(projectRoot, options.officialPlugins ?? []);
         const base = await planInit(projectRoot, {
           ...input as unknown as InitRequest,
           plugins: plugins.installed,

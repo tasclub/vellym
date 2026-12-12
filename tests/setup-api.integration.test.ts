@@ -39,7 +39,8 @@ beforeEach(async () => {
   await writeFile(path.join(ui, "index.html"), "<h1>UI</h1>");
   // Deliberately absent: the selected management root must replace this path.
   server = await startDevServer({
-    configPath: path.join(root, "vellym.config.yaml"), uiRoot: ui, hostVersion, port: 0
+    configPath: path.join(root, "vellym.config.yaml"), uiRoot: ui, hostVersion, port: 0,
+    officialPlugins: ["@vellym/tickets", "@vellym/kanban", "@vellym/wbs", "@vellym/design"]
   });
 });
 afterEach(async () => {

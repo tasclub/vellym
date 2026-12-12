@@ -1,3 +1,4 @@
+import os from "node:os";
 import { createHash } from "node:crypto";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -6,7 +7,7 @@ import { startDevServer } from "@vellym-internal/runtime-node";
 
 describe("plugin resource deletion", () => {
   it("requires origin, ownership and current hash, then reloads the repository", async () => {
-    const project = await mkdtemp("/tmp/opencode/plugin-delete-");
+    const project = await mkdtemp(path.join(os.tmpdir(), "plugin-delete-"));
     let server: Awaited<ReturnType<typeof startDevServer>> | undefined;
     try {
       const content = path.join(project, "content");

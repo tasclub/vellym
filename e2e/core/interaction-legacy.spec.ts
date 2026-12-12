@@ -210,7 +210,8 @@ railTest("rail-icons: clean/untracked/ahead markers on desktop and mobile", asyn
     await expect(button.locator('span[aria-hidden="true"]')).toHaveCount(dot ? 1 : 0);
   };
   await changes(0, 0, false);
-  const settings = page.locator('button[class*="_segment_"]').getByText("Settings", { exact: true });
+  // The rail's global Settings button (the tracker view of the same name is not on this page).
+  const settings = page.getByRole("button", { name: "Settings", exact: true });
   await expect(settings.locator("svg")).toHaveCount(1);
   await expect(settings.locator("svg")).toHaveAttribute("viewBox", "0 0 16 16");
   await expect(settings.locator("svg")).toHaveAttribute("stroke", "currentColor");
@@ -317,11 +318,12 @@ interaction("shortcuts: editing, save, navigation, search, view bounds, help and
   await expect(search).toBeVisible();
   await page.keyboard.press("Escape");
   await page.goto(`${server}/en/pages/tracker/`, { waitUntil: "networkidle" });
-  const views = page.getByRole("button", { name: /^(Kanban|Ticket list|WBS|Settings)$/ });
+  // Only the tracker's view switch: the rail also has a global "Settings" button.
+  const views = page.locator('button[class*="_segment_"]').filter({ hasText: /^(Kanban|Ticket list|WBS|Settings)$/ });
   const pressed = () => views.evaluateAll(buttons => buttons.filter(button => button.getAttribute("aria-pressed") === "true").map(button => button.textContent)[0]);
   await expect(views.first()).toBeVisible();
   const order = await views.allInnerTexts();
-  await page.getByRole("button", { name: order[0], exact: true }).click();
+  await views.filter({ hasText: new RegExp(`^${order[0]}$`) }).click();
   await expect.poll(pressed).toBe(order[0]);
   await page.locator("body").click({ position: { x: 5, y: 5 } });
   await page.keyboard.press("]");

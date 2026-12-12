@@ -49,7 +49,7 @@ test("fields commit once, step with arrows, accept arithmetic and tokens, and sh
   await open(page, server);
   const panel = page.getByTestId("design-inspector");
   // Nothing selected: the boards on this page.
-  await expect(panel.getByRole("heading", { name: /このページのボード|Boards on this page/ })).toBeVisible();
+  await expect(panel.getByRole("heading", { name: /^(ボード|Boards)$/ })).toBeVisible();
   await page.getByTestId("design-inspector-board-board").click();
   await expect(page.getByTestId("design-selection")).toHaveAttribute("data-node", "board/root");
   await expect(page.getByTestId("design-field-x")).toHaveCount(0);

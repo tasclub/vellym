@@ -115,7 +115,7 @@ setupTest("initial setup has no CSP violations", async ({ page, server }) => {
     document.addEventListener("securitypolicyviolation", event => (window as any).__violations.push(event.violatedDirective));
   });
   await page.goto(server);
-  for (let i = 0; i < 3; i++) await page.getByTestId("setup-next").click();
+  for (let i = 0; i < 2; i++) await page.getByTestId("setup-next").click();
   await page.getByTestId("setup-create").click();
   await expect(page.getByTestId("setup-wizard")).toHaveCount(0);
   expect(await page.evaluate(() => (window as any).__violations)).toEqual([]);

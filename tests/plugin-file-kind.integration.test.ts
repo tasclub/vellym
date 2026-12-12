@@ -1,3 +1,4 @@
+import os from "node:os";
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises";
@@ -11,7 +12,7 @@ const source = '{"color":{"$type":"color","$value":"#fff"}}\n';
 const hash = (text: string) => createHash("sha256").update(text).digest("hex");
 
 async function fixture(entry?: string) {
-  const root = await mkdtemp("/tmp/opencode/vellym-file-kind-");
+  const root = await mkdtemp(path.join(os.tmpdir(), "vellym-file-kind-"));
   roots.push(root);
   const content = path.join(root, "content");
   await mkdir(path.join(content, "nested"), { recursive: true });

@@ -1,3 +1,4 @@
+import os from "node:os";
 import { spawnSync } from "node:child_process";
 import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
@@ -19,7 +20,7 @@ const resolver = {
 };
 
 async function fixture() {
-  const root = await mkdtemp("/tmp/opencode/design-tokens-");
+  const root = await mkdtemp(path.join(os.tmpdir(), "design-tokens-"));
   roots.push(root);
   const content = path.join(root, "content");
   await mkdir(path.join(content, "design"), { recursive: true });

@@ -64,7 +64,8 @@ async function create(page: Page, content: string, kind: "folder" | "page", titl
   await page.getByRole("menuitem", { name: kind === "folder" ? "フォルダ" : "ページ", exact: true }).click();
   const dialog = page.getByRole("dialog");
   await dialog.getByRole("textbox", { name: kind === "folder" ? "フォルダ名" : "名前 必須", exact: true }).fill(title);
-  if (await dialog.getByRole("combobox").count()) await dialog.getByRole("combobox").selectOption(parent);
+  const destination = dialog.getByRole("combobox").and(dialog.locator(":not([data-testid=create-language])"));
+  if (await destination.count()) await destination.selectOption(parent);
   await expect(dialog.getByRole("textbox")).toHaveCount(kind === "folder" ? 1 : 2);
   expect(await files(content)).toEqual(before);
   if (kind === "folder") {
