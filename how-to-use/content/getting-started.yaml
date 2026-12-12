@@ -21,7 +21,7 @@ spec:
         1. **プロジェクトを初期化する**
 
            ```bash
-           npx vellym init
+           npx vellym@beta init
            ```
 
            `docs/`に設定、文書の入口`index.yaml`、フォルダと`VELLYM.md`を作る。
@@ -111,7 +111,7 @@ spec:
             1. **Initialize a project**
 
                ```bash
-               npx vellym init
+               npx vellym@beta init
                ```
 
                Creates configuration, an entry page `index.yaml`, folders and `VELLYM.md` in

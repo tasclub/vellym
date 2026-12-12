@@ -8,7 +8,7 @@ import { loadPlugins, pluginResourceTemplates } from "../packages/runtime-node/s
 // Moved from catalog.test.ts: runs the built CLI against every plugin template.
 describe("catalog templates through the CLI", () => {
   it("validates every localized ticket management template at zero diagnostics", async () => {
-    const registry = await loadPlugins({ configDir: process.cwd(), packageNames: ["@vellym/tickets"], hostVersion: "0.5.0-beta" });
+    const registry = await loadPlugins({ configDir: process.cwd(), packageNames: ["@vellym/tickets"], hostVersion: "0.6.0-beta" });
     const templates = pluginResourceTemplates(registry.plugins);
     expect(templates).toHaveLength(8);
     const root = mkdtempSync(path.join(tmpdir(), "vellym-catalog-"));

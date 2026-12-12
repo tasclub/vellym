@@ -101,7 +101,7 @@ function activated() {
   const commands = new Map<string, Parameters<VellymPluginHost["registerCommand"]>[0]>();
   plugin.activate({
     pluginId: "design",
-    hostVersion: "0.5.0-beta",
+    hostVersion: "0.6.0-beta",
     registerKind: (value) => kinds.set(value.kind, value),
     registerView: (value) => views.set(value.id, value),
     registerCommand: (value) => commands.set(value.id, value),
@@ -180,7 +180,7 @@ describe("design plugin manifest", () => {
     const renderers = new Map<string, Parameters<VellymBrowserPluginHost["registerViewRenderer"]>[1]>();
     browserPlugin.activate({
       pluginId: "design",
-      hostVersion: "0.5.0-beta",
+      hostVersion: "0.6.0-beta",
       registerViewRenderer: (viewId, renderer) => renderers.set(viewId, renderer)
     });
     const renderer = renderers.get(DESIGN_CANVAS_VIEW_ID);
@@ -194,9 +194,9 @@ describe("design as an official plugin", () => {
     const packageJson = JSON.parse(readFileSync(path.join(process.cwd(), "packages/plugin-design/package.json"), "utf8")) as {
       private?: boolean; version: string; publishConfig?: { access?: string }; files: string[]; repository?: { url?: string };
     };
-    const kanban = JSON.parse(readFileSync(path.join(process.cwd(), "packages/plugin-kanban/package.json"), "utf8")) as { version: string };
     expect(packageJson.private).toBeUndefined();
-    expect(packageJson.version).toBe(kanban.version);
+    // A new plugin starts at 0.1.0 and follows the same prerelease channel as the others (2026-12-06).
+    expect(packageJson.version).toMatch(/^\d+\.\d+\.\d+-beta$/);
     expect(packageJson.publishConfig?.access).toBe("public");
     expect(packageJson.files).toEqual(expect.arrayContaining(["dist", "guide", "THIRD-PARTY-NOTICES.md"]));
     expect(packageJson.repository?.url).toMatch(/github\.com\/tasclub\/vellym\.git$/);

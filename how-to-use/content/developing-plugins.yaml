@@ -20,7 +20,7 @@ spec:
 
         - Node.js 22.12.0以上
         - npm
-        - 動作確認に使うVellym 0.5.0-betaのプロジェクト
+        - 動作確認に使うVellym 0.6.0-betaのプロジェクト
 
         プラグインにはNode側の入口が必須である。kind、画面、索引、操作をここで登録する。
         一覧と詳細は宣言だけでVellymが描画できるため、独自UIが必要になるまでは
@@ -48,7 +48,7 @@ spec:
           "files": ["dist"],
           "engines": {
             "node": ">=22.12.0",
-            "vellym": ">=0.5.0-beta <0.6.0"
+            "vellym": ">=0.6.0-beta <0.7.0"
           },
           "exports": {
             ".": {
@@ -61,10 +61,10 @@ spec:
             "typecheck": "tsc -p tsconfig.json --noEmit"
           },
           "peerDependencies": {
-            "@vellym/plugin-api": "^0.3.0-beta"
+            "@vellym/plugin-api": "^0.4.0-beta"
           },
           "devDependencies": {
-            "@vellym/plugin-api": "0.3.0-beta",
+            "@vellym/plugin-api": "0.4.0-beta",
             "typescript": "^5.9.0"
           },
           "vellym": {
@@ -451,7 +451,7 @@ spec:
 
             - Node.js 22.12.0 or later
             - npm
-            - A Vellym 0.5.0-beta project for testing
+            - A Vellym 0.6.0-beta project for testing
 
             Every plugin needs a Node entry to register kinds, views, indexes, and commands.
             Vellym renders declarative lists and details, so a browser entry is unnecessary
@@ -479,7 +479,7 @@ spec:
               "files": ["dist"],
               "engines": {
                 "node": ">=22.12.0",
-                "vellym": ">=0.5.0-beta <0.6.0"
+                "vellym": ">=0.6.0-beta <0.7.0"
               },
               "exports": {
                 ".": {
@@ -492,10 +492,10 @@ spec:
                 "typecheck": "tsc -p tsconfig.json --noEmit"
               },
               "peerDependencies": {
-                "@vellym/plugin-api": "^0.3.0-beta"
+                "@vellym/plugin-api": "^0.4.0-beta"
               },
               "devDependencies": {
-                "@vellym/plugin-api": "0.3.0-beta",
+                "@vellym/plugin-api": "0.4.0-beta",
                 "typescript": "^5.9.0"
               },
               "vellym": {

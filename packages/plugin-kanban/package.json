@@ -1,6 +1,6 @@
 {
   "name": "@vellym/kanban",
-  "version": "0.3.0-beta",
+  "version": "0.4.0-beta",
   "description": "Kanban view plugin for Vellym tickets",
   "license": "MIT",
   "homepage": "https://vellym.tasclub.com",
@@ -15,7 +15,7 @@
   "type": "module",
   "engines": {
     "node": ">=22.12.0",
-    "vellym": ">=0.5.0-beta"
+    "vellym": ">=0.6.0-beta"
   },
   "exports": {
     ".": {
@@ -43,7 +43,7 @@
     "access": "public"
   },
   "peerDependencies": {
-    "@vellym/plugin-api": "^0.3.0-beta",
+    "@vellym/plugin-api": "^0.4.0-beta",
     "react": ">=18"
   },
   "peerDependenciesMeta": {
@@ -66,7 +66,17 @@
       "kanban.css"
     ],
     "contributes": {
-      "guide": {"id": "kanban", "title": {"ja": "カンバン", "en": "Kanban"}, "file": {"ja": "guide/ja.md", "en": "guide/en.md"}},
+      "guide": {
+        "id": "kanban",
+        "title": {
+          "ja": "カンバン",
+          "en": "Kanban"
+        },
+        "file": {
+          "ja": "guide/ja.md",
+          "en": "guide/en.md"
+        }
+      },
       "kinds": [
         {
           "kind": "Ticket"

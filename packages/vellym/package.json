@@ -1,6 +1,6 @@
 {
   "name": "vellym",
-  "version": "0.5.1-beta",
+  "version": "0.6.0-beta",
   "description": "Git-native YAML documentation viewer and editor",
   "keywords": [
     "documentation",

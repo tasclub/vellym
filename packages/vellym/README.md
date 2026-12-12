@@ -37,7 +37,7 @@ Requirements: Node.js 22.12 or later and npm (tested with Active LTS 22 and 24).
 
 ```bash
 # Initialize a project with the CLI, then start the browser UI
-npx vellym init
+npx vellym@beta init
 npm install
 npx vellym@beta dev
 ```
@@ -109,7 +109,7 @@ plugins:
   - "@vellym/tickets"
 ```
 
-The [`@vellym/tickets` README](https://www.npmjs.com/package/@vellym/tickets) explains the YAML format for `Ticket` and `TicketTracker`, field types, and where to keep tickets. Add the Kanban view with [`@vellym/kanban`](https://www.npmjs.com/package/@vellym/kanban) and see its [README](https://www.npmjs.com/package/@vellym/kanban) for setup. Plugin authors can read the [plugin development guide](https://vellym.tasclub.com/en/pages/developing-plugins/).
+The [`@vellym/tickets` README](https://www.npmjs.com/package/@vellym/tickets) explains the YAML format for `Ticket` and `TicketTracker`, field types, and where to keep tickets. Add the Kanban view with [`@vellym/kanban`](https://www.npmjs.com/package/@vellym/kanban) and see its [README](https://www.npmjs.com/package/@vellym/kanban) for setup. [`@vellym/design`](https://www.npmjs.com/package/@vellym/design) adds a design canvas for screens. Plugin authors can read the [plugin development guide](https://vellym.tasclub.com/en/pages/developing-plugins/).
 
 Removing a plugin does not delete or rewrite the YAML it handled. An unrecognized `kind` is not an error: its content remains available through full-text search and internal links.
 
@@ -122,6 +122,8 @@ Vellym currently provides `init`, `dev`, `validate`, `list`, `build`, and `migra
 - [`@vellym/kanban`](https://www.npmjs.com/package/@vellym/kanban) (Kanban board) and [`@vellym/wbs`](https://www.npmjs.com/package/@vellym/wbs) (work breakdown with a date timeline)
 
 `0.5.1-beta` improves WBS breakdown operations and AI entry points, and adds Tracker conditional rules and validation of links to repository files in content.
+
+`0.6.0-beta` adds [`@vellym/design`](https://www.npmjs.com/package/@vellym/design), a design canvas for screens with boards, components, design tokens, prototypes, and export ([guide](https://vellym.tasclub.com/en/pages/design/)); an initial setup screen in the browser; templates and sets that create several documents and ticket trackers at once ([guide](https://vellym.tasclub.com/en/pages/templates/)); choosing the document language when creating pages and folders; and a Content-Security-Policy for the dev server and static sites.
 
 Additional block types and presets are not implemented. Pull, merge, and branch operations stay on the command line. The `v1` contract may still change before RC.
 
@@ -170,7 +172,7 @@ Ticket管理には`init`に`--plugins tickets,kanban`を付け、プロジェク
 
 ```bash
 # CLI で初期化してからブラウザで起動
-npx vellym init
+npx vellym@beta init
 npm install
 npx vellym@beta dev
 ```
@@ -241,7 +243,7 @@ plugins:
   - "@vellym/tickets"
 ```
 
-`Ticket` と `TicketTracker` の YAML の書き方、フィールド型、チケット管理の置き場所は[`@vellym/tickets` の README](https://www.npmjs.com/package/@vellym/tickets)に載せている。カンバン表示を追加する [`@vellym/kanban`](https://www.npmjs.com/package/@vellym/kanban) も利用できる。導入と設定は[パッケージの README](https://www.npmjs.com/package/@vellym/kanban)を参照。プラグインを作る側の情報は <https://vellym.tasclub.com/pages/developing-plugins/> を参照。
+`Ticket` と `TicketTracker` の YAML の書き方、フィールド型、チケット管理の置き場所は[`@vellym/tickets` の README](https://www.npmjs.com/package/@vellym/tickets)に載せている。カンバン表示を追加する [`@vellym/kanban`](https://www.npmjs.com/package/@vellym/kanban) も利用できる。導入と設定は[パッケージの README](https://www.npmjs.com/package/@vellym/kanban)を参照。画面の設計には [`@vellym/design`](https://www.npmjs.com/package/@vellym/design)（デザインキャンバス）を使える。プラグインを作る側の情報は <https://vellym.tasclub.com/pages/developing-plugins/> を参照。
 
 プラグインを外しても、そのプラグインが扱っていた YAML を Vellym が削除・書き換えすることはない。対応するプラグインがない `kind` はエラーにならず、本文は全文検索と内部リンクから引き続き利用できる。
 
@@ -254,6 +256,8 @@ plugins:
 - [`@vellym/kanban`](https://www.npmjs.com/package/@vellym/kanban)（カンバン）と [`@vellym/wbs`](https://www.npmjs.com/package/@vellym/wbs)（日程つきのWBS）
 
 0.5.1-betaではWBSの分解操作とAI向けの入口を改善し、Trackerの条件ルールと本文からリポジトリ内ファイルへのリンクの検査を追加した。
+
+0.6.0-betaでは、画面の設計に使うデザインキャンバス [`@vellym/design`](https://www.npmjs.com/package/@vellym/design)（ボード・部品・デザイントークン・プロトタイプ・書き出し。[利用ガイド](https://vellym.tasclub.com/pages/design/)）、ブラウザでの初期設定の画面、複数の文書やチケット管理をまとめて作るテンプレートとセット（[利用ガイド](https://vellym.tasclub.com/pages/templates/)）、ページ・フォルダを作るときの文書の言語の選択、開発サーバーと静的サイトのContent-Security-Policyを加えた。
 
 追加ブロック、preset は未実装。pull・マージ・ブランチの操作はコマンドラインで行う。`v1`契約はRCまで変更される可能性がある。
 

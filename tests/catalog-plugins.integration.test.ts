@@ -10,7 +10,7 @@ const resources = [{ ...work, id: "tickets:work", pluginId: "tickets",
 
 describe("catalog with plugin templates", () => {
   it("loads namespaced templates only from enabled plugins without caching them", async () => {
-    const registry = await loadPlugins({ configDir: process.cwd(), packageNames: ["@vellym/tickets"], hostVersion: "0.5.0-beta" });
+    const registry = await loadPlugins({ configDir: process.cwd(), packageNames: ["@vellym/tickets"], hostVersion: "0.6.0-beta" });
     expect(registry.plugins).toHaveLength(1);
     const loaded = pluginResourceTemplates(registry.plugins);
     expect(loaded).toHaveLength(8);
@@ -21,7 +21,7 @@ describe("catalog with plugin templates", () => {
     expect(loadCatalog().sets.find(s => s.id === "sprint")!.repeat?.page).toBe("sprint");
   });
   it("provides complete sets and valid localized tracker definitions", async () => {
-    const registry = await loadPlugins({ configDir: process.cwd(), packageNames: ["@vellym/tickets"], hostVersion: "0.5.0-beta" });
+    const registry = await loadPlugins({ configDir: process.cwd(), packageNames: ["@vellym/tickets"], hostVersion: "0.6.0-beta" });
     const templates = pluginResourceTemplates(registry.plugins);
     const catalog = loadCatalog(templates);
     const expected: Record<string, string[]> = {

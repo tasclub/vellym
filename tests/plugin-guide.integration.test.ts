@@ -4,7 +4,7 @@ import { loadPlugins, pluginGuideSections } from "../packages/runtime-node/src/p
 
 describe("plugin guide contributions", () => {
   it("loads localized guides from enabled packages and reports missing files", async () => {
-    const registry = await loadPlugins({ configDir: process.cwd(), packageNames: ["@vellym/tickets", "@vellym/kanban", "@vellym/wbs", "@vellym/design"], hostVersion: "0.5.0-beta" });
+    const registry = await loadPlugins({ configDir: process.cwd(), packageNames: ["@vellym/tickets", "@vellym/kanban", "@vellym/wbs", "@vellym/design"], hostVersion: "0.6.0-beta" });
     expect(registry.plugins).toHaveLength(4);
     for (const language of ["ja", "en"] as const) {
       const sections = pluginGuideSections(registry.plugins, language, registry.diagnostics);
