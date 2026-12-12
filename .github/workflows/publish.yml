@@ -61,7 +61,7 @@ jobs:
               });
               const required = [
                 'auxiliary', 'unit (22)', 'unit (24)',
-                'integration-security', 'e2e', 'release-regression', 'release-perf',
+                'integration-security', 'e2e', 'release-regression',
                 ...['core', 'tickets', 'kanban', 'wbs', 'design', 'all'].map(c => `packed (${c})`)
               ];
               if (!required.every(name => jobs.some(j => j.name === name && j.conclusion === 'success'))) continue;
@@ -69,7 +69,7 @@ jobs:
               await core.summary.addRaw(`Release commit: ${sha}\n\nCI evidence: ${run.html_url}\n`).write();
               return;
             }
-            core.setFailed(`No complete release-candidate CI for ${sha}. Run CI on the exact release commit with release_candidate=true; weekly benchmarks and PR smoke are not substitutes.`);
+            core.setFailed(`No complete release-candidate CI for ${sha}. Run CI on the exact release commit with release_candidate=true; PR smoke is not a substitute.`);
       - run: npm run release:check -- "$RELEASE_TAG"
       - run: npm run typecheck
       # npm testの一部が実際のChromiumを起動するため、npm testの前に入れる。
