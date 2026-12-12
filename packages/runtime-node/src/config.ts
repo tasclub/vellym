@@ -1,6 +1,17 @@
+import { execFile } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
-import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import {
+  lstat,
+  mkdir,
+  readFile,
+  readlink,
+  realpath,
+  rename,
+  rm,
+  writeFile
+} from "node:fs/promises";
 import path from "node:path";
+import { promisify } from "node:util";
 import { parse, parseDocument } from "yaml";
 import { validateConfig } from "@vellym-internal/core";
 import { resolveLocalizedText } from "@vellym/plugin-api";
@@ -8,6 +19,23 @@ import { RuntimeError } from "./errors.js";
 import { isInside } from "./path-utils.js";
 import type { LoadedConfig } from "./types.js";
 import { loadRepository } from "./repository.js";
+
+const execute = promisify(execFile);
+
+async function gitRepositoryRoot(projectRoot: string): Promise<string> {
+  try {
+    const result = await execute("git", ["rev-parse", "--show-toplevel"], {
+      cwd: projectRoot,
+      encoding: "utf8",
+      timeout: 15_000
+    });
+    const root = result.stdout.trim();
+    if (root) return path.resolve(projectRoot, root);
+  } catch {
+    // A non-Git project uses the parent of the configuration directory.
+  }
+  return path.dirname(projectRoot);
+}
 
 export interface ContentRootPlan {
   contentRoot: string;
@@ -18,14 +46,21 @@ export interface ContentRootPlan {
   planHash: string;
 }
 
+/** Drop trailing slashes with a loop (`/\/+$/` backtracks quadratically on long runs of "/"). */
+function withoutTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === "/") end--;
+  return value.slice(0, end);
+}
+
 function relativeContentRoot(value: string): string {
-  const normalized = value.normalize("NFC").replace(/\/+$/g, "");
+  const normalized = withoutTrailingSlashes(value.normalize("NFC"));
   if (
     !normalized ||
-    normalized === "." ||
     path.isAbsolute(normalized) ||
     normalized.includes("\\") ||
-    normalized.split("/").some((part) => !part || part === "." || part === "..")
+    (normalized !== "." &&
+      normalized.split("/").some((part) => !part || part === "." || part === ".."))
   ) {
     throw new RuntimeError(
       "contentRootはproject root内の相対pathで指定してください",
@@ -44,6 +79,59 @@ export async function planContentRootChange(
   const projectRoot = path.dirname(absoluteConfig);
   const contentRoot = relativeContentRoot(value);
   const resolvedContentRoot = path.resolve(projectRoot, contentRoot);
+  const realProjectRoot = await realpath(projectRoot);
+  let boundaryCandidate = resolvedContentRoot;
+  const missingSegments: string[] = [];
+  let realContentRoot: string;
+  for (;;) {
+    try {
+      realContentRoot = path.resolve(
+        await realpath(boundaryCandidate),
+        ...missingSegments
+      );
+      break;
+    } catch (error) {
+      const code = (error as NodeJS.ErrnoException).code;
+      if (code === "ELOOP") {
+        throw new RuntimeError(
+          "contentRootはproject root内の相対pathで指定してください",
+          400,
+          "CONTENT_ROOT"
+        );
+      }
+      if (code !== "ENOENT" && code !== "ENOTDIR") throw error;
+
+      let info;
+      try {
+        info = await lstat(boundaryCandidate);
+      } catch (statError) {
+        const statCode = (statError as NodeJS.ErrnoException).code;
+        if (statCode !== "ENOENT" && statCode !== "ENOTDIR") throw statError;
+      }
+      if (info?.isSymbolicLink()) {
+        const target = await readlink(boundaryCandidate);
+        boundaryCandidate = path.isAbsolute(target)
+          ? target
+          : path.resolve(path.dirname(boundaryCandidate), target);
+        continue;
+      }
+
+      const parent = path.dirname(boundaryCandidate);
+      if (parent === boundaryCandidate) throw error;
+      missingSegments.unshift(path.basename(boundaryCandidate));
+      boundaryCandidate = parent;
+    }
+  }
+  if (
+    realContentRoot !== realProjectRoot &&
+    !isInside(realProjectRoot, realContentRoot)
+  ) {
+    throw new RuntimeError(
+      "contentRootはproject root内の相対pathで指定してください",
+      400,
+      "CONTENT_ROOT"
+    );
+  }
   const source = await readFile(absoluteConfig, "utf8");
   let exists = true;
   let pages = 0;
@@ -172,11 +260,33 @@ export async function loadConfig(
     );
   }
   const projectRoot = path.dirname(absoluteConfig);
+  const config = {
+    ...result.config,
+    contentRoot: result.config.contentRoot ?? ".",
+    outputDir: result.config.outputDir ?? "dist"
+  };
   if (
-    path.isAbsolute(result.config.contentRoot) ||
-    result.config.contentRoot === "." ||
-    result.config.contentRoot.includes("\\") ||
-    result.config.contentRoot.split("/").some((part) => part === ".." || part === ".")
+    config.repositoryRoot !== undefined &&
+    (path.isAbsolute(config.repositoryRoot) ||
+      path.win32.isAbsolute(config.repositoryRoot) ||
+      config.repositoryRoot.includes("\\") ||
+      config.repositoryRoot.includes("\0"))
+  ) {
+    throw new RuntimeError(
+      "repositoryRootは設定フォルダからの相対pathで指定してください",
+      400,
+      "REPOSITORY_ROOT"
+    );
+  }
+  const repositoryRoot =
+    config.repositoryRoot === undefined
+      ? await gitRepositoryRoot(projectRoot)
+      : path.resolve(projectRoot, config.repositoryRoot);
+  if (
+    path.isAbsolute(config.contentRoot) ||
+    config.contentRoot.includes("\\") ||
+    (config.contentRoot !== "." &&
+      config.contentRoot.split("/").some((part) => part === ".." || part === "."))
   ) {
     throw new RuntimeError(
       "contentRootはproject root内の相対pathで指定してください",
@@ -184,15 +294,16 @@ export async function loadConfig(
       "CONTENT_ROOT"
     );
   }
-  const contentRoot = path.resolve(projectRoot, result.config.contentRoot);
-  const outputDir = path.resolve(projectRoot, result.config.outputDir);
-  if (!isInside(projectRoot, contentRoot)) {
+  const contentRoot = path.resolve(projectRoot, config.contentRoot);
+  const outputDir = path.resolve(projectRoot, config.outputDir);
+  if (contentRoot !== projectRoot && !isInside(projectRoot, contentRoot)) {
     throw new RuntimeError("contentRootはプロジェクト内を指定してください", 400, "CONTENT_ROOT");
   }
   if (
     !isInside(projectRoot, outputDir) ||
     outputDir === contentRoot ||
-    isInside(contentRoot, outputDir)
+    (contentRoot !== projectRoot &&
+      (isInside(contentRoot, outputDir) || isInside(outputDir, contentRoot)))
   ) {
     throw new RuntimeError(
       "outputDirはプロジェクト内かつcontentRoot外を指定してください",
@@ -201,9 +312,10 @@ export async function loadConfig(
     );
   }
   return {
-    config: result.config,
+    config,
     configPath: absoluteConfig,
     projectRoot,
+    repositoryRoot,
     contentRoot,
     outputDir,
     assetsRoot: path.resolve(projectRoot, process.env.VELLYM_ASSETS_DIR || result.config.assets?.root || "assets"),

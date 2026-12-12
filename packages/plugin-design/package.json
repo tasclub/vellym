@@ -1,13 +1,21 @@
 {
   "name": "@vellym/design",
   "version": "0.1.0-beta",
-  "private": true,
   "description": "Design canvas plugin for Vellym (artboard boards on a canvas)",
   "license": "MIT",
+  "homepage": "https://vellym.tasclub.com",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/tasclub/vellym.git",
+    "directory": "packages/plugin-design"
+  },
+  "bugs": {
+    "url": "https://github.com/tasclub/vellym/issues"
+  },
   "type": "module",
   "engines": {
     "node": ">=22.12.0",
-    "vellym": ">=0.5.0-beta"
+    "vellym": ">=0.6.0-beta"
   },
   "exports": {
     ".": {
@@ -21,24 +29,75 @@
       "default": "./dist/browser/index.js"
     }
   },
-  "files": ["dist", "README.md", "LICENSE"],
+  "files": [
+    "guide",
+    "dist",
+    "README.md",
+    "LICENSE",
+    "THIRD-PARTY-NOTICES.md"
+  ],
   "scripts": {
-    "build": "tsc -p tsconfig.build.json && esbuild src/node.ts --bundle --format=esm --platform=node --outfile=dist/node.js --external:@vellym/plugin-api && esbuild src/browser.ts --bundle --format=esm --platform=browser --outfile=dist/browser/index.js --external:@vellym/plugin-api"
+    "build": "tsc -p tsconfig.build.json && esbuild src/node.ts --bundle --format=esm --platform=node --outfile=dist/node.js --external:@vellym/plugin-api --metafile=.build/meta-node.json && esbuild src/browser.ts --bundle --splitting --format=esm --platform=browser --jsx=automatic --outdir=dist/browser --entry-names=index --loader:.css=text --external:react --external:react-dom --external:react-dom/client --external:react/jsx-runtime --external:@vellym/plugin-api --external:@vellym/plugin-api/react --external:@vellym/plugin-api/ui --metafile=.build/meta-browser.json && esbuild src/render/vector.ts src/render/boolean.ts --bundle --splitting --format=esm --platform=browser --outdir=dist/browser/render --metafile=.build/meta-render.json"
   },
-  "publishConfig": { "access": "public" },
+  "publishConfig": {
+    "access": "public"
+  },
   "peerDependencies": {
-    "@vellym/plugin-api": "^0.3.0-beta"
+    "@vellym/plugin-api": "^0.4.0-beta",
+    "react": ">=18"
+  },
+  "peerDependenciesMeta": {
+    "react": {
+      "optional": true
+    }
   },
   "devDependencies": {
     "@vellym/plugin-api": "*",
-    "esbuild": "^0.28.1"
+    "esbuild": "^0.28.1",
+    "jspdf": "4.2.1",
+    "paper": "0.17.0",
+    "react-colorful": "5.8.1",
+    "svg2pdf.js": "2.9.0"
   },
   "vellym": {
     "id": "design",
+    "guideUrl": {
+      "ja": "https://vellym.tasclub.com/pages/design/",
+      "en": "https://vellym.tasclub.com/en/pages/design/"
+    },
     "contributes": {
+      "guide": {
+        "id": "design",
+        "title": {
+          "ja": "デザインキャンバス",
+          "en": "Design canvas"
+        },
+        "file": {
+          "ja": "guide/ja.md",
+          "en": "guide/en.md"
+        }
+      },
       "kinds": [
-        { "kind": "DesignCanvas", "showInDocumentTree": true, "hasBlocks": false },
-        { "kind": "DesignBoard", "showInDocumentTree": false, "hasBlocks": false }
+        {
+          "kind": "DesignCanvas",
+          "showInDocumentTree": true,
+          "hasBlocks": false
+        },
+        {
+          "kind": "DesignBoard",
+          "showInDocumentTree": false,
+          "hasBlocks": false
+        },
+        {
+          "kind": "DesignComponent",
+          "showInDocumentTree": false,
+          "hasBlocks": false
+        },
+        {
+          "kind": "DesignStyles",
+          "showInDocumentTree": false,
+          "hasBlocks": false
+        }
       ],
       "views": [
         {
@@ -51,13 +110,36 @@
       "commands": [
         {
           "id": "design.create-canvas",
-          "title": { "ja": "デザインキャンバスを作成", "en": "New design canvas" },
+          "title": {
+            "ja": "デザインキャンバス",
+            "en": "Design canvas"
+          },
           "static": false,
-          "placement": "document-tree"
+          "placement": "document-tree",
+          "saveOnCreate": true
         },
         {
           "id": "design.create-board",
-          "title": { "ja": "アートボードを追加", "en": "New artboard" },
+          "title": {
+            "ja": "ボードを追加",
+            "en": "New board"
+          },
+          "static": false
+        },
+        {
+          "id": "design.create-component",
+          "title": {
+            "ja": "部品を作成",
+            "en": "New component"
+          },
+          "static": false
+        },
+        {
+          "id": "design.create-styles",
+          "title": {
+            "ja": "共有スタイルを作成",
+            "en": "New shared styles"
+          },
           "static": false
         }
       ]

@@ -102,6 +102,14 @@ export interface BootstrapData {
       id: string;
       pluginId: string;
       title: import("@vellym/plugin-api").PluginLocalizedText;
+      /** Saved and opened when created from the dialog (no draft). */
+      saveOnCreate?: boolean;
+      /** The kind this command creates; resource templates of the same kind join its create dialog. */
+      createsKind?: string;
+      /** Label of the create dialog's first (empty resource) choice. */
+      blankLabel?: import("@vellym/plugin-api").PluginLocalizedText;
+      /** One line under the file name; {folder} and {fileStem} are filled in. */
+      createHint?: import("@vellym/plugin-api").PluginLocalizedText;
       inputs?: readonly import("@vellym/plugin-api").PluginCommandInput[];
     }>;
   };
@@ -129,120 +137,102 @@ interface StaticPluginViewIndex {
   views: Record<string, { viewIds: string[] }>;
 }
 
-export type SetupMode = "recommended" | "templates" | "empty";
-export type ProjectSize = "personal" | "small-team" | "medium-large";
-export type DevelopmentMethod = "agile" | "hybrid" | "waterfall";
-export type DocumentationLevel = "light" | "standard" | "strict";
-export type SetupOperation = "initialize" | "add";
-export type SetupReferenceModel =
-  | "iso-12207"
-  | "pmbok"
-  | "iso-29148"
-  | "arc42"
-  | "adr"
-  | "c4-model"
-  | "security";
-
-export interface SetupCatalogFolder {
-  id: string;
-  parentId?: string;
-  areaId: string;
-  order: number;
-  referenceModels: SetupReferenceModel[];
-  title: string;
-  defaultName: string;
-  description: string;
-}
-
-export interface SetupCatalogPage {
-  id: string;
-  parentFolderId?: string;
-  order: number;
-  areaId?: string;
-  requiredness: "core" | "recommended" | "conditional" | "optional";
-  minimumLevel: DocumentationLevel;
-  sizes: ProjectSize[];
-  methods: DevelopmentMethod[];
-  dependencies?: string[];
-  related?: string[];
-  templateFamilyId?: string;
-  referenceModels: SetupReferenceModel[];
-  version: string;
-  title: string;
-  defaultFileName: string;
-  description: string;
-}
-
-export interface SetupCatalog {
-  packId: string;
-  packVersion: string;
-  packSchemaVersion: string;
-  locale: "ja" | "en";
-  areas: Array<{ id: string; order: number; title: string }>;
-  folders: SetupCatalogFolder[];
-  pages: SetupCatalogPage[];
-  referenceModels: SetupReferenceModel[];
-  sizes: ProjectSize[];
-  methods: DevelopmentMethod[];
-  levels: DocumentationLevel[];
-}
-
-export interface SetupInput {
-  operation?: SetupOperation;
-  mode?: SetupMode;
-  size?: ProjectSize;
-  method?: DevelopmentMethod;
-  level?: DocumentationLevel;
-  selectedTemplateIds?: string[];
-  selectedFolderIds?: string[];
-  conflictResolutions: Record<string, "skip" | "alternate">;
-  contentRoot: string;
+export interface InitInput {
+  root: "docs" | "vellym" | ".";
+  structure: "by-type" | "by-phase" | "by-feature";
+  numbered: boolean;
+  folderNames?: Record<string, string>;
+  supplementGuide?: boolean;
   language: "ja" | "en";
-  folderNames: Record<string, string>;
-  pageFileNames: Record<string, string>;
-  pageTitles: Record<string, string>;
-  plannedPageIds?: Record<string, string>;
+  uiLanguage?: "ja" | "en";
+  plugins?: Array<string | { name: string; version: string; id?: string }>;
 }
 
-export interface SetupPlan {
-  operation: SetupOperation;
-  mode?: SetupMode;
-  size?: ProjectSize;
-  method?: DevelopmentMethod;
-  level?: DocumentationLevel;
-  selectedTemplateIds: string[];
-  selectedFolderIds: string[];
-  conflictResolutions: Record<string, "skip" | "alternate">;
+export interface InitPlan {
+  plugins: { installed: string[]; missing: string[] };
   projectRoot: string;
-  contentRoot: string;
-  language: "ja" | "en";
-  folderNames: Record<string, string>;
-  pageFileNames: Record<string, string>;
-  pageTitles: Record<string, string>;
-  plannedPageIds: Record<string, string>;
-  recommendationReasons: Record<string, string>;
-  recommendationReasonKinds: Record<string, "criteria" | "dependency" | "ancestor" | "explicit">;
+  configPath: string;
+  request: InitInput;
   files: Array<{
     relativePath: string;
-    kind?: "page" | "folder" | "config" | "package-json";
-    nodeId?: string;
-    templateId?: string;
-    folderId?: string;
-    parentFolderId?: string;
-    areaId?: string;
-    pageId?: string;
-    slug?: string;
-    title: string;
-    status: "create" | "reuse" | "skip" | "conflict";
-    conflictReason?: "path" | "page-id" | "template-existing" | "ancestor";
+    status: "create" | "skip" | "update";
+    source: string;
+    reason?: string;
+    expectedHash?: string;
   }>;
   planHash: string;
 }
 
-export interface SetupApplyResult {
-  state: "ready";
-  created: SetupPlan["files"];
-  skipped: SetupPlan["files"];
+export interface TemplateInput {
+  kind: "template" | "resource" | "set";
+  id: string;
+  folder?: string;
+  name?: string;
+  fileName?: string;
+  language: "ja" | "en";
+  locale?: "ja" | "en";
+  guide?: boolean;
+}
+
+export interface TemplatePlan {
+  request: TemplateInput;
+  files: Array<{
+    relativePath: string;
+    status: "create" | "skip" | "rename";
+    kind: string;
+    title: string;
+    name?: string;
+    source: string;
+    reason?: { code: "EXISTS" | "PLUGIN_NOT_ENABLED"; message: { ja: string; en: string } };
+  }>;
+  guide?: { append?: boolean; available: boolean };
+  identities: string[];
+  planHash: string;
+}
+
+export interface InitCatalogFolder {
+  id: string;
+  role?: string;
+  name: string;
+  description: string;
+  children?: InitCatalogFolder[];
+}
+
+export interface InitCatalog {
+  structures: Array<{
+    id: string;
+    numberedByDefault: boolean;
+    folders: InitCatalogFolder[];
+    roleMap: Record<string, string | { folderId: string; feature: true }>;
+    supplement?: true;
+  }>;
+  templates: Array<{
+    id: string;
+    role: string;
+    title: string;
+    fileName: string;
+    body: string;
+    description: string;
+    guideText?: string;
+  }>;
+  resources: Array<{
+    id: string;
+    pluginId: string;
+    group: string;
+    kind: string;
+    title: string;
+    fileName: string;
+    description: string;
+    spec: Record<string, unknown>;
+    guideText?: string;
+  }>;
+  sets: Array<{
+    id: string;
+    title: string;
+    description: string;
+    items: Array<{ template: string } | { resource: string }>;
+    repeat?: { folderName: string; page: string };
+  }>;
 }
 
 export interface ContentRootPlan {
@@ -262,12 +252,14 @@ export interface SlugMigrationPlan {
 export type StructureInput =
   | {
       type: "create-page";
+      locale?: "ja" | "en";
       title: string;
       parentPath: string;
+      fileName?: string;
       pageId?: string;
       slug?: string;
     }
-  | { type: "create-folder"; name: string; parentPath: string }
+  | { type: "create-folder"; name: string; parentPath: string; locale?: "ja" | "en" }
   | {
       type: "update-folder";
       folderPath: string;
@@ -520,35 +512,35 @@ export async function fetchBootstrap(
   };
 }
 
-export function fetchSetupCatalog(
-  language: "ja" | "en",
-  signal?: AbortSignal
-): Promise<Envelope<SetupCatalog>> {
+export function fetchInitCatalog(language: "ja" | "en", signal?: AbortSignal): Promise<Envelope<InitCatalog>> {
   return request(`/api/v1/setup/catalog?language=${language}`, { signal });
 }
 
-export function previewSetup(
-  input: SetupInput
-): Promise<Envelope<SetupPlan>> {
+export function previewInit(input: InitInput): Promise<Envelope<InitPlan>> {
   return request("/api/v1/setup/plan", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(input)
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input)
   });
 }
 
-export function applySetup(
-  input: SetupInput,
-  plan: Pick<SetupPlan, "planHash" | "plannedPageIds">
-): Promise<Envelope<SetupApplyResult>> {
+export function applyInit(plan: InitPlan): Promise<Envelope<{
+  state: "ready"; created: InitPlan["files"]; skipped: InitPlan["files"];
+}>> {
   return request("/api/v1/setup/apply", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      ...input,
-      planHash: plan.planHash,
-      plannedPageIds: plan.plannedPageIds
-    })
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(plan)
+  });
+}
+
+export function previewTemplates(input: TemplateInput): Promise<Envelope<TemplatePlan>> {
+  return request("/api/v1/templates/plan", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(input)
+  });
+}
+
+export function applyTemplates(plan: TemplatePlan): Promise<Envelope<{
+  state: "ready"; created: TemplatePlan["files"]; skipped: TemplatePlan["files"];
+}>> {
+  return request("/api/v1/templates/apply", {
+    method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(plan)
   });
 }
 
@@ -648,11 +640,11 @@ export async function fetchPluginView(
   if (viewId) params.set("view", viewId);
   const query = params.size ? `?${params.toString()}` : "";
   try {
-    const envelope = await request<PluginViewPayload>(
+    const envelope = await request<PluginViewPayload | null>(
       `/api/v1/plugins/views/${encodeURIComponent(name)}${query}`,
       { signal }
     );
-    return envelope.data;
+    return envelope.data ?? undefined;
   } catch {
     return undefined;
   }
@@ -707,11 +699,27 @@ export async function runPluginCommand(
 /** 未作成Resourceを初めて正本へする。null baselineにより同名を上書きしない */
 export function createPluginResource(
   draft: PluginPendingResource
-): Promise<Envelope<{ name: string; relativePath: string }>> {
+): Promise<Envelope<{ name: string; relativePath: string; hash?: string }>> {
   return request("/api/v1/plugins/resources", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ baseHash: null, draft })
+  });
+}
+
+export function deletePluginResource(name: string, pluginId: string, baseHash: string): Promise<Envelope<{ name: string }>> {
+  return request(`/api/v1/plugins/resources/${encodeURIComponent(name)}`, {
+    method: "DELETE",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pluginId, baseHash })
+  });
+}
+
+export function savePluginFile(pluginId: string, relativePath: string, value: unknown, baseHash: string | null): Promise<Envelope<{ hash: string }>> {
+  return request("/api/v1/plugins/files", {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ pluginId, relativePath, value, baseHash })
   });
 }
 

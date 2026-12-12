@@ -2,7 +2,8 @@ import { useEffect, useMemo, useState } from "react";
 import type { FolderSummary, PageSummary } from "@vellym-internal/core";
 import { useTranslation } from "react-i18next";
 import type { TFunction } from "i18next";
-import { Button, Dialog, Modal, ModalOverlay } from "react-aria-components";
+import { Button } from "react-aria-components";
+import { Dialog } from "../shared/dialog.js";
 import {
   applyStructure,
   fetchFolderEdit,
@@ -22,7 +23,6 @@ import {
 import styles from "./structure-dialog.module.css";
 import { errorMessage } from "../shared/error-message.js";
 import { Button as HostButton } from "../shared/button.js";
-import { useUiLang } from "../shared/ui-language.js";
 
 export type StructureAction =
   | { type: "create-page"; parentPath: string; chooseParent?: boolean }
@@ -56,9 +56,9 @@ export function StructureActionDialog(props: {
   onApplied(plan: StructurePlan, result: StructureApplyResult): void;
   onFolderApplied?(folder: FolderSummary): void;
 }) {
-  const uiLang = useUiLang();
   const { t } = useTranslation();
   const [title, setTitle] = useState("");
+  const [locale, setLocale] = useState<"ja" | "en">(props.uiLocale === "ja" ? "ja" : "en");
   const [description, setDescription] = useState("");
   const [parentPath, setParentPath] = useState("");
   const [destinationPath, setDestinationPath] = useState("");
@@ -93,6 +93,7 @@ export function StructureActionDialog(props: {
   useEffect(() => {
     if (!action) return;
     setError("");
+    setLocale(props.uiLocale === "ja" ? "ja" : "en");
     setTitle(
       action.type === "update-folder"
         ? props.folders.find((folder) => folder.path === action.folderPath)?.title ?? ""
@@ -161,7 +162,7 @@ export function StructureActionDialog(props: {
   // RELUX-03: 作成の入力が変わったら確認済みプレビューを破棄する。
   useEffect(() => {
     setPreview(undefined);
-  }, [title, parentPath]);
+  }, [title, parentPath, locale]);
 
   function folderLabel(folder: FolderSummary, t: TFunction): string {
     return folder.path
@@ -173,9 +174,9 @@ export function StructureActionDialog(props: {
     if (!action) throw new Error("action is required");
     switch (action.type) {
       case "create-page":
-        return { type: action.type, title, parentPath };
+        return { type: action.type, title, parentPath, locale };
       case "create-folder":
-        return { type: action.type, name: title, parentPath };
+        return { type: action.type, name: title, parentPath, locale };
       case "update-folder":
         return {
           type: action.type,
@@ -288,35 +289,68 @@ export function StructureActionDialog(props: {
   const createSlug = createFileName.replace(/\.[^.]+$/, "");
 
   return (
-    <ModalOverlay
-      isOpen={Boolean(action)}
-      onOpenChange={props.onOpenChange}
-      isDismissable={!busy}
-      className={styles.overlay}
-    >
-      <Modal lang={uiLang} className={styles.modal}>
-        <Dialog
-          aria-label={action ? t(titleKeys[action.type]) : t("structure.fallbackLabel")}
-          className={styles.dialog}
-        >
-          <div className={styles.header}>
-            <div>
-              <h2>{action ? t(titleKeys[action.type]) : ""}</h2>
-              {isArchive && <p>{t("structure.noRestore")}</p>}
-            </div>
-            <HostButton
-              icon
-              className={styles.close}
-              aria-label={t("structure.close")}
-              onClick={() => props.onOpenChange(false)}
-            >
-              ×
-            </HostButton>
-          </div>
+    <Dialog isOpen={Boolean(action)} title={action ? t(titleKeys[action.type]) : t("structure.fallbackLabel")} dismissable={!busy} onClose={() => props.onOpenChange(false)}
+      headerActions={<HostButton icon className={styles.dialogClose} aria-label={t("structure.close")} disabled={busy} onClick={() => props.onOpenChange(false)}>×</HostButton>}
+      actions={            <div className={styles.actions}>
+              <Button
+                className={styles.secondary}
+                isDisabled={busy}
+                onPress={() => props.onOpenChange(false)}
+              >
+                {t("structure.cancel")}
+              </Button>
+              {isCreate ? (
+                preview ? (
+                  <Button
+                    className={styles.primary}
+                    isDisabled={busy || !preview.executable}
+                    onPress={() => void confirmCreate()}
+                  >
+                    {busy ? t("structure.saving") : t("structure.confirmCreate")}
+                  </Button>
+                ) : (
+                  <Button
+                    className={styles.primary}
+                    isDisabled={busy || !title.trim()}
+                    onPress={() => void reviewCreate()}
+                  >
+                    {busy ? t("structure.checking") : t("structure.reviewCreate")}
+                  </Button>
+                )
+              ) : (
+                <Button
+                  className={isArchive ? styles.danger : styles.primary}
+                  isDisabled={
+                    busy ||
+                    (isArchive && (archiveLoading || !archivePlan?.executable)) ||
+                    (action?.type === "update-folder" && (
+                      !folderSession ||
+                      !folderEditSessionDirty(folderSession) ||
+                      folderSession.locales.some((item) => !item.removed && !item.title.trim())
+                    )) ||
+                    (isMove && destinationPath === UNSELECTED_DESTINATION)
+                  }
+                  onPress={() => void apply()}
+                >
+                  {busy
+                    ? t("structure.saving")
+                    : isArchive
+                      ? t("structure.archiveAction")
+                      : t("structure.save")}
+                </Button>
+              )}
+            </div>}>
+      {isArchive && <p>{t("structure.noRestore")}</p>}
           <div className={styles.form}>
             {(action?.type === "create-page" ||
               action?.type === "create-folder") && (
               <>
+                <label className={styles.field}>
+                  <span>{t("createDialog.language")}</span>
+                  <select data-testid="create-language" value={locale} disabled={busy} onChange={event => setLocale(event.target.value as "ja" | "en")}>
+                    <option value="ja">日本語</option><option value="en">English</option>
+                  </select>
+                </label>
                 <label className={styles.field}>
                   <span>
                     {action.type === "create-page"
@@ -437,58 +471,8 @@ export function StructureActionDialog(props: {
               </div>
             )}
             {error && <p className={styles.error} role="alert">{error}</p>}
-            <div className={styles.actions}>
-              <Button
-                className={styles.secondary}
-                isDisabled={busy}
-                onPress={() => props.onOpenChange(false)}
-              >
-                {t("structure.cancel")}
-              </Button>
-              {isCreate ? (
-                preview ? (
-                  <Button
-                    className={styles.primary}
-                    isDisabled={busy || !preview.executable}
-                    onPress={() => void confirmCreate()}
-                  >
-                    {busy ? t("structure.saving") : t("structure.confirmCreate")}
-                  </Button>
-                ) : (
-                  <Button
-                    className={styles.primary}
-                    isDisabled={busy || !title.trim()}
-                    onPress={() => void reviewCreate()}
-                  >
-                    {busy ? t("structure.checking") : t("structure.reviewCreate")}
-                  </Button>
-                )
-              ) : (
-                <Button
-                  className={isArchive ? styles.danger : styles.primary}
-                  isDisabled={
-                    busy ||
-                    (isArchive && (archiveLoading || !archivePlan?.executable)) ||
-                    (action?.type === "update-folder" && (
-                      !folderSession ||
-                      !folderEditSessionDirty(folderSession) ||
-                      folderSession.locales.some((item) => !item.removed && !item.title.trim())
-                    )) ||
-                    (isMove && destinationPath === UNSELECTED_DESTINATION)
-                  }
-                  onPress={() => void apply()}
-                >
-                  {busy
-                    ? t("structure.saving")
-                    : isArchive
-                      ? t("structure.archiveAction")
-                      : t("structure.save")}
-                </Button>
-              )}
-            </div>
+
           </div>
-        </Dialog>
-      </Modal>
-    </ModalOverlay>
+    </Dialog>
   );
 }

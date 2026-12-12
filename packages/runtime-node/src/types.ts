@@ -11,6 +11,7 @@ export interface LoadedConfig {
   config: VellymConfig;
   configPath: string;
   projectRoot: string;
+  repositoryRoot: string;
   contentRoot: string;
   outputDir: string;
   assetsRoot: string;
@@ -47,6 +48,7 @@ export interface FolderPatch {
 }
 
 export interface RepositorySnapshot {
+  pluginFiles: ReadonlyMap<string, readonly import("@vellym/plugin-api").PluginFileRecord[]>;
   contentRoot: string;
   /** この読み込みで既知として扱ったプラグインのkind */
   knownKinds?: ReadonlySet<string>;

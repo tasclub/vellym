@@ -3,6 +3,7 @@ import {
   access,
   lstat,
   mkdir,
+  open,
   readFile,
   readdir,
   realpath,
@@ -16,21 +17,25 @@ import { parseDocument, stringify } from "yaml";
 import {
   STABLE_API_VERSION,
   SUPPORTED_API_VERSIONS,
+  fileNameFromTitle,
   validatePage
 } from "@vellym-internal/core";
 import { RuntimeError } from "./errors.js";
 import { contentHash, isInside } from "./path-utils.js";
 import { loadRepository } from "./repository.js";
+import { excludedDirectoriesFor } from "./management-root.js";
 
 export type StructureInput =
   | {
       type: "create-page";
+      locale?: "ja" | "en";
       title: string;
+      fileName?: string;
       parentPath: string;
       pageId?: string;
       slug?: string;
     }
-  | { type: "create-folder"; name: string; parentPath: string }
+  | { type: "create-folder"; name: string; parentPath: string; locale?: "ja" | "en" }
   | {
       type: "update-folder";
       folderPath: string;
@@ -197,6 +202,11 @@ function orderValue(value: unknown): string[] | undefined {
 export function parseStructureInput(value: unknown): StructureInput {
   const candidate = object(value);
   const type = text(candidate.type, "type");
+  if ((type === "create-page" || type === "create-folder") &&
+      candidate.locale !== undefined && candidate.locale !== "ja" && candidate.locale !== "en") {
+    throw new RuntimeError("localeが不正です", 400, "STRUCTURE_INPUT");
+  }
+  const locale = candidate.locale as "ja" | "en" | undefined;
   switch (type) {
     case "create-page": {
       const pageId =
@@ -221,7 +231,9 @@ export function parseStructureInput(value: unknown): StructureInput {
       }
       return {
         type,
+        ...(locale ? { locale } : {}),
         title: text(candidate.title, "title").trim(),
+        ...(candidate.fileName !== undefined ? { fileName: text(candidate.fileName, "fileName") } : {}),
         parentPath: relativePath(candidate.parentPath ?? "", "parentPath"),
         ...(pageId ? { pageId } : {}),
         ...(slug ? { slug } : {})
@@ -230,6 +242,7 @@ export function parseStructureInput(value: unknown): StructureInput {
     case "create-folder":
       return {
         type,
+        ...(locale ? { locale } : {}),
         name: text(candidate.name, "name").trim(),
         parentPath: relativePath(candidate.parentPath ?? "", "parentPath")
       };
@@ -382,14 +395,17 @@ async function hasCaseInsensitiveEntry(
   );
 }
 
-async function directEntryNames(directory: string): Promise<string[]> {
+async function directEntryNames(directory: string, contentRoot: string): Promise<string[]> {
+  const excluded = new Set(await excludedDirectoriesFor(contentRoot));
   return (await readdir(directory, { withFileTypes: true }))
     .filter((entry) => {
       if (entry.isSymbolicLink() || entry.name.startsWith(".")) return false;
       if (entry.isDirectory()) {
-        return !RESERVED_DIRECTORIES.has(entry.name.toLocaleLowerCase());
+        return !RESERVED_DIRECTORIES.has(entry.name.toLocaleLowerCase()) &&
+          !excluded.has(path.resolve(directory, entry.name));
       }
       return entry.isFile() &&
+        !(excluded.size && entry.name === "vellym.config.yaml") &&
         entry.name !== "_index.yaml" &&
         /\.ya?ml$/i.test(entry.name);
     })
@@ -430,6 +446,7 @@ async function unusedArchivePath(
 
 async function fingerprint(root: string): Promise<string> {
   const values: string[] = [];
+  const excluded = new Set(await excludedDirectoriesFor(root));
   async function scan(directory: string): Promise<void> {
     const entries = await readdir(directory, { withFileTypes: true });
     entries.sort((a, b) => a.name.localeCompare(b.name));
@@ -439,6 +456,7 @@ async function fingerprint(root: string): Promise<string> {
       if (entry.isSymbolicLink()) {
         values.push(`l:${relative}`);
       } else if (entry.isDirectory()) {
+        if (excluded.has(path.resolve(target))) continue;
         values.push(`d:${relative}`);
         await scan(target);
       } else if (entry.isFile()) {
@@ -456,6 +474,7 @@ async function assertSafeDirectory(
 ): Promise<string> {
   const rootReal = await realpath(contentRoot);
   const target = path.join(contentRoot, folderPath);
+  await assertNotExcluded(contentRoot, target);
   let targetReal: string;
   try {
     targetReal = await realpath(target);
@@ -486,6 +505,21 @@ async function assertSafeDirectory(
 
 function publicPath(contentRoot: string, target: string): string {
   return path.relative(contentRoot, target).replaceAll("\\", "/") || ".";
+}
+
+async function assertNotExcluded(
+  contentRoot: string,
+  target: string,
+  includeAncestors = false
+): Promise<void> {
+  const absolute = path.resolve(target);
+  const excluded = await excludedDirectoriesFor(contentRoot);
+  if (excluded.some((directory) =>
+    absolute === directory || isInside(directory, absolute) ||
+    (includeAncestors && isInside(absolute, directory))
+  )) {
+    throw new RuntimeError("出力・画像のフォルダは構成変更できません", 422, "STRUCTURE_BOUNDARY");
+  }
 }
 
 export async function planStructureChange(
@@ -520,7 +554,9 @@ export async function planStructureChange(
       slug = `${safeSlug(input.title)}-${slugSuffix++}`;
     }
     input.slug = slug;
-    const candidateName = safeName(input.title, pageId);
+    const candidateName = input.fileName !== undefined
+      ? fileNameFromTitle(input.fileName) || pageId
+      : safeName(input.title, pageId);
     const basename =
       candidateName.toLocaleLowerCase() === "_index"
         ? pageId
@@ -593,7 +629,7 @@ export async function planStructureChange(
     const sourcePath = path.join(contentRoot, loaded.relativePath);
     const target = path.join(destination, path.basename(sourcePath));
     if (input.destinationOrder) {
-      const entries = await directEntryNames(destination);
+      const entries = await directEntryNames(destination, contentRoot);
       assertExactOrder(input.destinationOrder, [
         ...entries.filter((entry) => entry !== path.basename(sourcePath)),
         path.basename(sourcePath)
@@ -630,7 +666,7 @@ export async function planStructureChange(
     }
     const target = path.join(destination, path.basename(source));
     if (input.destinationOrder) {
-      const entries = await directEntryNames(destination);
+      const entries = await directEntryNames(destination, contentRoot);
       assertExactOrder(input.destinationOrder, [
         ...entries.filter((entry) => entry !== path.basename(source)),
         path.basename(source)
@@ -661,7 +697,7 @@ export async function planStructureChange(
       contentRoot,
       input.folderPath
     );
-    const entries = await directEntryNames(folderDirectory);
+    const entries = await directEntryNames(folderDirectory, contentRoot);
     const missing = input.order.filter((item) => !entries.includes(item));
     if (missing.length) {
       throw new RuntimeError(
@@ -745,6 +781,12 @@ export async function planStructureChange(
     });
   }
 
+  for (const change of changes) {
+    await assertNotExcluded(contentRoot, path.join(contentRoot, change.destination));
+    if (change.source && change.operation !== "restore") {
+      await assertNotExcluded(contentRoot, path.join(contentRoot, change.source), true);
+    }
+  }
   const repositoryHash = await fingerprint(contentRoot);
   const planHash = createHash("sha256")
     .update(JSON.stringify({ input, changes, repositoryHash, conflict }))
@@ -761,13 +803,14 @@ export async function planStructureChange(
   };
 }
 
-function pageSource(pageId: string, slug: string, title: string): string {
+function pageSource(pageId: string, slug: string, title: string, locale?: "ja" | "en"): string {
   return stringify(
     {
       apiVersion: STABLE_API_VERSION,
       kind: "Page",
       metadata: { name: pageId, slug, title },
       spec: {
+        ...(locale ? { locale } : {}),
         blocks: [
           {
             id: "body",
@@ -974,9 +1017,10 @@ async function currentFolderOrder(directory: string): Promise<string[]> {
 
 async function normalizeFolderOrder(
   directory: string,
+  contentRoot: string,
   options: { append?: string; exact?: string[] } = {}
 ): Promise<void> {
-  const entries = await directEntryNames(directory);
+  const entries = await directEntryNames(directory, contentRoot);
   if (options.exact) {
     assertExactOrder(options.exact, entries);
     await writeFolderMetadata(directory, { order: options.exact });
@@ -1069,7 +1113,8 @@ export async function applyStructureChange(
       const output = pageSource(
         current.input.pageId!,
         current.input.slug!,
-        current.input.title
+        current.input.title,
+        current.input.locale
       );
       const checked = validatePage(
         parseDocument(output).toJS(),
@@ -1084,13 +1129,29 @@ export async function applyStructureChange(
       }
       await writeFile(target, output, { encoding: "utf8", flag: "wx" });
       rollback = () => rm(target, { force: true });
-      await normalizeFolderOrder(path.dirname(target), {
+      await normalizeFolderOrder(path.dirname(target), contentRoot, {
         append: path.basename(target)
       });
     } else if (current.input.type === "create-folder") {
       await mkdir(target);
-      rollback = () => rmdir(target);
-      await normalizeFolderOrder(path.dirname(target), {
+      const indexPath = path.join(target, "_index.yaml");
+      let metadataCreated = false;
+      rollback = async () => {
+        if (metadataCreated) await rm(indexPath, { force: true });
+        await rmdir(target);
+      };
+      if (current.input.locale) {
+        const handle = await open(indexPath, "wx");
+        metadataCreated = true;
+        try {
+          await handle.writeFile(stringify({
+            apiVersion: STABLE_API_VERSION, kind: "Folder",
+            metadata: { title: current.input.name },
+            spec: { locale: current.input.locale, order: [] }
+          }), "utf8");
+        } finally { await handle.close(); }
+      }
+      await normalizeFolderOrder(path.dirname(target), contentRoot, {
         append: path.basename(target)
       });
     } else if (current.input.type === "update-folder") {
@@ -1138,9 +1199,9 @@ export async function applyStructureChange(
         const sourceDirectory = path.dirname(source);
         const targetDirectory = path.dirname(target);
         if (sourceDirectory !== targetDirectory) {
-          await normalizeFolderOrder(sourceDirectory);
+          await normalizeFolderOrder(sourceDirectory, contentRoot);
         }
-        await normalizeFolderOrder(targetDirectory, {
+        await normalizeFolderOrder(targetDirectory, contentRoot, {
           ...(current.input.destinationOrder
             ? { exact: current.input.destinationOrder }
             : { append: path.basename(target) })
@@ -1151,11 +1212,11 @@ export async function applyStructureChange(
       ) {
         // 復元・改名したエントリを復元先フォルダのorder末尾へ追加する。
         // 復元時のsourceは_archive/配下なので正規化しない。
-        await normalizeFolderOrder(path.dirname(target), {
+        await normalizeFolderOrder(path.dirname(target), contentRoot, {
           append: path.basename(target)
         });
       } else {
-        await normalizeFolderOrder(path.dirname(source));
+        await normalizeFolderOrder(path.dirname(source), contentRoot);
       }
     }
     await loadRepository(contentRoot);
@@ -1257,6 +1318,11 @@ export async function applyStructureUndo(
         destination: safeUndoPath(contentRoot, expected.move.destination)
       }
     : undefined;
+  for (const item of metadata) await assertNotExcluded(contentRoot, item.path);
+  if (move) {
+    await assertNotExcluded(contentRoot, move.source, true);
+    await assertNotExcluded(contentRoot, move.destination, true);
+  }
   let moved = false;
   try {
     if (move) {

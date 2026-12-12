@@ -1,5 +1,7 @@
-import { readFile, readdir, stat } from "node:fs/promises";
+import { open, readFile, readdir, stat } from "node:fs/promises";
+import { realpathSync, statSync } from "node:fs";
 import path from "node:path";
+import { createHash } from "node:crypto";
 import {
   isAlias,
   isNode,
@@ -24,6 +26,9 @@ import {
 } from "@vellym-internal/core";
 import type {
   PluginDefinitionContext,
+  PluginFileKindContribution,
+  PluginFileRecord,
+  PluginFileSetValidator,
   PluginDiagnostic,
   PluginIndexRow,
   PluginRecordProjectorFactory,
@@ -31,6 +36,7 @@ import type {
   PluginResourceRecord
 } from "@vellym/plugin-api";
 import { RuntimeError } from "./errors.js";
+import { excludedDirectoriesFor } from "./management-root.js";
 import { contentHash } from "./path-utils.js";
 import { folderLocaleHashes, pageLocaleHashes } from "./locale-hash.js";
 import type {
@@ -41,6 +47,8 @@ import {
   BASE_LOCALE_KEY,
   deriveRepositoryEntryIndex,
   extractPageEntryWithPage,
+  isPublishedProjection,
+  pageReferencePath,
   pageRelationsView,
   searchRepositoryEntries,
   type PageEntry
@@ -109,11 +117,24 @@ const ignoredDirectories = new Set([
   "coverage"
 ]);
 
-async function findRepositoryEntries(root: string): Promise<{
+function matchesFileKind(name: string, pattern: string): boolean {
+  const escaped = pattern.replace(/[.+^${}()|[\]\\]/g, "\\$&")
+    .replaceAll("*", ".*").replaceAll("?", ".");
+  return new RegExp(`^${escaped}$`).test(name);
+}
+
+async function findRepositoryEntries(
+  root: string,
+  fileKinds: LoadRepositoryOptions["fileKinds"]
+): Promise<{
   files: string[];
+  pluginPaths: string[];
   directories: string[];
 }> {
   const files: string[] = [];
+  const pluginPaths: string[] = [];
+  const patterns = [...(fileKinds?.values() ?? [])].flat();
+  const excluded = new Set(await excludedDirectoriesFor(root));
   const directories: string[] = [root];
   async function visitDirectory(directory: string): Promise<void> {
     const entries = await readdir(directory, { withFileTypes: true });
@@ -122,21 +143,18 @@ async function findRepositoryEntries(root: string): Promise<{
       if (entry.isSymbolicLink() || entry.name.startsWith(".")) continue;
       const target = path.join(directory, entry.name);
       if (entry.isDirectory()) {
-        if (!ignoredDirectories.has(entry.name)) {
+        if (!ignoredDirectories.has(entry.name) && !excluded.has(path.resolve(target))) {
           directories.push(target);
           await visitDirectory(target);
         }
-      } else if (
-        entry.isFile() &&
-        /\.ya?ml$/i.test(entry.name) &&
-        entry.name !== "_index.yaml"
-      ) {
-        files.push(target);
+      } else if (entry.isFile()) {
+        if (/\.ya?ml$/i.test(entry.name) && entry.name !== "_index.yaml") files.push(target);
+        if (patterns.some((kind) => matchesFileKind(entry.name, kind.pattern))) pluginPaths.push(target);
       }
     }
   }
   await visitDirectory(root);
-  return { files, directories };
+  return { files, pluginPaths, directories };
 }
 
 function folderDiagnostic(
@@ -335,6 +353,126 @@ export interface LoadRepositoryOptions {
    * 1回だけ実行し、返された診断は`file`・`path`・`code`で重複を除く。
    */
   recordSetValidators?: ReadonlyMap<string, PluginRecordSetValidator[]>;
+  /** The assets root: plugin validators may ask whether a file is there (`assetExists`). */
+  assetsRoot?: string;
+  fileKinds?: ReadonlyMap<string, readonly PluginFileKindContribution[]>;
+  fileSetValidators?: ReadonlyMap<string, ReadonlyMap<string, PluginFileSetValidator[]>>;
+}
+
+/**
+ * Whether an assets path names a file inside the assets root (answers kept for one load). Paths
+ * that are absolute, step outside or resolve through a link to outside are `false`.
+ */
+function assetChecker(root: string | undefined): ((path: string) => boolean) | undefined {
+  if (!root) return undefined;
+  const cache = new Map<string, boolean>();
+  let base: string | undefined;
+  try { base = realpathSync(root); } catch { base = undefined; }
+  return (relative: string) => {
+    const cached = cache.get(relative);
+    if (cached !== undefined) return cached;
+    let found = false;
+    if (base && relative && !path.isAbsolute(relative) && !relative.split(/[\\/]/).includes("..")) {
+      try {
+        const real = realpathSync(path.join(base, relative));
+        found = (real === base || real.startsWith(base + path.sep)) && statSync(real).isFile();
+      } catch { found = false; }
+    }
+    cache.set(relative, found);
+    return found;
+  };
+}
+
+async function loadPluginFiles(
+  contentRoot: string,
+  paths: readonly string[],
+  options: LoadRepositoryOptions,
+  definitions: readonly PluginResourceRecord[],
+  diagnostics: Diagnostic[]
+): Promise<RepositorySnapshot["pluginFiles"]> {
+  const result = new Map<string, readonly PluginFileRecord[]>();
+  const seen = new Set(diagnostics.map(diagnosticDedupKey));
+  const report = (item: PluginDiagnostic): void => {
+    const key = diagnosticDedupKey(item);
+    if (!seen.has(key)) { seen.add(key); diagnostics.push({ ...item }); }
+  };
+  const assetExists = assetChecker(options.assetsRoot);
+  const context: PluginDefinitionContext = {
+    records: (kind) => definitions.filter((record) => record.kind === kind),
+    reportDiagnostic: report,
+    ...(assetExists ? { assetExists } : {})
+  };
+  for (const [pluginId, kinds] of options.fileKinds ?? []) {
+    const records = new Map<string, PluginFileRecord>();
+    const byKind = new Map<string, PluginFileRecord[]>();
+    for (const kind of kinds) {
+      const accepted: PluginFileRecord[] = [];
+      byKind.set(kind.id, accepted);
+      for (const sourcePath of paths) {
+        if (!matchesFileKind(path.basename(sourcePath), kind.pattern)) continue;
+        const relativePath = path.relative(contentRoot, sourcePath).replaceAll("\\", "/");
+        try {
+          // Read at most the limit plus one, even if a file grows after discovery.
+          const handle = await open(sourcePath, "r");
+          let bytes: Buffer;
+          try {
+            if ((await handle.stat()).size > kind.maxBytes) {
+              report({ file: relativePath, severity: "error", code: "PLUGIN_FILE_TOO_LARGE",
+                message: { ja: `ファイルが上限の${kind.maxBytes}バイトを超えています`,
+                  en: `The file exceeds the limit of ${kind.maxBytes} bytes` } });
+              continue;
+            }
+            const chunks: Buffer[] = [];
+            let total = 0;
+            while (total <= kind.maxBytes) {
+              const chunk = Buffer.alloc(Math.min(64 * 1024, kind.maxBytes - total + 1));
+              const { bytesRead } = await handle.read(chunk, 0, chunk.length, null);
+              if (!bytesRead) break;
+              chunks.push(chunk.subarray(0, bytesRead));
+              total += bytesRead;
+            }
+            bytes = Buffer.concat(chunks);
+          } finally { await handle.close(); }
+          if (bytes.length > kind.maxBytes) {
+            report({ file: relativePath, severity: "error", code: "PLUGIN_FILE_TOO_LARGE",
+              message: { ja: `ファイルが上限の${kind.maxBytes}バイトを超えています`,
+                en: `The file exceeds the limit of ${kind.maxBytes} bytes` } });
+            continue;
+          }
+          let value: unknown;
+          try { value = JSON.parse(bytes.toString("utf8")); } catch {
+            report({ file: relativePath, severity: "error", code: "PLUGIN_FILE_JSON_INVALID",
+              message: { ja: "JSONファイルを解析できません", en: "Could not parse the JSON file" } });
+            continue;
+          }
+          const record = { relativePath, hash: createHash("sha256").update(bytes).digest("hex"), value };
+          records.set(relativePath, record);
+          accepted.push(record);
+        } catch {
+          report({ file: relativePath, severity: "error", code: "PLUGIN_FILE_READ_FAILED",
+            message: { ja: "ファイルを読み込めません", en: "Could not read the file" } });
+        }
+      }
+      accepted.sort((a, b) => a.relativePath.localeCompare(b.relativePath));
+    }
+    result.set(pluginId, [...records.values()].sort((a, b) => a.relativePath.localeCompare(b.relativePath)));
+    for (const [id, validators] of options.fileSetValidators?.get(pluginId) ?? []) {
+      if (!byKind.has(id)) continue;
+      for (const validate of new Set(validators)) {
+        try {
+          for (const item of validate(byKind.get(id)!, {
+            ...context, pluginFiles: Object.fromEntries(byKind)
+          }) ?? []) report(item);
+        } catch {
+          report({ file: ".", path: `${pluginId}/${id}`, severity: "warning",
+            code: "PLUGIN_FILE_SET_VALIDATION_FAILED",
+            message: { ja: `ファイル種別${id}の検査が失敗しました`,
+              en: `The file set check for ${id} failed` } });
+        }
+      }
+    }
+  }
+  return result;
 }
 
 /** 抽出済みリソースからプラグインへ渡すレコードを作る。pathもFSも渡さない */
@@ -348,6 +486,7 @@ function pluginRecord(
     title: entry.title,
     ...(entry.slug === entry.name ? {} : { slug: entry.slug }),
     relativePath: entry.relativePath,
+    hash: entry.hash,
     ...(entry.configuredBaseLocale ? { locale: entry.configuredBaseLocale } : {}),
     ...(entry.labels ? { labels: entry.labels } : {}),
     ...(entry.annotations ? { annotations: entry.annotations } : {}),
@@ -422,13 +561,64 @@ function runRecordSetValidators(
   }
 }
 
+function localizedReferenceMessage(
+  message: Diagnostic["message"],
+  locale: "ja" | "en"
+): string {
+  if (typeof message === "string") return message;
+  return message[locale] ?? message.en ?? message.ja ?? Object.values(message)[0] ?? "";
+}
+
+function repositoryReferenceDiagnostics(
+  entryIndex: RepositorySnapshot["entryIndex"]
+): Diagnostic[] {
+  const diagnostics: Diagnostic[] = [];
+  const seen = new Set<string>();
+  for (const reference of entryIndex.referenceDiagnostics) {
+    const source = entryIndex.byName.get(reference.pageId);
+    if (!source || !isPublishedProjection(source, reference.locale)) continue;
+    const diagnosticPath = pageReferencePath(
+      source,
+      reference.locale,
+      reference.blockId
+    );
+    if (diagnosticPath === undefined) {
+      throw new Error(
+        `参照診断のblock位置がありません: ${reference.file} ${reference.pageId} ${reference.blockId}`
+      );
+    }
+    const key = `${reference.file}\u0000${diagnosticPath}\u0000${reference.target}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    diagnostics.push({
+      file: reference.file,
+      path: diagnosticPath,
+      severity: "warning",
+      code: reference.code,
+      message: {
+        ja: `ファイル ${reference.file} のPage ${reference.pageId}（locale ${reference.locale || "base"}、block ${reference.blockId}、target ${reference.target}）: ${localizedReferenceMessage(reference.message, "ja")}`,
+        en: `File ${reference.file}, Page ${reference.pageId} (locale ${reference.locale || "base"}, block ${reference.blockId}, target ${reference.target}): ${localizedReferenceMessage(reference.message, "en")}`
+      }
+    });
+  }
+  return diagnostics;
+}
+
+// Keep only per-record projection diagnostics, not records/specs or the whole
+// diagnostic array (which also contains cross-file checks). Their lifetime is
+// bounded by the snapshot; definitions and changed files still invalidate them.
+const projectionDiagnosticsBySnapshot = new WeakMap<
+  RepositorySnapshot,
+  ReadonlyMap<string, readonly Diagnostic[]>
+>();
+
 export async function loadRepository(
   contentRoot: string,
   previous?: RepositorySnapshot,
   options: LoadRepositoryOptions = {}
 ): Promise<RepositorySnapshot> {
   await assertContentRoot(contentRoot);
-  const { files, directories } = await findRepositoryEntries(contentRoot);
+  const { files, pluginPaths, directories } = await findRepositoryEntries(contentRoot, options.fileKinds);
   const fileStats = await statRepositoryFiles(files);
   const entries: PageEntry[] = [];
   // projectorを持つkind（＝大量にあるデータ）。定義を読み終えるまで索引行を作れない
@@ -441,7 +631,12 @@ export async function loadRepository(
   const previousEntries = new Map(
     (previous?.entryIndex.pages ?? []).map((entry) => [entry.relativePath, entry])
   );
+  const previousDefinitions = new Map(
+    (previous?.definitionRecords ?? []).map((record) => [record.relativePath, record])
+  );
   const diagnostics: Diagnostic[] = [];
+  const previousProjectionDiagnostics = previous && projectionDiagnosticsBySnapshot.get(previous);
+  const projectionDiagnostics = new Map<string, Diagnostic[]>();
   const knownKindsUnchanged =
     previous === undefined ||
     (sameKinds(previous.knownKinds, options.knownKinds) &&
@@ -462,9 +657,19 @@ export async function loadRepository(
       previousEntry.mtimeMs === info.mtimeMs &&
       previousEntry.size === info.size &&
       // 既知kindの集合が変われば解釈も変わる。前回の結果を使い回せない。
-      knownKindsUnchanged
+      knownKindsUnchanged &&
+      // A snapshot without our projection cache cannot safely reuse projected rows.
+      (!options.projections?.has(previousEntry.kind) ||
+        previousProjectionDiagnostics?.has(relativePath))
     ) {
       entries.push(previousEntry);
+      const definition = previousDefinitions.get(relativePath);
+      if (definition) definitionRecords.push(definition);
+      const cached = previousProjectionDiagnostics?.get(relativePath);
+      if (options.projections?.has(previousEntry.kind) && cached) {
+        projectionDiagnostics.set(relativePath, [...cached]);
+        diagnostics.push(...cached);
+      }
       reusedAnyEntry = true;
       continue;
     }
@@ -472,11 +677,18 @@ export async function loadRepository(
     try {
       source = await readFile(sourcePath, "utf8");
     } catch (error) {
+      const errorCode = error && typeof error === "object" && "code" in error
+        ? error.code
+        : undefined;
+      const code = typeof errorCode === "string" ? errorCode : undefined;
       diagnostics.push({
         file: relativePath,
         severity: "error",
         code: "READ_ERROR",
-        message: error instanceof Error ? error.message : String(error)
+        message: {
+          ja: `ファイルを読めません${code === undefined ? "" : `（${code}）`}`,
+          en: `Could not read the file${code === undefined ? "" : ` (${code})`}`
+        }
       });
       continue;
     }
@@ -503,17 +715,29 @@ export async function loadRepository(
     }
   }
 
+  // The kinds whose definitions the index rows were made from (what the projector factories read).
+  // Only these can leave a reused row stale; other definitions (a design board) change freely.
+  const projectedFrom = new Set<string>();
   if (options.projections?.size || options.recordSetValidators?.size) {
+    const assetExists = assetChecker(options.assetsRoot);
     const context: PluginDefinitionContext = {
       records: (kind: string): readonly PluginResourceRecord[] =>
         definitionRecords.filter((record) => record.kind === kind),
       reportDiagnostic: (diagnostic: PluginDiagnostic) =>
-        diagnostics.push({ ...diagnostic })
+        diagnostics.push({ ...diagnostic }),
+      ...(assetExists ? { assetExists } : {})
     };
     const projectors = new Map<string, ReturnType<PluginRecordProjectorFactory>>();
+    const projectionContext: PluginDefinitionContext = {
+      ...context,
+      records: (kind: string) => {
+        projectedFrom.add(kind);
+        return context.records(kind);
+      }
+    };
     for (const [kind, create] of options.projections ?? []) {
       try {
-        projectors.set(kind, create(context));
+        projectors.set(kind, create(projectionContext));
       } catch (error) {
         // プラグインが投げても読み込みは続ける。そのkindの索引行が無いだけにする。
         diagnostics.push({
@@ -532,20 +756,24 @@ export async function loadRepository(
       }
     }
     for (const { entry, record } of pendingProjection) {
+      const recordDiagnostics: Diagnostic[] = [];
+      projectionDiagnostics.set(entry.relativePath, recordDiagnostics);
       const project = projectors.get(entry.kind);
       if (!project) continue;
       try {
         const projection = project(record);
         if (!projection) continue;
         entry.indexRow = projection.values;
-        if (projection.diagnostics?.length) diagnostics.push(...projection.diagnostics);
+        if (projection.diagnostics?.length) recordDiagnostics.push(...projection.diagnostics);
       } catch (error) {
-        diagnostics.push({
+        recordDiagnostics.push({
           file: entry.relativePath,
           severity: "warning",
           code: "PLUGIN_PROJECTION_FAILED",
           message: error instanceof Error ? error.message : String(error)
         });
+      } finally {
+        diagnostics.push(...recordDiagnostics);
       }
     }
 
@@ -560,14 +788,18 @@ export async function loadRepository(
 
   // 定義が変わると、使い回した項目の索引行が古いままになる。顔ぶれが変わっていたら
   // 増分をあきらめて読み直す。定義の変更は稀なので、単純さを優先する。
-  const signature = definitionSignature(definitionRecords);
+  // 見るのは索引行の材料になった種類の定義だけ。ボードのように頻繁に保存される
+  // 定義まで含めると、保存のたびに全体を読み直すことになる（docsで約3秒）。
+  const signature = definitionSignature(definitionRecords.filter((record) => projectedFrom.has(record.kind)));
   if (previous && reusedAnyEntry && previous.definitionSignature !== undefined &&
       previous.definitionSignature !== signature) {
     return loadRepository(contentRoot, undefined, options);
   }
 
   const entryIndex = deriveRepositoryEntryIndex(entries);
+  const pluginFiles = await loadPluginFiles(contentRoot, pluginPaths, options, definitionRecords, diagnostics);
   diagnostics.push(...entryIndex.diagnostics);
+  diagnostics.push(...repositoryReferenceDiagnostics(entryIndex));
   for (const folder of folders) {
     if (!folder.order.length) continue;
     const childNames = new Set<string>();
@@ -599,8 +831,9 @@ export async function loadRepository(
       });
     }
   }
-  return {
+  const snapshot: RepositorySnapshot = {
     contentRoot,
+    pluginFiles,
     ...(options.knownKinds ? { knownKinds: options.knownKinds } : {}),
     ...(options.treeKinds ? { treeKinds: options.treeKinds } : {}),
     ...(options.kindSchemas ? { kindSchemaSignature: kindSchemaSignature(options.kindSchemas) } : {}),
@@ -614,6 +847,8 @@ export async function loadRepository(
     folderResources: loadedFolders.resources,
     diagnostics
   };
+  projectionDiagnosticsBySnapshot.set(snapshot, projectionDiagnostics);
+  return snapshot;
 }
 
 export function pageSummaries(snapshot: RepositorySnapshot): PageSummary[] {

@@ -1,10 +1,11 @@
 import { access, readFile, realpath, writeFile } from "node:fs/promises";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import path from "node:path";
 import { watch, type FSWatcher } from "chokidar";
 import {
   API_SCHEMA_VERSION,
+  fileNameFromTitle,
   normalizeLocale,
   projectLocales,
   resolveDefaultLocale,
@@ -18,11 +19,14 @@ import {
   type ContentRootPlan
 } from "./config.js";
 import { RuntimeError } from "./errors.js";
-import { readAsset, saveAsset } from "./assets.js";
+import { savePluginFile } from "./plugin-files.js";
+import { readAsset, saveAsset, saveFontAsset } from "./assets.js";
+import { fetchGoogleFont } from "./fonts.js";
 import { readGitHistory } from "./git-history.js";
 import { readGitChanges, writeGitChanges, readChangeDiff } from "./git-changes.js";
 import {
   createPluginResource,
+  deletePluginResource,
   parsePluginResourceDraft,
   pluginResourceRelativePath
 } from "./plugin-resources.js";
@@ -52,20 +56,20 @@ import {
   localizedSearchRepository,
   pageSummaries
 } from "./repository.js";
-import {
-  applyProjectSetup,
-  planProjectSetup,
-  setupCatalog,
-  type SetupPlan,
-  type SetupLanguage,
-  type SetupOperation
-} from "./setup.js";
-import type {
-  DevelopmentMethod,
-  DocumentationLevel,
-  ProjectSize,
-  SetupMode
-} from "./setup-catalog.js";
+import { applyInit, planInit, type InitRequest } from "./setup-init.js";
+import { applyAdd, planAdd, type AddRequest, type AddPlan } from "./setup-add.js";
+import { loadCatalog } from "./catalog/load.js";
+import { pluginResourceTemplates, pluginGuideSections, detectOfficialPlugins } from "./plugins.js";
+import { appendGuideSection } from "./vellym-guide.js";
+async function setupHostVersion(): Promise<string> {
+  for (const relative of ["../package.json", "../../vellym/package.json"]) {
+    try {
+      const manifest = JSON.parse(await readFile(new URL(relative, import.meta.url), "utf8"));
+      if (manifest.name === "vellym" && typeof manifest.version === "string") return manifest.version;
+    } catch { /* Try the workspace location. */ }
+  }
+  throw new Error("Cannot determine the Vellym version");
+}
 import {
   applySlugMigration,
   planSlugMigration,
@@ -215,6 +219,24 @@ export function dynamicIndexHtml(body: Buffer): Buffer {
   );
 }
 
+export function contentSecurityPolicy(html: string, frameAncestors = true): string {
+  const hashes = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi)]
+    .filter((match) => !/\bsrc\s*=/i.test(match[1]!))
+    .map((match) => `'sha256-${createHash("sha256").update(match[2]!).digest("base64")}'`);
+  return [
+    "default-src 'self'",
+    `script-src 'self'${hashes.length ? ` ${[...new Set(hashes)].join(" ")}` : ""}`,
+    "style-src 'self' 'unsafe-inline'",
+    "img-src 'self' data: blob: https:",
+    "font-src 'self' data:",
+    "connect-src 'self'",
+    "object-src 'none'",
+    "base-uri 'self'",
+    "form-action 'self'",
+    ...(frameAncestors ? ["frame-ancestors 'none'"] : [])
+  ].join("; ");
+}
+
 export function isLoopbackHost(host: string): boolean {
   return host === "127.0.0.1" || host === "::1" || host === "localhost";
 }
@@ -286,146 +308,29 @@ function reloadFailureSnapshot(
   };
 }
 
-interface SetupHttpInput {
-  operation?: SetupOperation;
-  mode?: SetupMode;
-  size?: ProjectSize;
-  method?: DevelopmentMethod;
-  level?: DocumentationLevel;
-  selectedTemplateIds?: string[];
-  selectedFolderIds?: string[];
-  conflictResolutions: Record<string, "skip" | "alternate">;
-  contentRoot: string;
-  language: SetupLanguage;
-  folderNames: Record<string, string>;
-  pageFileNames: Record<string, string>;
-  pageTitles: Record<string, string>;
-  plannedPageIds?: Record<string, string>;
-}
-
-function setupInput(value: unknown): SetupHttpInput {
+function objectInput(value: unknown): Record<string, unknown> {
   if (!value || typeof value !== "object" || Array.isArray(value)) {
-    throw new RuntimeError(
-      "セットアップ入力が不正です",
-      400,
-      "SETUP_INPUT"
-    );
+    throw new RuntimeError("入力が不正です", 400, "SETUP_INPUT");
   }
-  const input = value as Record<string, unknown>;
-  const operation = input.operation;
-  const mode = input.mode;
-  const size = input.size;
-  const method = input.method;
-  const level = input.level;
-  if (
-    (operation !== undefined && operation !== "initialize" && operation !== "add") ||
-    (mode !== undefined && !["recommended", "templates", "empty"].includes(String(mode))) ||
-    (size !== undefined && !["personal", "small-team", "medium-large"].includes(String(size))) ||
-    (method !== undefined && !["agile", "hybrid", "waterfall"].includes(String(method))) ||
-    (level !== undefined && !["light", "standard", "strict"].includes(String(level)))
-  ) {
-    throw new RuntimeError("おすすめ構成の入力が不正です", 400, "SETUP_RECOMMENDATION");
-  }
-  const selectedTemplateIds = input.selectedTemplateIds;
-  if (
-    selectedTemplateIds !== undefined &&
-    (!Array.isArray(selectedTemplateIds) ||
-      selectedTemplateIds.some((item) => typeof item !== "string"))
-  ) {
-    throw new RuntimeError(
-      "選択文書が不正です",
-      400,
-      "SETUP_TEMPLATE"
-    );
-  }
-  const selectedFolderIds = input.selectedFolderIds;
-  if (
-    selectedFolderIds !== undefined &&
-    (!Array.isArray(selectedFolderIds) ||
-      selectedFolderIds.some((item) => typeof item !== "string"))
-  ) {
-    throw new RuntimeError(
-      "選択Folderが不正です",
-      400,
-      "SETUP_FOLDER"
-    );
-  }
-  const rawResolutions = input.conflictResolutions ?? {};
-  if (
-    !rawResolutions ||
-    typeof rawResolutions !== "object" ||
-    Array.isArray(rawResolutions)
-  ) {
-    throw new RuntimeError(
-      "競合時の処理が不正です",
-      400,
-      "SETUP_RESOLUTION"
-    );
-  }
-  const conflictResolutions: Record<string, "skip" | "alternate"> = {};
-  for (const [templateId, resolution] of Object.entries(rawResolutions)) {
-    if (resolution !== "skip" && resolution !== "alternate") {
-      throw new RuntimeError(
-        "競合時の処理が不正です",
-        400,
-        "SETUP_RESOLUTION"
-      );
-    }
-    conflictResolutions[templateId] = resolution;
-  }
-  const contentRoot = input.contentRoot ?? "docs";
-  const language = input.language ?? "ja";
-  const rawFolderNames = input.folderNames ?? {};
-  const rawPageFileNames = input.pageFileNames ?? {};
-  const rawPageTitles = input.pageTitles ?? {};
-  const rawPlannedPageIds = input.plannedPageIds;
-  if (
-    typeof contentRoot !== "string" ||
-    (language !== "ja" && language !== "en") ||
-    !rawFolderNames ||
-    typeof rawFolderNames !== "object" ||
-    Array.isArray(rawFolderNames) ||
-    Object.values(rawFolderNames).some((value) => typeof value !== "string") ||
-    !rawPageFileNames ||
-    typeof rawPageFileNames !== "object" ||
-    Array.isArray(rawPageFileNames) ||
-    Object.values(rawPageFileNames).some((value) => typeof value !== "string") ||
-    !rawPageTitles ||
-    typeof rawPageTitles !== "object" ||
-    Array.isArray(rawPageTitles) ||
-    Object.values(rawPageTitles).some((value) => typeof value !== "string") ||
-    (rawPlannedPageIds !== undefined &&
-      (!rawPlannedPageIds ||
-        typeof rawPlannedPageIds !== "object" ||
-        Array.isArray(rawPlannedPageIds) ||
-        Object.values(rawPlannedPageIds).some((value) => typeof value !== "string")))
-  ) {
-    throw new RuntimeError("セットアップの保存先または言語が不正です", 400, "SETUP_INPUT");
-  }
-  return {
-    ...(operation === undefined ? {} : { operation: operation as SetupOperation }),
-    ...(mode === undefined ? {} : { mode: mode as SetupMode }),
-    ...(size === undefined ? {} : { size: size as ProjectSize }),
-    ...(method === undefined ? {} : { method: method as DevelopmentMethod }),
-    ...(level === undefined ? {} : { level: level as DocumentationLevel }),
-    selectedTemplateIds: selectedTemplateIds as string[] | undefined,
-    selectedFolderIds: selectedFolderIds as string[] | undefined,
-    conflictResolutions,
-    contentRoot,
-    language,
-    folderNames: rawFolderNames as Record<string, string>,
-    pageFileNames: rawPageFileNames as Record<string, string>,
-    pageTitles: rawPageTitles as Record<string, string>,
-    ...(rawPlannedPageIds === undefined
-      ? {}
-      : { plannedPageIds: rawPlannedPageIds as Record<string, string> })
-  };
+  return value as Record<string, unknown>;
 }
 
-function publicPlan(plan: SetupPlan): Omit<SetupPlan, "projectRoot"> & {
-  projectRoot: string;
-} {
-  return plan;
+function assertPlanHash(value: unknown): asserts value is string {
+  if (typeof value !== "string") {
+    throw new RuntimeError("plan hashが必要です", 400, "SETUP_PLAN_HASH");
+  }
+}
+
+/** Localize catalog presentation without interpreting contributed resource kinds. */
+function localizedCatalog(value: unknown, language: "ja" | "en"): unknown {
+  if (Array.isArray(value)) return value.map(item => localizedCatalog(item, language));
+  if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    if ("ja" in record && "en" in record) return record[language];
+    return Object.fromEntries(Object.entries(record).map(([key, item]) =>
+      [key, localizedCatalog(item, language)]));
+  }
+  return value;
 }
 
 function diagnostic(
@@ -454,12 +359,23 @@ export async function startDevServer(options: {
    * 省略するとプラグインを読み込まない。
    */
   hostVersion?: string;
+  /** Package names of the official plugins the initial setup uses when the project has them installed. */
+  officialPlugins?: readonly string[];
 }): Promise<{ url: string; close(): Promise<void> }> {
+  // The served index.html and its CSP (hashes of its inline scripts), made again only when the file changes.
+  let indexCache: { source: Buffer; body: Buffer; csp: string } | undefined;
+  const servedIndex = (source: Buffer) => {
+    if (!indexCache?.source.equals(source)) {
+      const body = dynamicIndexHtml(source);
+      indexCache = { source, body, csp: contentSecurityPolicy(body.toString("utf8")) };
+    }
+    return indexCache;
+  };
   const host = options.host ?? "127.0.0.1";
   const allowedHosts: ReadonlySet<string> = isLoopbackHost(host)
     ? new Set(["localhost", "127.0.0.1", "[::1]", host.toLowerCase()])
     : new Set<string>();
-  const configPath = path.resolve(options.configPath);
+  let configPath = path.resolve(options.configPath);
   const projectRoot = path.dirname(configPath);
   let loadedConfig: LoadedConfig | undefined;
   let snapshot: RepositorySnapshot | undefined;
@@ -561,7 +477,7 @@ export async function startDevServer(options: {
           hostVersion: options.hostVersion
         })
       : undefined;
-    const nextKinds = registry
+    const nextKinds: ReturnType<typeof pluginKinds> = registry
       ? pluginKinds(registry)
       : {
           knownKinds: new Set<string>(),
@@ -570,6 +486,8 @@ export async function startDevServer(options: {
           recordSetValidators: new Map(),
           kindSchemas: new Map()
         };
+    // Plugin validators may ask whether an asset (a font file) is there.
+    nextKinds.assetsRoot = nextConfig.assetsRoot;
     const nextSnapshot = await loadRepository(
       nextConfig.contentRoot,
       undefined,
@@ -659,6 +577,11 @@ export async function startDevServer(options: {
         request.headers.origin,
         request.headers.host
       );
+      if (url.pathname === "/api/v1/fonts/google" && request.method === "POST") {
+        const { loadedConfig: config } = requireReady();
+        json(response, 200, envelope(await fetchGoogleFont(config, await readJson(request))));
+        return;
+      }
       if (url.pathname === "/api/v1/assets" && request.method === "GET") {
         const { loadedConfig: config } = requireReady();
         const asset = await readAsset(config.assetsRoot, url.searchParams.get("path") ?? "");
@@ -668,7 +591,11 @@ export async function startDevServer(options: {
       }
       if (url.pathname === "/api/v1/assets" && request.method === "POST") {
         const { loadedConfig: config } = requireReady();
-        if (options.editorPolicy?.images === false) throw new RuntimeError("Image writes are disabled", 403, "ASSET_DISABLED");
+        const mime = (request.headers["content-type"] ?? "").split(";")[0]!.trim().toLowerCase();
+        const isFontAsset = mime.startsWith("font/") || mime === "text/plain";
+        if (options.editorPolicy?.images === false && !isFontAsset) {
+          throw new RuntimeError("Image writes are disabled", 403, "ASSET_DISABLED");
+        }
         const chunks: Buffer[] = [];
         let size = 0;
         for await (const chunk of request) {
@@ -676,7 +603,12 @@ export async function startDevServer(options: {
           if (size > config.assetsMaxBytes) throw new RuntimeError("Image is too large", 413, "ASSET_LIMIT");
           chunks.push(Buffer.from(chunk));
         }
-        const saved = await saveAsset(config, Buffer.concat(chunks), (request.headers["content-type"] ?? "").split(";")[0]!.trim());
+        const families = url.searchParams.getAll("family");
+        if (families.length > 1) throw new RuntimeError("Invalid font family", 400, "ASSET_PATH");
+        const body = Buffer.concat(chunks);
+        const saved = isFontAsset
+          ? await saveFontAsset(config, body, mime, families[0])
+          : await saveAsset(config, body, mime);
         json(response, 201, envelope(saved));
         return;
       }
@@ -752,6 +684,10 @@ export async function startDevServer(options: {
                         id: command.id,
                         pluginId: plugin.id,
                         title: command.title,
+                        ...(command.saveOnCreate ? { saveOnCreate: true } : {}),
+                        ...(command.createsKind ? { createsKind: command.createsKind } : {}),
+                        ...(command.blankLabel ? { blankLabel: command.blankLabel } : {}),
+                        ...(command.createHint ? { createHint: command.createHint } : {}),
                         ...(inputs ? { inputs } : {})
                       };
                     })
@@ -774,68 +710,62 @@ export async function startDevServer(options: {
         return;
       }
       if (
-        // `/setup/profiles` stays as an alias so a browser tab loaded before the
-        // hierarchy change keeps working until it reloads.
-        (url.pathname === "/api/v1/setup/catalog" ||
-          url.pathname === "/api/v1/setup/profiles") &&
+        url.pathname === "/api/v1/setup/catalog" &&
         request.method === "GET"
       ) {
         if (state !== "setup" && state !== "ready") requireSetup();
         const language = url.searchParams.get("language") === "en" ? "en" : "ja";
-        json(response, 200, envelope(setupCatalog(language)));
+        const resources = pluginResourceTemplates(pluginRegistry?.plugins ?? []);
+        json(response, 200, envelope(localizedCatalog(loadCatalog(resources), language)));
         return;
       }
       if (
         url.pathname === "/api/v1/setup/plan" &&
         request.method === "POST"
       ) {
-        const input = setupInput(await readJson(request));
-        if (input.operation === "add") requireReady();
-        else requireSetup();
-        const plan = await planProjectSetup(projectRoot, {
-          ...input,
+        requireSetup();
+        const input = objectInput(await readJson(request));
+        const plugins = detectOfficialPlugins(projectRoot, options.officialPlugins ?? []);
+        const base = await planInit(projectRoot, {
+          ...input as unknown as InitRequest,
+          plugins: plugins.installed,
+          guideSections: [],
           ...(options.hostVersion ? { hostVersion: options.hostVersion } : {})
         });
-        json(response, 200, envelope(publicPlan(plan)));
+        const registry = await loadPlugins({ configDir: path.join(projectRoot, base.request.root), packageNames: base.request.plugins.map(p => typeof p === "string" ? p : p.name), hostVersion: options.hostVersion ?? base.request.hostVersion ?? await setupHostVersion() });
+        const plan = await planInit(projectRoot, { ...base.request, guideSections: pluginGuideSections(registry.plugins, base.request.language) });
+        const nextConfigPath = path.join(projectRoot, plan.request.root, "vellym.config.yaml");
+        json(response, 200, envelope({ ...plan, plugins, configPath: nextConfigPath }));
         return;
       }
       if (
         url.pathname === "/api/v1/setup/apply" &&
         request.method === "POST"
       ) {
-        const raw = await readJson(request);
-        if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
-          throw new RuntimeError(
-            "セットアップ入力が不正です",
-            400,
-            "SETUP_INPUT"
-          );
-        }
-        const expectedHash = (raw as Record<string, unknown>).planHash;
-        if (typeof expectedHash !== "string") {
-          throw new RuntimeError(
-            "plan hashが必要です",
-            400,
-            "SETUP_PLAN_HASH"
-          );
-        }
-        const input = setupInput(raw);
-        if (input.operation === "add") requireReady();
-        else requireSetup();
-        const plan = await planProjectSetup(projectRoot, {
-          ...input,
+        requireSetup();
+        const raw = objectInput(await readJson(request));
+        assertPlanHash(raw.planHash);
+        const input = objectInput(raw.request);
+        const plugins = detectOfficialPlugins(projectRoot, options.officialPlugins ?? []);
+        const base = await planInit(projectRoot, {
+          ...input as unknown as InitRequest,
+          plugins: plugins.installed,
+          guideSections: [],
           ...(options.hostVersion ? { hostVersion: options.hostVersion } : {})
         });
-        if (plan.planHash !== expectedHash) {
+        const registry = await loadPlugins({ configDir: path.join(projectRoot, base.request.root), packageNames: base.request.plugins.map(p => typeof p === "string" ? p : p.name), hostVersion: options.hostVersion ?? base.request.hostVersion ?? await setupHostVersion() });
+        const plan = await planInit(projectRoot, { ...base.request, guideSections: pluginGuideSections(registry.plugins, base.request.language) });
+        if (plan.planHash !== raw.planHash) {
           throw new RuntimeError(
             "preview後に対象が変更されました。もう一度確認してください",
             409,
             "SETUP_PLAN_CONFLICT"
           );
         }
-        await applyProjectSetup(plan);
+        await applyInit(plan);
+        configPath = path.join(projectRoot, plan.request.root, "vellym.config.yaml");
         await activateReady();
-        publishChange(plan.operation === "initialize" ? "setup-complete" : "template-add");
+        publishChange("setup-complete");
         json(
           response,
           200,
@@ -846,6 +776,63 @@ export async function startDevServer(options: {
           })
         );
         return;
+      }
+      if (
+        (url.pathname === "/api/v1/templates/plan" ||
+          url.pathname === "/api/v1/templates/apply") &&
+        request.method === "POST"
+      ) {
+        const { loadedConfig: config } = requireReady();
+        const raw = objectInput(await readJson(request));
+        const resources = pluginResourceTemplates(pluginRegistry?.plugins ?? []);
+        if (url.pathname.endsWith("/plan")) {
+          if (raw.locale === undefined && raw.language === undefined) raw.language = localeRequest(url, config.config).uiLocale;
+          const plan = await planAdd(config, raw as unknown as AddRequest, { resources });
+          const available = await access(path.join(path.dirname(config.configPath), "VELLYM.md"))
+            .then(() => true, () => false);
+          json(response, 200, envelope({ ...plan, guide: { ...plan.guide, available } }));
+          return;
+        }
+        assertPlanHash(raw.planHash);
+        objectInput(raw.request);
+        if (!Array.isArray(raw.files) || !Array.isArray(raw.identities) ||
+            raw.identities.some(item => typeof item !== "string")) {
+          throw new RuntimeError("計画が不正です", 400, "ADD_REQUEST");
+        }
+        const plan = raw as unknown as AddPlan;
+        // Availability belongs to the HTTP preview, not the signed write plan.
+        if (raw.guide && typeof raw.guide === "object" && "available" in raw.guide) {
+          const { available: _available, ...guide } = raw.guide;
+          if (Object.keys(guide).length) plan.guide = guide as { append: boolean };
+          else delete plan.guide;
+        }
+        await applyAdd(config, plan, { resources });
+        if (plan.request.guide) {
+          const catalog = loadCatalog(resources);
+          const definition = plan.request.kind === "set"
+            ? catalog.sets.find(item => item.id === plan.request.id)
+            : [...catalog.templates, ...catalog.resources].find(item => item.id === plan.request.id);
+          if (definition) {
+            const language = plan.request.language;
+            const body = "guideText" in definition && definition.guideText
+              ? definition.guideText[language] : definition.description[language];
+            const kind = plan.request.kind === "resource" ? "template" : plan.request.kind;
+            await appendGuideSection(path.join(path.dirname(config.configPath), "VELLYM.md"), {
+              id: `add-${kind}-${plan.request.id}`, title: definition.title[language], body
+            });
+          }
+        }
+        await activateReady();
+        publishChange("template-add");
+        json(response, 200, envelope({
+          state: "ready",
+          created: plan.files.filter(file => file.status !== "skip"),
+          skipped: plan.files.filter(file => file.status === "skip")
+        }));
+        return;
+      }
+      if (url.pathname.startsWith("/api/v1/setup/") || url.pathname.startsWith("/api/v1/templates/")) {
+        throw new RuntimeError("Not found", 404, "NOT_FOUND");
       }
       if (request.method === "GET" && url.pathname === "/api/v1/git/status") {
         json(response, 200, envelope(await readGitChanges(requireReady().loadedConfig.contentRoot)));
@@ -1084,9 +1071,15 @@ export async function startDevServer(options: {
         request.method === "POST"
       ) {
         const ready = requireReady();
+        const raw = objectInput(await readJson(request));
+        const uiLocale = localeRequest(url, ready.loadedConfig.config).uiLocale;
+        if (raw.type === "create-page" && raw.locale === undefined) raw.locale = uiLocale;
+        // Default-language folders keep the existing metadata-free creation.
+        // Other languages need an explicit Folder document.
+        if (raw.type === "create-folder" && raw.locale === uiLocale) delete raw.locale;
         const plan = await planStructureChange(
           ready.loadedConfig.contentRoot,
-          await readJson(request)
+          raw
         );
         json(response, 200, envelope(plan));
         return;
@@ -1294,6 +1287,8 @@ export async function startDevServer(options: {
             }
           }
         }
+        // The host owns the file-name rule: plugins receive the normalized stem (no ".yaml").
+        if (typeof input.fileName === "string") input.fileName = fileNameFromTitle(input.fileName);
         const requestedPluginId = typeof body?.pluginId === "string" ? body.pluginId : undefined;
         const command = pluginRegistry?.plugins
           .filter((plugin) => !requestedPluginId || plugin.id === requestedPluginId)
@@ -1398,6 +1393,44 @@ export async function startDevServer(options: {
         return;
       }
       // 未作成Resourceの初回保存。commandとは分け、離脱だけでは到達しない。
+      if (url.pathname === "/api/v1/plugins/files" && request.method === "PUT") {
+        if (!request.headers.origin) throw new RuntimeError("Originが必要です", 403, "ORIGIN");
+        assertAllowedOrigin(request.method, request.headers.origin, request.headers.host);
+        const ready = requireReady();
+        const body = (await readJson(request)) as { pluginId?: unknown; relativePath?: unknown; baseHash?: unknown; value?: unknown };
+        if (typeof body.pluginId !== "string" || typeof body.relativePath !== "string" ||
+            !(body.baseHash === null || (typeof body.baseHash === "string" && /^[a-f0-9]{64}$/.test(body.baseHash))) ||
+            !Object.hasOwn(body, "value")) {
+          throw new RuntimeError("保存の指定が不正です", 400, "INVALID_JSON");
+        }
+        const result = await savePluginFile(ready.loadedConfig.contentRoot, body.relativePath, body.value, body.baseHash, kindOptions.fileKinds?.get(body.pluginId) ?? []);
+        snapshot = await loadRepository(ready.loadedConfig.contentRoot, snapshot, kindOptions);
+        publishChange();
+        json(response, 200, envelope(result, snapshot.diagnostics));
+        return;
+      }
+      const deleteResourceMatch = url.pathname.match(/^\/api\/v1\/plugins\/resources\/([a-z0-9-]+)$/);
+      if (deleteResourceMatch && request.method === "DELETE") {
+        if (!request.headers.origin) {
+          throw new RuntimeError("Originが必要です", 403, "ORIGIN");
+        }
+        assertAllowedOrigin(request.method, request.headers.origin, request.headers.host);
+        const ready = requireReady();
+        const body = (await readJson(request)) as { pluginId?: unknown; baseHash?: unknown };
+        if (typeof body.pluginId !== "string" || typeof body.baseHash !== "string" || !/^[a-f0-9]{64}$/.test(body.baseHash)) {
+          throw new RuntimeError("削除の指定が不正です", 400, "INVALID_JSON");
+        }
+        const entry = ready.snapshot.byName.get(deleteResourceMatch[1]!);
+        if (!entry) throw new RuntimeError("リソースが見つかりません", 404, "NOT_FOUND");
+        if (pluginRegistry?.kinds.get(entry.kind)?.id !== body.pluginId) {
+          throw new RuntimeError("このkindの削除は許可されていません", 403, "READ_ONLY");
+        }
+        await deletePluginResource(ready.loadedConfig.contentRoot, entry.relativePath, body.baseHash);
+        snapshot = await loadRepository(ready.loadedConfig.contentRoot, snapshot, kindOptions);
+        publishChange();
+        json(response, 200, envelope({ name: deleteResourceMatch[1] }, snapshot.diagnostics));
+        return;
+      }
       if (url.pathname === "/api/v1/plugins/resources" && request.method === "POST") {
         const ready = requireReady();
         const body = (await readJson(request)) as { baseHash?: unknown; draft?: unknown };
@@ -1423,13 +1456,14 @@ export async function startDevServer(options: {
         return;
       }
       // プラグインが登録したビュー。開いたリソースのkindで決まる。
-      // 対応するビューが無ければ404にし、SPAは通常の表示へ戻る。
+      // 資源そのものが無ければ404。資源はあるが対応するビューが無いのは
+      // 正常な結果なので、200で`data: null`を返し、SPAは通常の表示へ戻る。
       const viewMatch = url.pathname.match(/^\/api\/v1\/plugins\/views\/([a-z0-9-]+)$/);
       if (viewMatch && request.method === "GET") {
         const ready = requireReady();
         const localeState = localeRequest(url, ready.loadedConfig.config);
         const entry = ready.snapshot.byName.get(viewMatch[1]!);
-        if (!entry || !pluginRegistry) {
+        if (!entry) {
           throw new RuntimeError("ビューが見つかりません", 404, "NOT_FOUND");
         }
         // **静的生成と同じ経路を通す。** 索引行の集め方や注意の分け方が
@@ -1445,7 +1479,8 @@ export async function startDevServer(options: {
             : {})
         });
         if (!payload) {
-          throw new RuntimeError("ビューが見つかりません", 404, "NOT_FOUND");
+          json(response, 200, envelope(null, ready.snapshot.diagnostics));
+          return;
         }
         json(response, 200, envelope(payload, ready.snapshot.diagnostics));
         return;
@@ -1598,11 +1633,11 @@ export async function startDevServer(options: {
         served = path.join(uiRoot, "index.html");
         body = await readFile(served);
       }
-      if (served === path.join(uiRoot, "index.html")) {
-        body = dynamicIndexHtml(body);
-      }
+      const index = served === path.join(uiRoot, "index.html") ? servedIndex(body) : undefined;
+      if (index) body = index.body;
       response.writeHead(200, {
         ...SECURITY_HEADERS,
+        ...(index ? { "Content-Security-Policy": index.csp } : {}),
         "Content-Type": contentTypeFor(path.extname(served).toLowerCase())
       });
       response.end(body);

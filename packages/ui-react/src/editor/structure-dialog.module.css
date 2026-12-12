@@ -1,60 +1,17 @@
 @layer components {
-.overlay {
-  position: fixed;
-  z-index: 300;
-  inset: 0;
+.form {
+  position: relative;
   display: grid;
-  padding: var(--space-5);
-  place-items: center;
-  background: rgb(26 24 21 / 42%);
+  gap: var(--space-4);
 }
 
-.modal {
-  width: min(760px, 100%);
-  max-height: min(820px, calc(100vh - 48px));
-  overflow: auto;
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-lg);
-  background: var(--surface-raised);
-  box-shadow: 0 2px 8px rgb(0 0 0 / 10%);
-}
-
-.dialog {
-  padding: var(--space-5);
-  outline: none;
-}
-
-.header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: var(--space-5);
-  margin-bottom: var(--space-5);
-}
-
-.header h2 {
-  margin: 0;
-  font-family: var(--font-heading);
-  font-size: var(--size-h2);
-}
-
-.header p {
-  margin: var(--space-1) 0 0;
-  color: var(--text-muted);
-  font-size: var(--size-ui);
-}
-
-.close {
+.dialogClose {
+  flex: 0 0 auto;
   width: 36px;
   height: 36px;
   border: 1px solid var(--border-subtle);
   background: var(--surface-raised);
   cursor: pointer;
-}
-
-.form {
-  display: grid;
-  gap: var(--space-4);
 }
 
 .field {
@@ -65,7 +22,7 @@
   font-weight: 700;
 }
 
-.field input,
+.field input:not([type="checkbox"]),
 .field select,
 .field textarea {
   width: 100%;
@@ -76,6 +33,75 @@
   color: var(--text-primary);
   background: var(--surface-raised);
   font-weight: 400;
+}
+
+.fieldError {
+  margin: 0;
+  color: var(--status-attention);
+  font-size: var(--size-caption);
+  font-weight: 700;
+}
+
+.inlineField {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--size-ui);
+  font-weight: 400;
+}
+
+.choiceGroup {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  margin: 0;
+  padding: var(--space-4);
+  border: 1px solid var(--border-strong);
+  background: var(--surface-raised);
+}
+
+.choiceGroup legend {
+  padding-inline: var(--space-2);
+  color: var(--text-secondary);
+  font-size: var(--size-ui);
+  font-weight: 700;
+}
+
+.choiceList {
+  display: grid;
+  gap: var(--space-2);
+  max-height: 30vh;
+  overflow: auto;
+}
+
+.choiceOption {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-3);
+  padding: var(--space-3);
+  border: 1px solid var(--border-subtle);
+  background: var(--surface-raised);
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.choiceOption:has(input:checked) {
+  border-width: 2px;
+  border-color: var(--text-primary);
+}
+
+.choiceOption small {
+  display: block;
+  margin-block-start: var(--space-1);
+  color: var(--text-muted);
+  font-size: var(--size-caption);
+  font-weight: 400;
+}
+
+.inlineField input {
+  width: auto;
 }
 
 .field textarea {
@@ -165,20 +191,4 @@
   opacity: .45;
 }
 
-@media (max-width: 767px) {
-  .overlay {
-    padding: 0;
-    place-items: stretch;
-  }
-
-  .modal {
-    width: 100%;
-    max-height: 100vh;
-    border: 0;
-  }
-
-  .dialog {
-    padding: var(--space-5);
-  }
-}
 }

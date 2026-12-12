@@ -39,8 +39,8 @@ for (const [key, packagePath] of Object.entries(packagePaths)) {
   }
 }
 
-// Private packages (design, kept out of 0.5.0-beta) are never published, so they are not
-// checked as releases; publish.yml must not publish them.
+// Private packages are never published, so they are not checked as releases; publish.yml must
+// not publish them.
 const publishWorkflow = await readFile(new URL("../.github/workflows/publish.yml", import.meta.url), "utf8");
 for (const [key, packagePath] of Object.entries(packagePaths)) {
   if (manifests[key].private && publishWorkflow.includes(`working-directory: ${packagePath}\n`)) {

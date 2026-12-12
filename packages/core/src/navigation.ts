@@ -61,7 +61,7 @@ export function headingId(
       .normalize("NFC")
       .toLocaleLowerCase()
       .replace(/[^\p{Letter}\p{Number}]+/gu, "-")
-      .replace(/^-+|-+$/g, "") || "section";
+      .split("-").filter(Boolean).join("-") || "section";
   const occurrence = (occurrences.get(base) ?? 0) + 1;
   occurrences.set(base, occurrence);
   return occurrence === 1 ? base : `${base}-${occurrence}`;

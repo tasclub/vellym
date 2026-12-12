@@ -16,6 +16,8 @@ export interface PluginResourceRecord {
   slug?: string;
   /** content root相対path。表示と診断にだけ使う */
   relativePath: string;
+  /** SHA-256 of the source file, used as the baseline for saving. */
+  hash?: string;
   /** 正本の言語 */
   locale?: string;
   labels?: Readonly<Record<string, string>>;
@@ -108,6 +110,8 @@ export interface PluginResourceDraft {
   annotations?: Readonly<Record<string, string>>;
   /** content root相対のフォルダ。省略時はcontent root直下 */
   folder?: string;
+  /** content root相対のフォルダの中のファイル名。省略時はnameから作る。metadata.nameとは別 */
+  fileName?: string;
   spec: Readonly<Record<string, unknown>>;
 }
 

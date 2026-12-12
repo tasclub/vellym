@@ -118,6 +118,8 @@ spec:
 
         ## 新規作成・構造編集
 
+        フォルダの「追加」では「文書を作る」、プラグイン提供のグループ、または「まとめて作る」を選ぶ。雛形とセットの違いや確認・上書き防止は[[templates|テンプレートとセット]]を参照。
+
         - 「新規作成」からページやフォルダを追加できる。
         - 既存のページ・フォルダは、名称変更（編集）、移動、アーカイブができる。
         - 並べ替えの結果はフォルダの表示順（`_index.yaml`）に反映される。
@@ -261,6 +263,8 @@ spec:
             recovery. Folder display titles and descriptions have equivalent language controls.
 
             ## Creating and structure editing
+
+            Under "Add" in a folder, choose "Create a document", a plugin-provided group, or "Create multiple items". See [[templates|Templates and Sets]] for templates, sets, previews, and overwrite protection.
 
             - Use "Create" to add pages or folders.
             - Existing pages and folders can be renamed (edit), moved, and archived.

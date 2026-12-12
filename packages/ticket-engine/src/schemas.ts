@@ -19,6 +19,7 @@ export const TICKET_SPEC_SCHEMA = {
 export const TICKET_TRACKER_SPEC_SCHEMA = {
   type: "object",
   properties: {
+    ticketFolder: { type: "string" },
     ticketTemplate: {
       anyOf: [
         { type: "string" },

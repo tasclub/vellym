@@ -16,6 +16,7 @@ export function UnsavedChangesDialog(props: {
   return (
     <Dialog
       isOpen={props.isOpen}
+      size="small"
       title={t("unsaved.title")}
       onClose={props.onStay}
       actions={

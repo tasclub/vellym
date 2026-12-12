@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type ReactNode } from "react";
+import type { PluginPaperWidth } from "@vellym/plugin-api";
 import type {
   BlockEditAssessment,
   PageSummary,
@@ -118,7 +119,7 @@ function Notices(props: {
   return (
     <>
       {props.saveState === "success" && (
-        <div className="notice success" role="status" aria-live="polite">
+        <div className={`notice success ${styles["saved-toast"]}`} role="status" aria-live="polite">
           {t("editor.savedAt", { time: savedTime })}
         </div>
       )}
@@ -181,7 +182,7 @@ function Notices(props: {
         </div>
       )}
       {props.copyMessage && (
-        <div className="notice success" role="status" aria-live="polite">
+        <div className={`notice success ${styles["saved-toast"]}`} role="status" aria-live="polite">
           {props.copyMessage}
         </div>
       )}
@@ -197,7 +198,7 @@ function Notices(props: {
         </div>
       )}
       {props.watchMessage && (
-        <div className="notice success" role="status" aria-live="polite">
+        <div className={`notice success ${styles["saved-toast"]}`} role="status" aria-live="polite">
           {props.watchMessage}
         </div>
       )}
@@ -229,6 +230,8 @@ export function EditorWorkspace(props: {
   beforeBody?: ReactNode;
   /** 紙の外、いちばん上に出すもの。一覧へ戻る導線のように紙の内容でないもの */
   aboveSurface?: ReactNode;
+  /** With `paperWidth: "workspace"`: the bar's "back" control. */
+  workspaceBack?: ReactNode;
   onOpenChanges?(): void;
   /** 未保存確認を閉じて編集を続けるとき、元の編集欄へフォーカスを戻す要求 */
   focusRequest?: number;
@@ -238,6 +241,8 @@ export function EditorWorkspace(props: {
   title: string;
   slug: string;
   blocks: RichTextBlock[];
+  paperWidth?: PluginPaperWidth;
+  showBody?: boolean;
   pages: PageSummary[];
   editing: boolean;
   canEdit: boolean;
@@ -324,30 +329,42 @@ export function EditorWorkspace(props: {
       return;
     }
     previousFocusRequest.current = props.focusRequest;
+    const focusEditTarget = () => {
+      const workspace = workspaceRef.current;
+      const target = lastFocusedInput.current;
+      if (
+        workspace &&
+        target &&
+        target.isConnected &&
+        workspace.contains(target) &&
+        !target.closest("[hidden]")
+      ) {
+        target.focus();
+        return;
+      }
+      (activeAdapter.current ?? adapters.current.values().next().value)?.focus();
+    };
+    // react-aria restores focus to the element that opened the dialog in its close
+    // lifecycle, and on a busy machine that can land after any fixed number of frames.
+    // Focus the edit target, then for a short while take focus back if the restoration
+    // moves it out of the workspace (e.g. to the tree row that was clicked).
     let secondFrame = 0;
     const firstFrame = window.requestAnimationFrame(() => {
-      // react-aria restores focus to the element that opened the dialog in its
-      // close lifecycle. Wait until that restoration has completed before
-      // returning focus to the edit target.
-      secondFrame = window.requestAnimationFrame(() => {
-        const workspace = workspaceRef.current;
-        const target = lastFocusedInput.current;
-        if (
-          workspace &&
-          target &&
-          target.isConnected &&
-          workspace.contains(target) &&
-          !target.closest("[hidden]")
-        ) {
-          target.focus();
-          return;
-        }
-        (activeAdapter.current ?? adapters.current.values().next().value)?.focus();
-      });
+      secondFrame = window.requestAnimationFrame(focusEditTarget);
     });
+    const reclaim = (event: FocusEvent) => {
+      const workspace = workspaceRef.current;
+      if (!workspace || workspace.contains(event.target as Node)) return;
+      if (document.querySelector("[role=dialog], [role=alertdialog]")) return;
+      focusEditTarget();
+    };
+    document.addEventListener("focusin", reclaim);
+    const stop = window.setTimeout(() => document.removeEventListener("focusin", reclaim), 500);
     return () => {
       window.cancelAnimationFrame(firstFrame);
       if (secondFrame) window.cancelAnimationFrame(secondFrame);
+      window.clearTimeout(stop);
+      document.removeEventListener("focusin", reclaim);
     };
   }, [props.focusRequest]);
   const [editorState, setEditorState] = useState<EditorStateSnapshot>({
@@ -431,12 +448,30 @@ export function EditorWorkspace(props: {
     linkAdapter.current?.focus();
   };
 
+  if (!props.editing && props.paperWidth === "workspace") {
+    return (
+      <section className={`workspace browse-workspace ${styles["plugin-workspace"]}`} data-testid="plugin-workspace">
+        {/* Over the view, at the bottom (stacked): a notice coming and going never moves the canvas. */}
+        <div className={styles["workspace-notices"]} data-testid="workspace-notices">
+          <Notices {...props} view={props.view} draft={props.draft} />
+        </div>
+        <HistoryDocument
+          key={props.view.relativePath}
+          view={props.view}
+          onNavigatePage={props.onNavigatePage}
+          beforeBody={props.beforeBody}
+          onOpenChanges={props.onOpenChanges}
+          workspace={{ back: props.workspaceBack }}
+        />
+      </section>
+    );
+  }
   if (!props.editing) {
     return (
       <section className="workspace browse-workspace">
         {props.aboveSurface}
         <Notices {...props} view={props.view} draft={props.draft} />
-        <div className="document-paper">
+        <div className="document-paper" data-plugin-paper-width={props.paperWidth}>
           <HistoryDocument
             key={props.view.relativePath}
             view={props.view}
@@ -448,7 +483,7 @@ export function EditorWorkspace(props: {
                 <div className={styles["document-actions"]}>
                   {props.languageSwitcher}
                   {props.canEdit && (
-                <Button className="edit-start-action" tone="primary" onClick={props.onStartEdit}>
+                <Button data-testid="document-edit" className="edit-start-action" tone="primary" onClick={props.onStartEdit}>
                   {t("editor.edit")}
                 </Button>
                   )}
@@ -484,6 +519,7 @@ export function EditorWorkspace(props: {
         {props.aboveSurface}
         {props.editLanguageControls}
         <div className={styles["edit-toolbar"]} role="toolbar" aria-label={t("editor.toolbarLabel")}>
+          {props.showBody !== false && <>
           <div className={styles["history-actions"]} role="group" aria-label={t("editor.historyGroup")}>
             <Button
               icon
@@ -592,6 +628,7 @@ export function EditorWorkspace(props: {
           )}
           {Object.values(imageStatuses).some((status) => status.uploading > 0) && <span role="status">{t("editor.imageUploading")}</span>}
           {Object.entries(imageStatuses).map(([key, status]) => status.error && <span key={key} role="alert">{status.error}</span>)}
+          </>}
           <span className={`status ${props.saveState}`} aria-live="polite">
             {props.saveState === "dirty"
               ? t("editor.statusDirty")
@@ -621,6 +658,7 @@ export function EditorWorkspace(props: {
               props.saveState === "saving" ||
               props.saveState === "conflict"
             }
+            data-testid="document-save"
             onClick={props.onSave}
           >
             {t("editor.save")}
@@ -697,7 +735,8 @@ export function EditorWorkspace(props: {
           const isActive = localeDraft.locale === (props.editLocale ?? localeDraft.locale);
           return (
             <div
-              className="page-editor-surface"
+              className={`page-editor-surface${props.paperWidth ? " document-paper" : ""}`}
+              data-plugin-paper-width={props.paperWidth}
               id={isActive ? "locale-editor-panel" : undefined}
               role="tabpanel"
               hidden={!isActive}
@@ -721,11 +760,11 @@ export function EditorWorkspace(props: {
                     : props.onTitleChange(event.target.value)}
                 />
               </label>
-              {isActive && (props.blockAssessments.some((block) => !block.supported) ||
+              {props.showBody !== false && isActive && (props.blockAssessments.some((block) => !block.supported) ||
                 (currentView.page.spec.blocks?.length ?? 0) > localeDraft.blocks.length) && (
                 <div className="notice" role="note">{t("editor.preservedBlocks")}</div>
               )}
-              {localeDraft.blocks.map((block, index) => {
+              {props.showBody !== false && localeDraft.blocks.map((block, index) => {
                 const assessment = isActive
                   ? props.blockAssessments.find((item) => item.id === block.id)
                   : undefined;
@@ -786,7 +825,7 @@ export function EditorWorkspace(props: {
       </div>
       <div className="edit-mobile-fallback">
         <p className="notice">{t("editor.mobileUnavailable")}</p>
-        <div className="document-paper">
+        <div className="document-paper" data-plugin-paper-width={props.paperWidth}>
           <DocumentView view={props.view} onNavigatePage={props.onNavigatePage} />
         </div>
       </div>

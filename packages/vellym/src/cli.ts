@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { readFileSync } from "node:fs";
 import {
   loadConfig,
+  discoverConfig,
   diagnoseAssets,
   diagnoseFileLinks,
   loadRepository,
@@ -16,9 +17,11 @@ import {
   startDevServer
 } from "@vellym-internal/runtime-node";
 import { API_SCHEMA_VERSION, type Diagnostic } from "@vellym-internal/core";
-import { initializeProject } from "./init-command.js";
+import { initializeProject, initEnvironmentLanguage } from "./init-command.js";
+import { addCommand, AddUsageError } from "./add-command.js";
 import { buildStatic } from "./static-builder.js";
-import { VELLYM_VERSION } from "./version.js";
+import { OFFICIAL_PLUGINS, VELLYM_VERSION } from "./version.js";
+
 import { resolveLocalizedText } from "@vellym/plugin-api";
 import {
   cliLanguageFromArgs,
@@ -26,6 +29,9 @@ import {
   type CliLanguage,
   type CliMessages
 } from "./cli-messages.js";
+
+/** The order the initial setup writes official plugins into the config (the New menu follows it). */
+const setupPluginOrder = ["tickets", "kanban", "wbs", "design"];
 
 class UsageError extends Error {}
 
@@ -48,6 +54,8 @@ function commandHelp(command: string): string {
     case "init": {
       return messages.initHelp();
     }
+    case "add":
+      return messages.addHelp();
     case "dev":
       return messages.devHelp();
     case "validate":
@@ -86,8 +94,15 @@ function option(args: string[], name: string): string | undefined {
   return value;
 }
 
-function resolveConfigPath(args: string[]): string {
-  return path.resolve(option(args, "--config") ?? "vellym.config.yaml");
+async function resolveConfigPath(args: string[]): Promise<string> {
+  const explicit = option(args, "--config");
+  if (explicit !== undefined) return path.resolve(explicit);
+
+  const discovery = await discoverConfig(process.cwd());
+  if (discovery.candidates.length > 1) {
+    throw new UsageError(messages.configCandidates(discovery.candidates));
+  }
+  return discovery.path ?? path.resolve("vellym.config.yaml");
 }
 
 function output(
@@ -115,7 +130,7 @@ function output(
 async function validateCommand(args: string[]): Promise<number> {
   const json = args.includes("--json");
   const strict = args.includes("--strict");
-  const loaded = await loadConfig(resolveConfigPath(args), cliLanguageFromArgs(args) ?? "ja");
+  const loaded = await loadConfig(await resolveConfigPath(args), cliLanguageFromArgs(args) ?? "ja");
   if (!cliLanguageFromArgs(args)) setLanguage(loaded.config.ui.language);
   // プラグインの失敗は警告。strictでは警告も失敗にする。
   const plugins = await loadPlugins({
@@ -123,7 +138,7 @@ async function validateCommand(args: string[]): Promise<number> {
     packageNames: loaded.config.plugins,
     hostVersion: VELLYM_VERSION
   });
-  const repository = await loadRepository(loaded.contentRoot, undefined, pluginKinds(plugins));
+  const repository = await loadRepository(loaded.contentRoot, undefined, { ...pluginKinds(plugins), assetsRoot: loaded.assetsRoot });
   const diagnostics = [...repository.diagnostics, ...plugins.diagnostics, ...await diagnoseAssets(loaded, repository), ...await diagnoseFileLinks(loaded, repository)];
   const summary = messages.validateSummary(repository.pages.length, diagnostics.length);
   const text =
@@ -148,7 +163,7 @@ async function listCommand(args: string[]): Promise<number> {
   }
   const languageValue = option(args, "--language");
   if (languageValue && languageValue !== "ja" && languageValue !== "en") throw new UsageError(messages.languageInvalid());
-  const loaded = await loadConfig(resolveConfigPath(args), cliLanguageFromArgs(args) ?? "ja");
+  const loaded = await loadConfig(await resolveConfigPath(args), cliLanguageFromArgs(args) ?? "ja");
   if (!cliLanguageFromArgs(args)) setLanguage(loaded.config.ui.language);
   const plugins = await loadPlugins({ configDir: path.dirname(loaded.configPath), packageNames: loaded.config.plugins, hostVersion: VELLYM_VERSION });
   const kinds = pluginKinds(plugins);
@@ -302,7 +317,7 @@ async function schemaCommand(args: string[]): Promise<number> {
 
 async function buildCommand(args: string[]): Promise<number> {
   const json = args.includes("--json");
-  const result = await buildStatic(resolveConfigPath(args));
+  const result = await buildStatic(await resolveConfigPath(args));
   output(json, result.data, result.diagnostics, result.message);
   return result.exitCode;
 }
@@ -311,7 +326,7 @@ async function migrateCommand(args: string[]): Promise<number> {
   const json = args.includes("--json");
   const target = option(args, "--to");
   if (target !== "v1") throw new UsageError(messages.migrationTargetInvalid());
-  const configPath = resolveConfigPath(args);
+  const configPath = await resolveConfigPath(args);
   const loaded = await loadConfig(configPath);
   if (!cliLanguageFromArgs(args)) setLanguage(loaded.config.ui.language);
   const plan = await planMigration(configPath);
@@ -339,7 +354,7 @@ async function devCommand(args: string[]): Promise<void> {
   if (!Number.isInteger(port) || port < 1 || port > 65535) {
     throw new UsageError(messages.portInvalid());
   }
-  const configPath = resolveConfigPath(args);
+  const configPath = await resolveConfigPath(args);
   const directory = path.dirname(fileURLToPath(import.meta.url));
   // 読み込めなかったプラグインを起動時に示す。serverの起動は妨げない。
   let configProblem: "missing" | "unreadable" | undefined;
@@ -362,7 +377,8 @@ async function devCommand(args: string[]): Promise<void> {
     uiRoot: path.join(directory, "ui"),
     host,
     port,
-    hostVersion: VELLYM_VERSION
+    hostVersion: VELLYM_VERSION,
+    officialPlugins: setupPluginOrder.filter(id => Object.hasOwn(OFFICIAL_PLUGINS, id)).map(id => OFFICIAL_PLUGINS[id]!.name)
   });
   if (configProblem) {
     process.stderr.write(`${configProblem === "missing" ? messages.configMissing(server.url) : messages.configUnreadable(server.url)}\n`);
@@ -389,9 +405,15 @@ async function devCommand(args: string[]): Promise<void> {
 }
 
 async function main(args = process.argv.slice(2)): Promise<void> {
-  const argLanguage = cliLanguageFromArgs(args);
+  const initInlineLanguage = args[0] === "init" ? args.findLast(arg => arg.startsWith("--language="))?.slice("--language=".length) : undefined;
+  const argLanguage = cliLanguageFromArgs(args) ?? (initInlineLanguage === "ja" || initInlineLanguage === "en" ? initInlineLanguage : undefined);
   if (argLanguage) setLanguage(argLanguage);
   const command = args[0];
+  if (command === "init" && !argLanguage) setLanguage(initEnvironmentLanguage());
+  if (command === "init") {
+    const removed = args.slice(1).find(item => ["--size", "--method", "--level", "--content-root", "--use-existing-content-root"].includes(item.split("=")[0]!));
+    if (removed) throw new UsageError(messages.initRemoved(removed));
+  }
   if (!command || command === "help" || command === "--help") {
     process.stdout.write(usage());
     return;
@@ -401,49 +423,54 @@ async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
   if (
-    ["init", "dev", "validate", "list", "schema", "build", "migrate"].includes(command) &&
+    ["init", "add", "dev", "validate", "list", "schema", "build", "migrate"].includes(command) &&
     args.slice(1).includes("--help")
   ) {
     process.stdout.write(commandHelp(command));
     return;
   }
+  if (command === "add") {
+    process.exitCode = await addCommand(args.slice(1), await resolveConfigPath(args));
+    return;
+  }
   if (command === "init") {
     const initArgs = args.slice(1);
-    const allowed = new Set(["--size", "--method", "--language", "--content-root", "--plugins", "--level", "--dry-run", "--use-existing-content-root", "--json"]);
-    const unsupported = initArgs.find(
-      (item) => item.startsWith("--") && !allowed.has(item)
-    );
-    if (unsupported) {
-      throw new UsageError(language === "en" ? `Unsupported init option: ${unsupported}` : `initでは${unsupported}を使用できません`);
+    const values = new Map<string, string>();
+    const flags = new Set<string>();
+    const positionals: string[] = [];
+    const valueOptions = ["--language", "--root", "--structure", "--plugins"];
+    for (let index = 0; index < initArgs.length; index++) {
+      const item = initArgs[index]!;
+      const [key, inline] = item.split(/=(.*)/s);
+      if (valueOptions.includes(key!)) {
+        const value = inline ?? initArgs[++index];
+        if (!value || value.startsWith("-")) throw new UsageError(`${key}: ${language === "en" ? "a value is required" : "値が必要です"}`);
+        values.set(key!, value);
+      } else if (["--numbered", "--no-numbered", "--with-guide-folders", "--dry-run", "--json"].includes(item)) {
+        flags.add(item);
+      } else if (item.startsWith("-")) {
+        throw new UsageError(language === "en" ? `Unsupported init option: ${item}` : `initでは${item}を使用できません`);
+      } else positionals.push(item);
     }
-    const languageValue = option(initArgs, "--language");
-    if (languageValue && languageValue !== "ja" && languageValue !== "en") {
-      throw new UsageError(messages.languageInvalid());
-    }
-    const sizeValue = option(initArgs, "--size");
-    if (sizeValue && !["personal", "small-team", "medium-large"].includes(sizeValue)) {
-      throw new UsageError(language === "en" ? "--size must be personal, small-team, or medium-large" : "--sizeはpersonal、small-team、medium-largeから指定してください");
-    }
-    const methodValue = option(initArgs, "--method");
-    if (methodValue && !["agile", "hybrid", "waterfall"].includes(methodValue)) {
-      throw new UsageError(language === "en" ? "--method must be agile, hybrid, or waterfall" : "--methodはagile、hybrid、waterfallから指定してください");
-    }
-    const levelValue = option(initArgs, "--level");
-    if (levelValue && !["light", "standard", "strict"].includes(levelValue)) {
-      throw new UsageError(language === "en" ? "--level must be light, standard, or strict" : "--levelはlight、standard、strictから指定してください");
-    }
+    if (positionals.length > 1) throw new UsageError(messages.initHelp());
+    const languageValue = values.get("--language");
+    if (languageValue !== undefined && !["ja", "en"].includes(languageValue)) throw new UsageError(messages.languageInvalid());
+    const root = values.get("--root");
+    if (root !== undefined && !["docs", "vellym", "."].includes(root)) throw new UsageError("--root: docs | vellym | .");
+    const structure = values.get("--structure");
+    if (structure !== undefined && !["by-type", "by-phase", "by-feature"].includes(structure)) throw new UsageError("--structure: by-type | by-phase | by-feature");
+    if (flags.has("--numbered") && flags.has("--no-numbered")) throw new UsageError("--numbered / --no-numbered");
     await initializeProject(
-      args[1] && !args[1].startsWith("--") ? args[1] : undefined,
+      positionals[0],
       {
-        size: sizeValue as import("@vellym-internal/runtime-node").ProjectSize | undefined,
-        method: methodValue as import("@vellym-internal/runtime-node").DevelopmentMethod | undefined,
         language: languageValue as "ja" | "en" | undefined,
-        contentRoot: option(initArgs, "--content-root"),
-        plugins: option(initArgs, "--plugins"),
-        level: levelValue as import("@vellym-internal/runtime-node").DocumentationLevel | undefined,
-        dryRun: initArgs.includes("--dry-run"),
-        useExistingContentRoot: initArgs.includes("--use-existing-content-root"),
-        json: initArgs.includes("--json")
+        root: root as "docs" | "vellym" | "." | undefined,
+        structure: structure as "by-type" | "by-phase" | "by-feature" | undefined,
+        numbered: flags.has("--numbered") ? true : flags.has("--no-numbered") ? false : undefined,
+        withGuideFolders: flags.has("--with-guide-folders"),
+        plugins: values.get("--plugins"),
+        dryRun: flags.has("--dry-run"),
+        json: flags.has("--json")
       }
     );
     return;
@@ -482,5 +509,5 @@ main().catch((error) => {
     return;
   }
   process.stderr.write(`${error instanceof Error ? error.message : String(error)}\n`);
-  process.exitCode = error instanceof UsageError ? 2 : 1;
+  process.exitCode = error instanceof UsageError || error instanceof AddUsageError ? 2 : 1;
 });

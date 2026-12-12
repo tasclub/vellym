@@ -1,6 +1,6 @@
 {
   "name": "@vellym/tickets",
-  "version": "0.3.0-beta",
+  "version": "0.4.0-beta",
   "description": "Official ticket management plugin for Vellym",
   "keywords": [
     "vellym",
@@ -22,7 +22,7 @@
   "type": "module",
   "engines": {
     "node": ">=22.12.0",
-    "vellym": ">=0.5.0-beta"
+    "vellym": ">=0.6.0-beta"
   },
   "exports": {
     ".": {
@@ -37,18 +37,21 @@
     }
   },
   "files": [
+    "guide",
+    "templates",
     "dist",
     "README.md",
-    "LICENSE"
+    "LICENSE",
+    "THIRD-PARTY-NOTICES.md"
   ],
   "scripts": {
-    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json && esbuild src/node.ts --bundle --format=esm --platform=node --outfile=dist/node.js --external:@vellym/plugin-api && esbuild src/browser.ts --bundle --format=esm --platform=browser --jsx=automatic --outfile=dist/browser/index.js --external:react --external:react-dom --external:react-dom/client --external:react/jsx-runtime --external:@vellym/plugin-api --external:@vellym/plugin-api/react --external:@vellym/plugin-api/ui && node -e \"require('node:fs').copyFileSync('src/tickets-settings.css', 'dist/browser/tickets-settings.css')\""
+    "build": "node -e \"require('node:fs').rmSync('dist', { recursive: true, force: true })\" && tsc -p tsconfig.build.json && esbuild src/node.ts --bundle --format=esm --platform=node --outfile=dist/node.js --external:@vellym/plugin-api --metafile=.build/meta-node.json && esbuild src/browser.ts --bundle --format=esm --platform=browser --jsx=automatic --outfile=dist/browser/index.js --external:react --external:react-dom --external:react-dom/client --external:react/jsx-runtime --external:@vellym/plugin-api --external:@vellym/plugin-api/react --external:@vellym/plugin-api/ui --metafile=.build/meta-browser.json && node -e \"require('node:fs').copyFileSync('src/tickets-settings.css', 'dist/browser/tickets-settings.css')\""
   },
   "publishConfig": {
     "access": "public"
   },
   "peerDependencies": {
-    "@vellym/plugin-api": "^0.3.0-beta",
+    "@vellym/plugin-api": "^0.4.0-beta",
     "react": ">=18"
   },
   "devDependencies": {
@@ -66,6 +69,83 @@
       "tickets-settings.css"
     ],
     "contributes": {
+      "guide": {
+        "id": "tickets",
+        "title": {
+          "ja": "チケット管理",
+          "en": "Ticket management"
+        },
+        "file": {
+          "ja": "guide/ja.md",
+          "en": "guide/en.md"
+        }
+      },
+      "templates": [
+        {
+          "id": "work",
+          "file": "templates/work.json",
+          "group": {
+            "ja": "チケット管理を作る",
+            "en": "Create ticket management"
+          }
+        },
+        {
+          "id": "backlog",
+          "file": "templates/backlog.json",
+          "group": {
+            "ja": "チケット管理を作る",
+            "en": "Create ticket management"
+          }
+        },
+        {
+          "id": "risk",
+          "file": "templates/risk.json",
+          "group": {
+            "ja": "チケット管理を作る",
+            "en": "Create ticket management"
+          }
+        },
+        {
+          "id": "issue",
+          "file": "templates/issue.json",
+          "group": {
+            "ja": "チケット管理を作る",
+            "en": "Create ticket management"
+          }
+        },
+        {
+          "id": "qa",
+          "file": "templates/qa.json",
+          "group": {
+            "ja": "チケット管理を作る",
+            "en": "Create ticket management"
+          }
+        },
+        {
+          "id": "change-request",
+          "file": "templates/change-request.json",
+          "group": {
+            "ja": "チケット管理を作る",
+            "en": "Create ticket management"
+          }
+        },
+        {
+          "id": "bug",
+          "file": "templates/bug.json",
+          "group": {
+            "ja": "チケット管理を作る",
+            "en": "Create ticket management"
+          }
+        },
+        {
+          "id": "review",
+          "file": "templates/review.json",
+          "group": {
+            "ja": "チケット管理を作る",
+            "en": "Create ticket management"
+          }
+        }
+      ],
       "kinds": [
         {
           "kind": "Ticket"

@@ -6,6 +6,19 @@
     display: grid;
     gap: var(--space-2);
   }
+  /*
+   * 保存の成功の知らせは本文の流れから外し、右下に重ねる（出入りで下の画面が動かないように）。
+   * 押せるものを持たないので、下の画面の操作を妨げない。
+   */
+  .saved-toast {
+    position: fixed;
+    inset-inline-end: var(--space-4);
+    inset-block-end: var(--space-4);
+    z-index: 20;
+    margin: 0;
+    pointer-events: none;
+    box-shadow: var(--shadow-overlay);
+  }
   .notice-actions {
     display: flex;
     flex-wrap: wrap;
@@ -232,4 +245,37 @@
     font: 13px ui-monospace, SFMono-Regular, Menlo, monospace;
   }
   .document-actions { display: flex; align-items: center; gap: var(--space-3); }
+
+  /*
+   * A plugin's workspace view fills the content area: no padding, no page scroll. Notices that the
+   * document view shows as a corner toast stack at the bottom centre here, clear of the side panels.
+   */
+  /* `.workspace` (styles.css) pads the document view; the workspace view has none. */
+  :global(.workspace).plugin-workspace,
+  .plugin-workspace {
+    display: flex;
+    flex-direction: column;
+    height: 100%;
+    min-height: 0;
+    padding: 0;
+  }
+  .plugin-workspace { position: relative; }
+  /* Notices float at the bottom of the work area, clear of the bar and the plugin's toolbar. */
+  .workspace-notices {
+    position: absolute;
+    z-index: 30;
+    inset-block-end: var(--space-4);
+    inset-inline: 0;
+    display: grid;
+    justify-items: center;
+    gap: var(--space-2);
+    pointer-events: none;
+  }
+  .workspace-notices > * { pointer-events: auto; max-width: min(640px, calc(100% - 2 * var(--space-4))); box-shadow: var(--shadow-overlay); }
+  /* The saved notice stacks with the others (not fixed on top of them). */
+  .workspace-notices .saved-toast {
+    position: static;
+    inset: auto;
+    transform: none;
+  }
 }

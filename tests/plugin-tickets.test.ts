@@ -140,6 +140,7 @@ function activate() {
     registerCommand: (contribution) => commands.set(contribution.id, contribution),
     registerRecordProjection: (kind, create) => projections.set(kind, create),
     registerRecordSetValidator: (kind, validate) => recordSetValidators.set(kind, validate),
+    registerFileKind: () => {}, registerFileSetValidator: () => {},
     reportDiagnostic: () => {}
   });
   return { kinds, views, commands, projections, recordSetValidators };
@@ -268,7 +269,7 @@ describe("ticket plugin", () => {
     expect(projection?.diagnostics).toBeUndefined();
   });
 
-  it("lists a ticket in every tracker above it, judged by the nearest one", () => {
+  it("lists a ticket only in the nearest tracker, not in the trackers above it", () => {
     const nested = record(
       "TicketTracker",
       "api-tickets",
@@ -281,8 +282,8 @@ describe("ticket plugin", () => {
     );
     // 定義を与えるのは最も近い祖先。
     expect(projection?.values.tracker).toBe("api-tickets");
-    // 一覧には親側にも出す。属性でフォルダ分けしても親から見えなくならない。
-    expect(projection?.values.trackers).toEqual(["api-tickets", "unit-test-tickets"]);
+    // 2026-12-06の改訂で、上位のTrackerの一覧には出さない（Trackerごとに自分のTicketだけ）。
+    expect(projection?.values.trackers).toEqual(["api-tickets"]);
     expect(projection?.diagnostics).toBeUndefined();
   });
 
@@ -582,16 +583,23 @@ describe("ticket plugin", () => {
     expect(pluginResourceRelativePath(result.draft)).toBe(`${result.draft.name}.yaml`);
   });
 
-  it("creates a tracker with the standard statuses and opens its settings", async () => {
+  it.each([
+    { locale: "ja", labels: ["未着手", "対応中", "完了"] },
+    { locale: "en", labels: ["To do", "In progress", "Done"] },
+    { locale: "fr-CA", labels: ["To do", "In progress", "Done"] }
+  ])("creates a locale-appropriate tracker draft for $locale", async ({ locale, labels }) => {
     const command = activate().commands.get("ticket.create-tracker");
     if (!command) throw new Error("ticket.create-tracker was not registered");
+    // The create menu joins TicketTracker templates to this command by the declared kind.
+    expect(command.createsKind).toBe("TicketTracker");
     const stage = vi.fn(async (draft: import("@vellym/plugin-api").PluginResourceDraft) => {
       if (!draft.name) throw new Error("tracker name is required");
       return { ok: true as const, name: draft.name, draft: { ...draft, name: draft.name } };
     });
     const result = await command.run({
-      locale: "ja",
-      input: { title: "開発チケット", folder: "30-実装" },
+      locale,
+      // The host normalizes the file name before running the command.
+      input: { title: "Development tickets", folder: "30-implementation", fileName: "QA-設計" },
       records: () => [],
       createResource: stage
     });
@@ -602,12 +610,14 @@ describe("ticket plugin", () => {
       openView: "ticket-tracker-settings",
       draft: {
         kind: "TicketTracker",
-        folder: "30-実装",
+        folder: "30-implementation",
+        fileName: "QA-設計",
         spec: {
+          ticketFolder: "+QA-設計",
           statuses: [
-            { id: "todo", label: "未着手", category: "open" },
-            { id: "doing", label: "対応中", category: "open" },
-            { id: "done", label: "完了", category: "closed" }
+            { id: "todo", label: labels[0], category: "open" },
+            { id: "doing", label: labels[1], category: "open" },
+            { id: "done", label: labels[2], category: "closed" }
           ],
           fields: []
         }

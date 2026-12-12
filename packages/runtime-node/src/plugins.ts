@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync, readFileSync, realpathSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
@@ -9,6 +9,9 @@ import { validatePluginManifest, type Diagnostic } from "@vellym-internal/core";
 import {
   PLUGIN_MANIFEST_FIELD,
   type PluginCommandContribution,
+  type PluginFileKindContribution,
+  type PluginFileRecord,
+  type PluginFileSetValidator,
   type PluginCommandInput,
   type PluginKindContribution,
   type PluginManifest,
@@ -26,6 +29,9 @@ import {
   type VellymPluginHost,
   type VellymPluginModule
 } from "@vellym/plugin-api";
+import type { ResourceTemplateDef } from "./catalog/types.js";
+import { loadCatalog } from "./catalog/load.js";
+import { isInside } from "./path-utils.js";
 
 export interface LoadedPlugin {
   /** `plugins`へ書かれたパッケージ名 */
@@ -34,6 +40,8 @@ export interface LoadedPlugin {
   id: string;
   version?: string;
   manifest: PluginManifest;
+  /** Package root used to resolve declarative assets. */
+  packageRoot?: string;
   /**
    * ブラウザ側の資産を置いた実path。`exports["./browser"]`が指す先の
    * ディレクトリである。宣言していないプラグインでは`undefined`になる。
@@ -57,6 +65,8 @@ export interface LoadedPlugin {
    * hostはkindについて何も知らないまま、行がそろう後に1回ずつ呼ぶ。
    */
   recordSetValidators: Map<string, PluginRecordSetValidator[]>;
+  fileKinds?: PluginFileKindContribution[];
+  fileSetValidators?: Map<string, PluginFileSetValidator[]>;
 }
 
 export interface PluginRegistry {
@@ -64,6 +74,51 @@ export interface PluginRegistry {
   /** kind → それを解釈するプラグイン。先に登録した方が勝つ */
   kinds: Map<string, LoadedPlugin>;
   diagnostics: Diagnostic[];
+}
+
+/** Read declarative guide sections without executing plugin code. */
+export function pluginGuideSections(
+  plugins: LoadedPlugin[], language: "ja" | "en", diagnostics: Diagnostic[] = []
+): Array<{ id: string; title: string; body: string }> {
+  const sections: Array<{ id: string; title: string; body: string }> = [];
+  plugins.forEach((plugin, index) => {
+    const guide = plugin.manifest.contributes?.guide;
+    if (!guide) return;
+    try {
+      const relative = guide.file[language];
+      if (!/^[A-Za-z0-9_-]+(?:\/[A-Za-z0-9_-]+)*\.md$/.test(relative)) throw new Error("Invalid guide path");
+      if (!plugin.packageRoot) throw new Error("Missing package root");
+      const root = realpathSync(plugin.packageRoot);
+      const file = realpathSync(path.resolve(root, relative));
+      if (!isInside(root, file)) throw new Error("Guide outside package");
+      sections.push({ id: guide.id, title: guide.title[language], body: readFileSync(file, "utf8").trim() });
+    } catch (error) {
+      diagnostics.push(diagnostic(index, "PLUGIN_GUIDE_READ", `Cannot read guide for ${plugin.packageName}: ${reason(error)}`));
+    }
+  });
+  return sections;
+}
+
+/** Read only templates contributed by successfully loaded, enabled plugins. */
+export function pluginResourceTemplates(plugins: LoadedPlugin[]): ResourceTemplateDef[] {
+  const resources: ResourceTemplateDef[] = [];
+  for (const plugin of plugins) {
+    for (const declaration of plugin.manifest.contributes?.templates ?? []) {
+      if (!plugin.packageRoot) throw new Error(`Missing package root: ${plugin.id}`);
+      const root = realpathSync(plugin.packageRoot);
+      const file = realpathSync(path.resolve(root, declaration.file));
+      if (!isInside(root, file)) throw new Error(`Template outside package: ${declaration.file}`);
+      const definition = JSON.parse(readFileSync(file, "utf8")) as Record<string, unknown>;
+      resources.push({
+        ...definition,
+        id: `${plugin.id}:${declaration.id}`,
+        pluginId: plugin.id,
+        group: declaration.group
+      } as unknown as ResourceTemplateDef);
+    }
+  }
+  loadCatalog(resources); // Validate opaque specs and localized presentation fields.
+  return resources;
 }
 
 /**
@@ -78,12 +133,19 @@ export function pluginKinds(registry: PluginRegistry): {
   projections: ReadonlyMap<string, PluginRecordProjectorFactory>;
   recordSetValidators: ReadonlyMap<string, PluginRecordSetValidator[]>;
   kindSchemas: ReadonlyMap<string, PluginKindContribution["specSchema"]>;
+  fileKinds?: ReadonlyMap<string, readonly PluginFileKindContribution[]>;
+  fileSetValidators?: ReadonlyMap<string, ReadonlyMap<string, PluginFileSetValidator[]>>;
+  assetsRoot?: string;
 } {
   const treeKinds = new Set<string>();
   const projections = new Map<string, PluginRecordProjectorFactory>();
   const recordSetValidators = new Map<string, PluginRecordSetValidator[]>();
   const kindSchemas = new Map<string, PluginKindContribution["specSchema"]>();
+  const fileKinds = new Map<string, readonly PluginFileKindContribution[]>();
+  const fileSetValidators = new Map<string, ReadonlyMap<string, PluginFileSetValidator[]>>();
   for (const plugin of registry.plugins) {
+    fileKinds.set(plugin.id, plugin.fileKinds ?? []);
+    fileSetValidators.set(plugin.id, plugin.fileSetValidators ?? new Map());
     for (const contribution of plugin.kinds) {
       // 所有するプラグインが1つに決まっているkindだけを対象にする。
       if (registry.kinds.get(contribution.kind) !== plugin) continue;
@@ -110,7 +172,9 @@ export function pluginKinds(registry: PluginRegistry): {
     treeKinds,
     projections,
     recordSetValidators,
-    kindSchemas
+    kindSchemas,
+    fileKinds,
+    fileSetValidators
   };
 }
 
@@ -267,6 +331,21 @@ export async function loadPlugins(
   return registry;
 }
 
+/** Detect which of the given official packages the project has, using the loader's resolution. The host passes the names. */
+export function detectOfficialPlugins(configDir: string, packageNames: readonly string[]): { installed: string[]; missing: string[] } {
+  const require = createRequire(path.join(path.resolve(configDir), "noop.js"));
+  const installed: string[] = [];
+  const missing: string[] = [];
+  for (const name of packageNames) {
+    try {
+      (findPackageJson(require, name) ? installed : missing).push(name);
+    } catch {
+      missing.push(name);
+    }
+  }
+  return { installed, missing };
+}
+
 /**
  * プラグインの`package.json`を見つける。
  *
@@ -412,6 +491,7 @@ async function loadOne(
     id: validated.manifest.id,
     ...(typeof packageJson.version === "string" ? { version: packageJson.version } : {}),
     manifest: validated.manifest,
+    packageRoot: path.dirname(packageJsonPath),
     ...(browser ? { browserRoot: browser.root, browserEntry: browser.entry } : {}),
     ...(browser && validated.manifest.styles?.length
       ? { browserStyles: [...validated.manifest.styles] }
@@ -420,13 +500,30 @@ async function loadOne(
     views: [],
     commands: [],
     projections: new Map(),
-    recordSetValidators: new Map()
+    recordSetValidators: new Map(),
+    fileKinds: [],
+    fileSetValidators: new Map()
   };
 
   const host: VellymPluginHost = {
     pluginId: plugin.id,
     hostVersion,
     registerKind: (contribution) => plugin.kinds.push(contribution),
+    registerFileKind: (contribution) => {
+      if (!contribution.id || !contribution.pattern ||
+          /[/\\\0]/.test(contribution.pattern) || contribution.pattern.startsWith(".") ||
+          contribution.format !== "json" ||
+          !Number.isSafeInteger(contribution.maxBytes) || contribution.maxBytes <= 0 ||
+          plugin.fileKinds!.some((item) => item.id === contribution.id)) {
+        throw new Error("Invalid file kind registration");
+      }
+      plugin.fileKinds!.push({ ...contribution });
+    },
+    registerFileSetValidator: (id, validate) => {
+      const list = plugin.fileSetValidators!.get(id) ?? [];
+      if (!list.includes(validate)) list.push(validate);
+      plugin.fileSetValidators!.set(id, list);
+    },
     registerView: (contribution) => plugin.views.push(contribution),
     registerCommand: (contribution) => plugin.commands.push(contribution),
     registerRecordProjection: (kind, project) => plugin.projections.set(kind, project),
@@ -464,6 +561,7 @@ export type PluginIndexRow = Readonly<
 export interface PluginViewRow {
   name: string;
   title: string;
+  hash?: string;
   relativePath: string;
   values: PluginIndexRow;
   /** この行についての注意の件数。0なら印を出さない。値は読めていて編集もできる */
@@ -707,6 +805,7 @@ export function buildPluginView(options: {
   /** 開いているリソースについての注意 */
   targetDiagnostics?: readonly PluginDiagnostic[];
   definitions(kind: string): readonly PluginResourceRecord[];
+  pluginFiles?: ReadonlyMap<string, readonly PluginFileRecord[]>;
   locale: string;
   isStatic: boolean;
   /** 同じkindに複数のビューがある場合に、どれを出すか */
@@ -724,6 +823,7 @@ export function buildPluginView(options: {
     locale: options.locale,
     isStatic: options.isStatic,
     target: options.target,
+    files: options.pluginFiles?.get(plugin.id) ?? [],
     records: options.definitions
   };
   let descriptor: PluginViewDescriptor;
@@ -827,11 +927,13 @@ export function buildPluginViewFromSnapshot(options: {
       name: string;
       title: string;
       relativePath: string;
+      hash?: string;
       readOnly: boolean;
       indexRow?: Readonly<Record<string, PluginIndexValue>>;
     }[];
     diagnostics: readonly Diagnostic[];
     definitionRecords?: readonly PluginResourceRecord[];
+    pluginFiles?: ReadonlyMap<string, readonly PluginFileRecord[]>;
   };
   /** 開いた資源の`metadata.name` */
   name: string;
@@ -864,6 +966,7 @@ export function buildPluginViewFromSnapshot(options: {
       name: candidate.name,
       title: candidate.title,
       relativePath: candidate.relativePath,
+      hash: candidate.hash,
       values: candidate.indexRow,
       ...(notices ? { noticeCount: notices } : {}),
       ...(errors ? { errorCount: errors } : {})
@@ -878,6 +981,7 @@ export function buildPluginViewFromSnapshot(options: {
     name: entry.name,
     title: entry.title,
     relativePath: entry.relativePath,
+    hash: entry.hash,
     spec: {},
     readOnly: entry.readOnly
   };
@@ -893,11 +997,13 @@ export function buildPluginViewFromSnapshot(options: {
             name: entry.name,
             title: entry.title,
             relativePath: entry.relativePath,
+            hash: entry.hash,
             values: entry.indexRow
           }
         }
       : {}),
     definitions: (kind) => definitions.filter((record) => record.kind === kind),
+    ...(snapshot.pluginFiles ? { pluginFiles: snapshot.pluginFiles } : {}),
     locale: options.locale,
     isStatic: options.isStatic,
     ...(options.viewId ? { viewId: options.viewId } : {})

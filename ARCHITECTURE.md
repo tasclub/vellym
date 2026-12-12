@@ -192,7 +192,21 @@ comes from being local:
   rebinding from an external site
 - State-changing requests check `Origin`
 - All responses carry `nosniff`, `DENY`, and `no-referrer`
+- Application HTML uses a CSP with hashes for its own inline scripts; static builds use a CSP meta tag.
 - Writes are confined to the content root by real-path checks
+
+| Threat | Defense | Test |
+| --- | --- | --- |
+| DNS rebinding | Loopback Host allowlist | `tests/security/http-boundary.integration.test.ts` |
+| Cross-site writes | Origin validation; resource deletion requires Origin | `tests/security/http-boundary.integration.test.ts` |
+| Cross-origin reads | No CORS grants | `tests/security/http-boundary.integration.test.ts` |
+| Content sniffing, framing, referrer leakage | Security response headers | `tests/security/http-boundary.integration.test.ts` |
+| Script execution from document content | Content Security Policy and safe rendering | `e2e/security/csp.spec.ts` |
+| Git option injection through paths | Treat requested paths as paths, not Git options | `tests/security/git-arguments.integration.test.ts` |
+| Path traversal through APIs | Validate paths and confine filesystem access | `tests/security/path-boundary.integration.test.ts` |
+| Absolute path disclosure in errors | Avoid exposing local paths in responses and diagnostics | `tests/security/information-leak.integration.test.ts` |
+| Setup writes and font downloads outside intended boundaries | Confine writes, exclude generated folders and restrict font hosts | `tests/security/setup-boundary.integration.test.ts` |
+| Accidental network exposure | Loopback bind by default; warning for public bind | `tests/security/cli-defaults.integration.test.ts` |
 
 If you add an endpoint, it inherits the header and origin handling from the shared
 helpers — but the path boundary check is per-operation and must be written explicitly.
@@ -265,10 +279,31 @@ errors can contain absolute paths outside the project.
 | Command | Covers |
 | --- | --- |
 | `npm test` | Unit and integration tests, including package boundaries |
+| `npm run test:unit` | Unit tests |
+| `npm run test:integration` | Build and run integration tests |
+| `npm run test:e2e` | Build and run Playwright E2E tests in `e2e/` |
+| `npm run test:e2e:smoke` | Build and run the critical `@smoke` journeys |
+| `npx playwright test <spec>` | One E2E spec, using already-built artifacts |
 | `npm run coverage` | Same, with coverage reporting |
-| `npm run verify:core` | Real browser: accessibility, keyboard, Japanese IME, CommonMark round-trip, search response time at 100 pages |
-| `npm run pack:smoke` | The published tarball, in an empty environment |
+| `npx playwright test e2e/core/verify-core-legacy.spec.ts` | Real browser: accessibility, keyboard, committed Japanese text, CommonMark round-trip at 100 pages |
+| `npm run test:e2e:perf` | Isolated search response and other performance checks |
+| `npm run pack:smoke` | Packed CLI and libraries: publint, attw, and isolated core, individual plugin, and all-plugin browser checks |
 | `npm run site:verify` | The generated static site, in a real browser |
 
-`verify:core` runs in CI on every pull request. It is the only check that exercises
-the actual UI, so a UI change that passes `npm test` is not yet verified.
+Unit tests use memory and may read repository files; they do not start processes or
+servers or create temporary files. Integration tests use files, processes or servers
+and are named `tests/**/*.integration.test.ts`; other `tests/**/*.test.ts` are unit tests.
+
+Playwright E2E tests exercise the actual UI with isolated projects and servers.
+CI separates Unit/typecheck (Node 22/24), Integration/Security, six packed-consumer
+configurations (core, tickets, kanban, wbs, design, all), and functional E2E.
+PRs run `@smoke`; `main`/`release/**` pushes run all functional E2E.
+The auxiliary job retains locale, scale and generated-site checks on PRs.
+Browser and acceptance tests use Playwright in `e2e/`, rather than independent runners.
+Release-candidate manual CI adds the remaining full regression and runs `@perf`
+alone after all other jobs. Publishing requires successful evidence from that
+exact commit, in addition to the retained pre-publish checks.
+Weekly/manual benchmarks are trend evidence, not a substitute for candidate
+regression or performance. CodeQL runs separately with restricted permissions;
+Playwright reports and retry traces are retained as artifacts.
+A UI change that passes `npm test` alone is not yet verified.

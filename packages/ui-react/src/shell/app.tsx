@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { PendingChanges } from "../plugin/pending-changes.js";
 import type { DropPosition } from "react-aria-components";
 import type {
   Diagnostic,
@@ -58,6 +59,9 @@ import type {
   PluginSpecWrite
 } from "@vellym/plugin-api";
 import { FolderView } from "../editor/folder-view.js";
+import { AddFromTemplateDialog, type AddMode } from "../editor/add-from-template-dialog.js";
+import type { CreateTarget } from "../editor/create-dialog.js";
+import { fetchInitCatalog, type InitCatalog } from "../shared/api.js";
 import {
   draftCopyText,
   type SaveState
@@ -131,6 +135,7 @@ type PendingLeave =
   | { kind: "folder"; folderPath: string }
   | { kind: "settings"; focusProblems?: boolean }
   | { kind: "cancel" }
+  | { kind: "view"; viewId: string }
   | { kind: "reload" };
 
 interface PendingResourceSession {
@@ -299,6 +304,18 @@ export function App() {
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([]);
   const [selected, setSelected] = useState<string>();
   const [selectedFolder, setSelectedFolder] = useState<string>();
+  const [templateAdd, setTemplateAdd] = useState<{ mode: AddMode; catalog: InitCatalog; folder: string; chooseParent?: boolean }>();
+  const [createDialog, setCreateDialog] = useState<{ target: CreateTarget; folder: string; catalog: InitCatalog }>();
+  /** The template catalog, read once for the create menu (its plugin groups) and dialogs. */
+  const [localizedCreateCatalog, setLocalizedCreateCatalog] = useState<{ language: string; catalog: InitCatalog }>();
+  const createCatalog = localizedCreateCatalog && localizedCreateCatalog.language === bootstrap?.project.uiLocale ? localizedCreateCatalog.catalog : undefined;
+
+  async function openCreateDialog(target: CreateTarget, folder: string) {
+    try {
+      const entries = createCatalog ?? (await fetchInitCatalog(bootstrap?.project.uiLocale === "ja" ? "ja" : "en")).data;
+      setCreateDialog({ target, folder, catalog: entries });
+    } catch (cause) { setMessage(errorMessage(cause, t)); }
+  }
   const [area, setArea] = useState<"documents" | "changes" | "settings">("documents");
   const [gitStatus, setGitStatus] = useState<GitStatus>({ available: false });
   const [changePath, setChangePath] = useState<string>();
@@ -316,6 +333,15 @@ export function App() {
     const timer = window.setInterval(() => void refreshGit(), 5000);
     return () => window.clearInterval(timer);
   }, [bootstrap?.state, bootstrap?.capabilities.live, area]);
+  useEffect(() => {
+    if (bootstrap?.state !== "ready" || !bootstrap.capabilities.live || !bootstrap.capabilities.structure) return;
+    const controller = new AbortController();
+    const language = bootstrap.project.uiLocale === "ja" ? "ja" : "en";
+    void fetchInitCatalog(language, controller.signal)
+      .then(result => { if (!controller.signal.aborted) setLocalizedCreateCatalog({ language, catalog: result.data }); })
+      .catch(() => { /* The menu still offers commands; opening a dialog reports the failure. */ });
+    return () => controller.abort();
+  }, [bootstrap?.state, bootstrap?.capabilities.live, bootstrap?.capabilities.structure, bootstrap?.project.uiLocale]);
   const [focusProblems, setFocusProblems] = useState(false);
   const [view, setView] = useState<PageView>();
   // プラグインが登録したビュー。開いたリソースのkindに対応するものがあれば、
@@ -330,6 +356,8 @@ export function App() {
   const pendingViewRef = useRef<{ name: string; viewId: string } | undefined>(undefined);
   // Detailの親へ戻るときだけ復元する。pendingViewRefは別資源へ移ると消えるため別に持つ。
   const detailOriginRef = useRef<DetailViewOrigin | undefined>(undefined);
+  /** Where the open page was opened from inside the app (a workspace view's "back" returns there). */
+  const openedFromRef = useRef<{ page: string } | { folder: string } | undefined>(undefined);
   /**
    * 読み込みの通し番号。**古い応答で新しい表示を上書きしない。**
    *
@@ -370,6 +398,8 @@ export function App() {
   const [copyMessage, setCopyMessage] = useState("");
   const [conflictView, setConflictView] = useState<PageView>();
   const [pendingLeave, setPendingLeave] = useState<PendingLeave>();
+  const [pendingCreatedPageEdit, setPendingCreatedPageEdit] = useState<string>();
+  const [focusCreatedPageBody, setFocusCreatedPageBody] = useState(false);
   const [editorFocusRequest, setEditorFocusRequest] = useState(0);
   /**
    * プラグインのブラウザ側エントリ。読み込みに失敗しても**SPAは起動したまま**
@@ -409,12 +439,17 @@ export function App() {
           block.content !== original.content;
       }))
   );
-  const hasUnsavedChanges =
+  const pluginPending = useMemo(() => new PendingChanges(),
+    [pluginView?.pluginId, pluginView?.viewId, view?.page.metadata.name, area === "settings", selectedFolder !== undefined]);
+  useEffect(() => () => pluginPending.dispose(), [pluginPending]);
+  const pluginDirty = useSyncExternalStore(pluginPending.subscribe, pluginPending.getSnapshot);
+  const hostUnsavedChanges =
     // プラグインの項目もページの未保存に含める。ここから漏れると、
     // 保存状態が「未保存」と「保存済み」の間で往復する。
     Boolean(pendingResource) ||
     specChanges.length > 0 ||
     (editSession ? pageEditSessionDirty(editSession) : legacyUnsavedChanges);
+  const hasUnsavedChanges = hostUnsavedChanges || pluginDirty;
 
   useEffect(() => {
     if (!focusProblems || area !== "settings") return;
@@ -490,12 +525,13 @@ export function App() {
     setCopyMessage("");
     setConflictView(undefined);
     setEditing(false);
+    setFocusCreatedPageBody(false);
     setEditSession(undefined);
     setSpecChanges([]);
   }
 
   async function loadPage(name: string, discard = false, signal?: AbortSignal) {
-    if (hasUnsavedChanges && !discard) {
+    if (hostUnsavedChanges && !discard) {
       setExternalChange(true);
       return;
     }
@@ -529,15 +565,50 @@ export function App() {
         viewRef.current.relativePath === next.relativePath
       ) {
         setExternalChange(false);
+        startPendingCreatedPageEdit(name);
         return;
       }
       applyView(next);
+      startPendingCreatedPageEdit(name);
     } catch (error) {
       if (error instanceof DOMException && error.name === "AbortError") return;
       setMessage(errorMessage(error, t));
       if (seq === loadSeqRef.current) setLoadError(errorMessage(error, t));
     }
   }
+
+  function startPendingCreatedPageEdit(name: string) {
+    if (pendingCreatedPageEdit !== name) return;
+    setPendingCreatedPageEdit(undefined);
+    if (bootstrap?.capabilities.editing) {
+      void startMultilingualEdit(name, true);
+    }
+  }
+
+  useEffect(() => {
+    if (!focusCreatedPageBody) return;
+    if (!editing) {
+      setFocusCreatedPageBody(false);
+      return;
+    }
+
+    const focusBody = () => {
+      const body = document.querySelector<HTMLElement>(
+        ".edit-workspace .block-editor [contenteditable='true']"
+      );
+      if (!body) return false;
+      body.focus();
+      setFocusCreatedPageBody(false);
+      return true;
+    };
+    if (focusBody()) return;
+
+    const observer = new MutationObserver(() => {
+      if (focusBody()) observer.disconnect();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+    return () => observer.disconnect();
+  }, [editing, focusCreatedPageBody]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -630,14 +701,14 @@ export function App() {
   ]);
 
   useEffect(() => {
-    if (!hasUnsavedChanges) return;
     function protectBrowserLeave(event: BeforeUnloadEvent) {
+      if (!hostUnsavedChanges && !pluginPending.hasChanges()) return;
       event.preventDefault();
       event.returnValue = "";
     }
     window.addEventListener("beforeunload", protectBrowserLeave);
     return () => window.removeEventListener("beforeunload", protectBrowserLeave);
-  }, [hasUnsavedChanges]);
+  }, [hostUnsavedChanges, pluginPending]);
 
   useEffect(() => {
     if (!editing) return;
@@ -668,7 +739,9 @@ export function App() {
     onChange: () => {
       void loadList();
       if (!selected) return;
-      if (hasUnsavedChanges) {
+      // Plugin guards protect user navigation, not repository refreshes. The plugin
+      // still receives external hashes and applies its own conflict/reload policy.
+      if (hostUnsavedChanges) {
         setExternalChange(true);
       } else {
         void loadPage(selected, true);
@@ -785,6 +858,7 @@ export function App() {
       targetPath: view.relativePath,
       onOpenResource: (name) => pluginOpenResourceRef.current(name),
       onRunCommand: (id, input) => pluginRunCommandRef.current(id, input),
+      registerPendingChanges: pluginPending.register,
       ...(pendingResource
         ? {
             saveDraft: async (writes: readonly PluginSpecWrite[]) => {
@@ -800,6 +874,7 @@ export function App() {
           }
         : {}),
       onSaved: async () => {
+        if (!pluginPending.isActive || viewRef.current?.page.metadata.name !== view.page.metadata.name) return;
         if (pendingResource) {
           setPendingResource(undefined);
           setSpecChanges([]);
@@ -813,7 +888,7 @@ export function App() {
     });
     // 読み直しの関数は毎回作り直されるため、依存に含めない。
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [pluginView, view, bootstrap, pendingResource, title, slug, blocks, t]);
+  }, [pluginView, view, bootstrap, pendingResource, title, slug, blocks, t, pluginPending]);
 
   const missingRequired = useMemo(() => {
     const descriptor = pluginView?.descriptor;
@@ -927,6 +1002,9 @@ export function App() {
   }, [view, pendingLocation]);
 
   function commitNavigation(name: string, heading?: string) {
+    if (name !== selected || selectedFolder !== undefined) {
+      openedFromRef.current = selectedFolder !== undefined ? { folder: selectedFolder } : selected ? { page: selected } : undefined;
+    }
     const route = pages.find((page) => page.name === name)?.slug ?? name;
     window.history.pushState(
       null,
@@ -947,6 +1025,8 @@ export function App() {
     created: Awaited<ReturnType<typeof runPluginCommand>>,
     originName?: string
   ) {
+    // A workspace view's Back returns to where the resource was created from.
+    openedFromRef.current = selectedFolder !== undefined ? { folder: selectedFolder } : selected ? { page: selected } : undefined;
     const session: PendingResourceSession = {
       draft: created.draft,
       relativePath: created.relativePath,
@@ -1030,6 +1110,9 @@ export function App() {
     const created =
       plan.input.type === "create-page" ? plan.input.pageId : undefined;
     if (created) {
+      setPendingCreatedPageEdit(
+        bootstrap?.capabilities.editing ? created : undefined
+      );
       commitNavigation(created);
       return;
     }
@@ -1095,6 +1178,9 @@ export function App() {
       setSelectedFolder(undefined);
       setArea("settings");
       if (action.focusProblems) setFocusProblems(true);
+    } else if (action.kind === "view") {
+      pendingViewRef.current = { name: view.page.metadata.name, viewId: action.viewId };
+      void loadPage(view.page.metadata.name, true);
     } else if (action.kind === "reload") {
       void loadPage(view.page.metadata.name, true);
     }
@@ -1104,6 +1190,7 @@ export function App() {
     const action = pendingLeave;
     setPendingLeave(undefined);
     if (!action || !view) return;
+    pluginPending.discard();
     if (pendingResource) {
       const originName = pendingResource.originName;
       setPendingResource(undefined);
@@ -1130,7 +1217,8 @@ export function App() {
   async function saveAndLeave() {
     const action = pendingLeave;
     if (!action) return;
-    const saved = await save();
+    if (!await pluginPending.save()) return;
+    const saved = !hostUnsavedChanges || await save();
     if (!saved) return;
     setPendingLeave(undefined);
     leaveTo(action);
@@ -1148,7 +1236,7 @@ export function App() {
    * 対象を引数で受け取れるようにしてある。読み込み直後に呼ぶ側は、`view`のstateが
    * まだこの関数が閉じ込めた**前の**ページを指しうるためである。
    */
-  async function startMultilingualEdit(target?: string) {
+  async function startMultilingualEdit(target?: string, focusBody = false) {
     const pageId = target ?? view?.page.metadata.name;
     if (!pageId) return;
     setSaveError("");
@@ -1166,6 +1254,7 @@ export function App() {
       setTitle(active.title);
       setSlug(session.slug);
       setBlocks(active.blocks.map((block) => ({ ...block })));
+      if (focusBody) setFocusCreatedPageBody(true);
       setEditing(true);
       setSaveState("saved");
     } catch (error) {
@@ -1333,6 +1422,16 @@ export function App() {
         input: { ...input, folder: target.parentPath },
         locale: requestedLocale ?? bootstrap?.project.requestedLocale
       });
+      const command = bootstrap?.plugins?.documentTreeCommands.find((item) => item.id === target.commandId);
+      if (command?.saveOnCreate) {
+        // Saved at once, by the same path and checks as a draft's first save, then opened.
+        const session: PendingResourceSession = { draft: created.draft, relativePath: created.relativePath };
+        const blocks = pendingPageView(session, requestedLocale ?? bootstrap?.project.defaultLocale ?? "ja").knownBlocks;
+        await createPluginResource(pendingDraftForSave(session, created.draft.title, created.draft.slug ?? created.draft.name, blocks, []));
+        await loadList();
+        commitNavigation(created.name);
+        return;
+      }
       // repositoryへはまだ存在しない。作成元だけを戻り先としてメモリに持つ。
       openPendingResource(created, selected);
     } catch (error) {
@@ -1495,9 +1594,47 @@ export function App() {
       }}
     />
   ) : undefined;
+  /** A folder path's titles from the root down, as the breadcrumbs show them. */
+  function folderTitles(folderPath: string): string[] {
+    const parts = folderPath.split("/").filter(Boolean);
+    return parts.map((part, index) =>
+      folders.find((folder) => folder.path === parts.slice(0, index + 1).join("/"))?.title ?? part);
+  }
+  const folderChoices = [
+    { path: "", label: t("nav.documentRoot") },
+    ...folders.filter(folder => folder.path !== "").map(folder => ({
+      path: folder.path,
+      label: [t("nav.documentRoot"), ...folderTitles(folder.path)].join(" / ")
+    }))
+  ];
   const treeCommands = (bootstrap.plugins?.documentTreeCommands ?? []).filter(
     (command, index, commands) => commands.findIndex((item) => item.id === command.id) === index
   );
+  // Plugin entries of the create menu, from what plugins declare (no kind is special here):
+  // each tree command, with the templates of the kind it creates (the first command of a kind
+  // takes them), then one entry per remaining template group.
+  const claimedKinds = new Set<string>();
+  const createOptions: Array<{ id: string; label: string; target?: CreateTarget; command?: { id: string; pluginId: string } }> = [
+    ...treeCommands.map(command => {
+      const label = resolveLocalizedText(command.title, bootstrap.project.uiLocale);
+      const ref = {
+        id: command.id, pluginId: command.pluginId,
+        ...(command.blankLabel ? { blankLabel: resolveLocalizedText(command.blankLabel, bootstrap.project.uiLocale) } : {}),
+        ...(command.createHint ? { createHint: resolveLocalizedText(command.createHint, bootstrap.project.uiLocale) } : {})
+      };
+      if (!command.createsKind || claimedKinds.has(command.createsKind)) {
+        // No create dialog for it: the command's own dialog asks its inputs (or, for a second
+        // command of a claimed kind, the dialog without that kind's templates).
+        return command.createsKind
+          ? { id: `${command.pluginId}:${command.id}`, label, target: { type: "resource" as const, label, command: ref } }
+          : { id: `${command.pluginId}:${command.id}`, label, command: ref };
+      }
+      claimedKinds.add(command.createsKind);
+      return { id: `${command.pluginId}:${command.id}`, label, target: { type: "resource" as const, label, resourceKind: command.createsKind, command: ref } };
+    }),
+    ...[...new Set((createCatalog?.resources ?? []).filter(item => !claimedKinds.has(item.kind)).map(item => item.group))]
+      .map(group => ({ id: `group:${group}`, label: group, target: { type: "resource" as const, label: group, group } }))
+  ];
   const unreadableDocumentCount = countUnreadableDocumentFiles(diagnostics);
 
   function openUnreadableDocuments() {
@@ -1511,12 +1648,42 @@ export function App() {
     setFocusProblems(true);
   }
 
+  // A plugin's detail view can take the whole area (`paperWidth: "workspace"`), while browsing.
+  const workspaceView = !editing && !!view && pluginView?.descriptor.type === "detail"
+    && pluginView.descriptor.paperWidth === "workspace" && selectedFolder === undefined;
+  const workspaceFolder = workspaceView ? navigation.pages.find((page) => page.name === selected)?.breadcrumbs ?? [] : [];
+  const workspaceFolderTitle = workspaceFolder.length
+    ? folders.find((folder) => folder.path === workspaceFolder.join("/"))?.title ?? workspaceFolder.at(-1)!
+    : t("nav.allDocuments");
+  // Back returns to where the page was opened from in the app (a page or a folder), else to its
+  // folder. Both are app navigations, so unsaved changes ask first, as in the tree.
+  const openedFrom = workspaceView ? openedFromRef.current : undefined;
+  const backFolder = openedFrom && "folder" in openedFrom ? openedFrom.folder : workspaceFolder.join("/");
+  const backTitle = openedFrom && "page" in openedFrom
+    ? pages.find((page) => page.name === openedFrom.page)?.title ?? openedFrom.page
+    : backFolder ? folders.find((folder) => folder.path === backFolder)?.title ?? backFolder.split("/").at(-1)! : t("nav.allDocuments");
+  const workspaceBack = workspaceView ? (
+    <Button
+      data-testid="workspace-back"
+      aria-label={t("workspace.backTo", { name: openedFrom ? backTitle : workspaceFolderTitle })}
+      onClick={() => {
+        if (openedFrom && "page" in openedFrom) { navigate(openedFrom.page); return; }
+        if (hasUnsavedChanges) { setPendingLeave({ kind: "folder", folderPath: backFolder }); return; }
+        setSelectedFolder(backFolder);
+        setArea("documents");
+      }}
+    >
+      ← {t("workspace.back")}
+    </Button>
+  ) : undefined;
+
   return (
     // 種別ごとのアイコンはプラグインが渡したものだけを配る。
     // **hostが種別名から推測しない。**
     <UiLanguageContext.Provider value={uiLang}>
     <KindIconProvider value={bootstrap.plugins?.kindIcons ?? {}}>
       <WorkspaceShell
+        workspace={workspaceView}
         navigation={navigation}
         pages={pages}
         folders={folders}
@@ -1533,17 +1700,18 @@ export function App() {
         canSearch={bootstrap.capabilities.search}
         canManage={bootstrap.capabilities.structure}
         canConfigure={bootstrap.capabilities.structure}
-        pluginCreateOptions={treeCommands.map(
-          (command) => ({
-            id: `${command.pluginId}:${command.id}`,
-            commandId: command.id,
-            pluginId: command.pluginId,
-            label: resolveLocalizedText(command.title, bootstrap.project.uiLocale)
-          })
-        )}
-        onRunTreeCommand={(commandId, pluginId, parentPath) =>
-          setPluginCommand({ commandId, pluginId, parentPath })
-        }
+        pluginCreateOptions={createOptions.map(({ id, label }) => ({ id, label }))}
+        onCreatePage={folder => void openCreateDialog({ type: "page" }, folder)}
+        onCreateOption={(id, parentPath) => {
+          const option = createOptions.find(item => item.id === id);
+          if (option?.target) void openCreateDialog(option.target, parentPath);
+          else if (option?.command) setPluginCommand({ commandId: option.command.id, pluginId: option.command.pluginId, parentPath });
+        }}
+        onAddSet={parentPath => {
+          void (createCatalog ? Promise.resolve(createCatalog) : fetchInitCatalog(bootstrap.project.uiLocale === "ja" ? "ja" : "en").then(response => response.data))
+            .then(catalog => setTemplateAdd({ mode: { kind: "set" }, catalog, folder: parentPath, chooseParent: true }))
+            .catch(error => setMessage(errorMessage(error, t)));
+        }}
         uiLocale={bootstrap.project.uiLocale}
         currentLocale={activeLocale}
         onSelect={(name) => navigate(name)}
@@ -1641,12 +1809,7 @@ export function App() {
             onSelectFolder={setSelectedFolder}
             onCreatePage={
               bootstrap.capabilities.structure
-                ? () =>
-                    setCreateAction({
-                      type: "create-page",
-                      parentPath: selectedFolder ?? "",
-                      chooseParent: true
-                    })
+                ? () => void openCreateDialog({ type: "page" }, selectedFolder ?? "")
                 : undefined
             }
           />
@@ -1679,6 +1842,7 @@ export function App() {
               navigate(name);
             }}
             onSwitchView={async (viewId) => {
+              if (hasUnsavedChanges) { setPendingLeave({ kind: "view", viewId }); return; }
               pendingViewRef.current = { name: view.page.metadata.name, viewId };
               await loadPage(view.page.metadata.name, true);
             }}
@@ -1708,6 +1872,9 @@ export function App() {
           />
         ) : (
         <EditorWorkspace
+          workspaceBack={workspaceBack}
+          paperWidth={pluginView?.descriptor.type === "detail" ? pluginView.descriptor.paperWidth : undefined}
+          showBody={pluginView?.descriptor.type !== "detail" || pluginView.descriptor.body !== "none"}
           focusRequest={editorFocusRequest}
           onOpenChanges={view && gitStatus.available && gitStatus.files.some((f) => f.path === view.relativePath) ? () => { setChangePath(view.relativePath); setArea("changes"); } : undefined}
           view={view}
@@ -1907,7 +2074,50 @@ export function App() {
         )}
         </div>
       </WorkspaceShell>
+      {templateAdd && <AddFromTemplateDialog
+        {...templateAdd}
+        folderChoices={templateAdd.chooseParent ? folderChoices : undefined}
+        onFolderChange={folder => setTemplateAdd(current => current ? { ...current, folder } : current)}
+        language={bootstrap.project.uiLocale === "ja" ? "ja" : "en"}
+        onClose={() => setTemplateAdd(undefined)}
+        onCreated={async name => {
+          await loadList();
+          if (name) {
+            setSelectedFolder(undefined);
+            navigate(name);
+          }
+        }}
+      />}
       <AppOverlays
+        create={createDialog ? {
+          ...createDialog,
+          pages,
+          folderChoices,
+          language: bootstrap.project.uiLocale === "ja" ? "ja" : "en",
+          onClose: () => setCreateDialog(undefined),
+          onPageApplied: acceptStructureResult,
+          onCreated: async (name, edit) => {
+            await loadList();
+            if (edit) setPendingCreatedPageEdit(bootstrap.capabilities.editing ? name : undefined);
+            setSelectedFolder(undefined);
+            commitNavigation(name);
+          },
+          onCommand: async input => {
+            const ref = createDialog.target.type === "resource" ? createDialog.target.command : undefined;
+            if (!ref) throw new Error(t("templateAdd.failed"));
+            const created = await runPluginCommand(ref.id, {
+              pluginId: ref.pluginId, input, locale: requestedLocale ?? bootstrap.project.requestedLocale
+            });
+            const command = bootstrap.plugins?.documentTreeCommands.find(item => item.id === ref.id);
+            if (command?.saveOnCreate) {
+              const session: PendingResourceSession = { draft: created.draft, relativePath: created.relativePath };
+              const blocks = pendingPageView(session, requestedLocale ?? bootstrap.project.defaultLocale ?? "ja").knownBlocks;
+              await createPluginResource(pendingDraftForSave(session, created.draft.title, created.draft.slug ?? created.draft.name, blocks, []));
+              await loadList();
+              commitNavigation(created.name);
+            } else openPendingResource(created, selected);
+          }
+        } : undefined}
         unsavedChanges={{
           isOpen: Boolean(pendingLeave),
           destination: leaveDestination,
@@ -1924,6 +2134,10 @@ export function App() {
             (item) => item.id === pluginCommand?.commandId
           ),
           locale: bootstrap.project.uiLocale,
+          ...(pluginCommand ? { destination: [t("nav.allDocuments"), ...folderTitles(pluginCommand.parentPath)].join(" / ") } : {}),
+          folderChoices,
+          folder: pluginCommand?.parentPath,
+          onFolderChange: parentPath => setPluginCommand(current => current ? { ...current, parentPath } : current),
           onCancel: () => setPluginCommand(undefined),
           onSubmit: (input) => void runTreeCommand(input)
         }}

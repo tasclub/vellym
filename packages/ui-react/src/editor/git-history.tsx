@@ -18,10 +18,12 @@ export function historicalPage(projected: LocalizedPageProjection | undefined, c
 }
 
 type History = GitHistoryData & { shallow: boolean };
-export function HistoryDocument({ view, headerActions, beforeBody, onNavigatePage, onOpenChanges }: {
+export function HistoryDocument({ view, headerActions, beforeBody, onNavigatePage, onOpenChanges, workspace }: {
   view: PageView; headerActions?: ReactNode; beforeBody?: ReactNode;
   onNavigatePage?(pageId: string, heading?: string): void;
   onOpenChanges?(): void;
+  /** A plugin's workspace view: a bar (back, title, page actions) and the view filling the rest. */
+  workspace?: { back: ReactNode };
 }) {
   const { t, i18n } = useTranslation();
   const [open, setOpen] = useState(() => !isStaticApp() && new URLSearchParams(window.location.search).has("history"));
@@ -114,6 +116,15 @@ export function HistoryDocument({ view, headerActions, beforeBody, onNavigatePag
     const days = Math.round((new Date(date).getTime() - Date.now()) / 86400000);
     return new Intl.RelativeTimeFormat(i18n.language, { numeric: "auto" }).format(days, "day");
   };
+  const pageActions = <>{headerActions}{onOpenChanges && <Button onClick={onOpenChanges}>{t("changes.documentChanged")}</Button>}{history && <Button id="git-history-entry" onClick={() => navigate(true)}>{t("git.history")}</Button>}</>;
+  if (workspace && (!open || (!history && !error))) return <div className={styles.workspace} data-plugin-workspace>
+    <div className={styles.workspaceBar}>
+      {workspace.back}
+      <h1 className={styles.workspaceTitle}>{view.page.metadata.title}</h1>
+      <div className={styles.workspaceActions}>{pageActions}</div>
+    </div>
+    <div className={styles.workspaceBody}>{beforeBody}</div>
+  </div>;
   if (!open || (!history && !error)) return <DocumentView view={view} beforeBody={beforeBody} onNavigatePage={onNavigatePage} headerActions={<>{headerActions}{onOpenChanges && <Button onClick={onOpenChanges}>{t("changes.documentChanged")}</Button>}{history && <Button id="git-history-entry" onClick={() => navigate(true)}>{t("git.history")}</Button>}</>} />;
   const comparison = !commit ? `${history?.commits[0]?.hash.slice(0, 7) ?? "∅"} → ${t("git.current")}` : `${mode === "previous" ? previous?.hash.slice(0, 7) ?? "∅" : commit.hash.slice(0, 7)} → ${mode === "previous" ? commit.hash.slice(0, 7) : t("git.current")}`;
   return <div className={`${styles.history} ${version ? styles.version : ""}`} data-git-history>

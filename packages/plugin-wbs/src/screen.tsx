@@ -1,3 +1,6 @@
+function isImeComposing(event: { nativeEvent?: KeyboardEvent; isComposing?: boolean; keyCode?: number }): boolean {
+  return !!(event.nativeEvent?.isComposing || event.nativeEvent?.keyCode === 229 || event.isComposing || event.keyCode === 229);
+}
 import { useEffect, useRef, useState, type CSSProperties, type DragEvent, type ReactNode } from "react";
 import { resolveLocalizedText, summarizeRows, type PluginIndexRow, type PluginRenderContext } from "@vellym/plugin-api";
 import type { PluginViewProps } from "@vellym/plugin-api/react";
@@ -188,7 +191,7 @@ function WBSRows({ items, data, context, all, review, timeline, panes, busy, mov
           {depth >= 4 ? <span className="wbs-level-badge">L{depth + 1}</span> : null}
           <span className="wbs-number">{String(row.values.number ?? "")}</span>
            <Button className="wbs-title" onClick={() => void context.openResource(row.name)}
-              onKeyDown={(event) => {
+              onKeyDown={(event) => { if (isImeComposing(event)) return;
                 if (!editable || event.key !== "Tab" || needsReview) return;
                 const target = event.shiftKey ? outdent : indent;
                 if (!target) return;
@@ -200,7 +203,7 @@ function WBSRows({ items, data, context, all, review, timeline, panes, busy, mov
            {editable && !needsReview && data.orderField && rows.length > 1 ? <Button icon draggable={!busy} disabled={busy}
             aria-label={`${row.title}: ${label("ドラッグして順序を変更", "Drag to reorder", context.locale)}`}
             aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-            onKeyDown={(event) => {
+            onKeyDown={(event) => { if (isImeComposing(event)) return;
               if (event.altKey && (event.key === "ArrowUp" || event.key === "ArrowDown")) {
                 event.preventDefault();
                 onOrder(rows, index, event.key === "ArrowUp" ? -1 : 1);
@@ -218,7 +221,7 @@ function WBSRows({ items, data, context, all, review, timeline, panes, busy, mov
           </span>
            </span></Indent>
             {menu === row.name ? <div role="group" aria-label={label("行の操作", "Row actions", context.locale)}
-              className="wbs-row-menu" style={menuPosition} onKeyDown={(event) => { if (event.key === "Escape") { setMenu(undefined); setEditingParent(undefined); } }}>
+              className="wbs-row-menu" style={menuPosition} onKeyDown={(event) => { if (isImeComposing(event)) return; if (event.key === "Escape") { setMenu(undefined); setEditingParent(undefined); } }}>
               <Button onClick={() => void context.openResource(row.name)}>{label("詳細", "Details", context.locale)}</Button>
               {editable ? <>
                 {!needsReview && data.orderField ? <>
@@ -272,7 +275,7 @@ function WBSRows({ items, data, context, all, review, timeline, panes, busy, mov
                 onBlur={(event) => {
                   if (!immediate && !event.currentTarget.contains(event.relatedTarget as Node | null)) onCommit(row, column, editing.value);
                 }}
-                onKeyDown={(event) => {
+                onKeyDown={(event) => { if (isImeComposing(event)) return;
                   if (event.key === "Escape") { event.preventDefault(); onEdit(undefined); }
                   else if (!immediate && event.key === "Enter") { event.preventDefault(); onCommit(row, column, editing.value); }
                 }}>
@@ -610,11 +613,11 @@ export function WBSScreen({ context }: PluginViewProps) {
        <label>{label("表示開始", "Range start", context.locale)}{" "}<InputControl type="date" aria-label={label("表示開始", "Range start", context.locale)}
          value={draftRange.from} onChange={(event) => setDraftRange((current) => ({ ...current, from: event.target.value }))}
          onBlur={(event) => changeRange(event.currentTarget.value, draftRange.to || event.currentTarget.value)}
-         onKeyDown={(event) => { if (event.key === "Enter" || event.key === "Tab") changeRange(event.currentTarget.value, draftRange.to || event.currentTarget.value); }} /></label>
+         onKeyDown={(event) => { if (isImeComposing(event)) return; if (event.key === "Enter" || event.key === "Tab") changeRange(event.currentTarget.value, draftRange.to || event.currentTarget.value); }} /></label>
        <label>{label("表示終了", "Range end", context.locale)}{" "}<InputControl type="date" aria-label={label("表示終了", "Range end", context.locale)}
          value={draftRange.to} onChange={(event) => setDraftRange((current) => ({ ...current, to: event.target.value }))}
          onBlur={(event) => changeRange(draftRange.from || event.currentTarget.value, event.currentTarget.value)}
-         onKeyDown={(event) => { if (event.key === "Enter" || event.key === "Tab") changeRange(draftRange.from || event.currentTarget.value, event.currentTarget.value); }} /></label>
+         onKeyDown={(event) => { if (isImeComposing(event)) return; if (event.key === "Enter" || event.key === "Tab") changeRange(draftRange.from || event.currentTarget.value, event.currentTarget.value); }} /></label>
       </> : null}
       <label>{label("目盛り", "Scale", context.locale)}{" "}<ChoiceControl mode="select" aria-label={label("目盛り", "Scale", context.locale)}
         value={mode} onChange={(value) => changeRange(range.from, range.to, value as TimelineMode)} options={[
@@ -861,7 +864,7 @@ function WBSGrid({ context, data, roots, rows, review, timeline, mode, panes, bu
           <span role="separator" aria-label={label("チケット列の幅", "Task column width", context.locale)}
             aria-orientation="vertical" aria-valuemin={240} aria-valuemax={560} aria-valuenow={width}
             tabIndex={0} className="wbs-resizer"
-            onKeyDown={(event) => {
+            onKeyDown={(event) => { if (isImeComposing(event)) return;
               if (event.key !== "ArrowLeft" && event.key !== "ArrowRight") return;
               event.preventDefault();
               const next = Math.max(240, Math.min(560, width + (event.key === "ArrowLeft" ? -16 : 16)));
@@ -903,8 +906,8 @@ function WBSGrid({ context, data, roots, rows, review, timeline, mode, panes, bu
           if (next.has(name)) next.delete(name); else next.add(name);
           setCollapsed(next); persist({ collapsed: [...next] });
           }} {...actions} onCreate={openAdd} /> : entry.add ? <div ref={addRef} key="quick-add" role="row" className="wbs-row wbs-quick-add"
-            aria-level={(entry.depth ?? 0) + 1} onKeyDown={(event) => {
-              if (event.key === "Enter" && !event.nativeEvent.isComposing && event.target instanceof HTMLInputElement) {
+            aria-level={(entry.depth ?? 0) + 1} onKeyDown={(event) => { if (isImeComposing(event)) return;
+              if (event.key === "Enter" && event.target instanceof HTMLInputElement) {
                 event.preventDefault(); void submitAdd();
               }
             }}>

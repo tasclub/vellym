@@ -22,6 +22,7 @@ import {
 } from "@vellym-internal/core";
 import {
   localizedFolderSummaries,
+  contentSecurityPolicy,
   localizedPage,
   localizedPageSummaries,
   pageSummaries,
@@ -87,7 +88,7 @@ function injectStaticMarker(html: string, options: {
       `<link rel="alternate" hreflang="${locale}" href="${href}">`
     )
   ].join("");
-  return html
+  const result = html
     .replace(/<html lang="[^"]*"(?: dir="[^"]*")?>/, `<html lang="${options.locale}" dir="${direction(options.locale)}">`)
     .replaceAll('href="./assets/', `href="${base}assets/`)
     .replaceAll('src="./assets/', `src="${base}assets/`)
@@ -98,6 +99,9 @@ function injectStaticMarker(html: string, options: {
     .replaceAll('"./assets/vellym-', `"${base}assets/vellym-`)
     .replace('href="./favicon.png"', `href="${base}favicon.png"`)
     .replace("</head>", `${links}${marker}</head>`);
+  const policy = contentSecurityPolicy(result, false);
+  return result.replace(/<head(\s[^>]*)?>/i, (head) =>
+    `${head}<meta http-equiv="Content-Security-Policy" content="${policy}">`);
 }
 
 function direction(locale: string): "ltr" | "rtl" {
@@ -229,8 +233,11 @@ export async function buildStatic(configPath: string): Promise<StaticBuildResult
   const dirty = status === null ? null : status !== "";
   const contentHash = createHash("sha256")
     .update(
-      repository.pages
-        .map((entry) => `${entry.relativePath}:${entry.hash}`)
+      [
+        ...repository.pages.map((entry) => `${entry.relativePath}:${entry.hash}`),
+        ...[...repository.pluginFiles].flatMap(([pluginId, files]) =>
+          files.map((file) => `${pluginId}:${file.relativePath}:${file.hash}`))
+      ]
         .sort()
         .join("\n")
     )
@@ -479,9 +486,9 @@ export async function buildStatic(configPath: string): Promise<StaticBuildResult
       "utf8"
     );
 
-    // 4) outputDirの親に、年月日日時で一意なバージョンフォルダとして配置する。
-    const parent = path.dirname(loaded.outputDir);
-    const leaf = path.basename(loaded.outputDir);
+    // 4) outputDirの中に、年月日日時で一意なバージョンフォルダとして配置する。
+    const parent = loaded.outputDir;
+    const leaf = "vellym";
     await mkdir(parent, { recursive: true });
     target = path.join(parent, versionedFolderName(leaf, builtAt));
     while (await exists(target)) {

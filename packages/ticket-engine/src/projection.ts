@@ -15,9 +15,9 @@ import {
 } from "./definitions.js";
 
 /** 索引行のキー */
-/** 定義を与える所有者。最も近い祖先 */
+/** 定義を与える所有者。最も深いTicketフォルダ（無ければ最も近い祖先） */
 export const TRACKER_KEY = "tracker";
-/** 上位すべて。一覧はこれで絞るため、子フォルダのチケットが親の一覧にも出る */
+/** 所有者と同じTicketフォルダの管理だけ。一覧・カンバン・WBSの所属を絞る */
 export const TRACKERS_KEY = "trackers";
 export const STATUS_KEY = "status";
 /**
@@ -104,13 +104,11 @@ export function projectTicket(
   const diagnostics: PluginDiagnostic[] = [];
   const values: Record<string, PluginIndexValue> = {};
 
-  // 所属は置き場所で決まる。定義を与えるのは最も近い祖先だけだが、
-  // 一覧には上位のものにも出す。任意の属性でフォルダ分けしたときに、
-  // 親の一覧から見えなくならないようにするためである。
+  // 上位のTicketフォルダの一覧には混ぜない。共有フォルダの場合だけ複数に出る。
   const owners = trackersFor(trackers, record.relativePath);
   const tracker = owners[0];
   values[TRACKER_KEY] = tracker?.name ?? TRACKER_NONE;
-  values[TRACKERS_KEY] = owners.map((item) => item.name);
+  values[TRACKERS_KEY] = owners.filter((item) => item.ticketsPath === tracker?.ticketsPath).map((item) => item.name);
   if (!tracker) {
     diagnostics.push(
       warn(

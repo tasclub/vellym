@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { createContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import type {
   DocumentHeading,
   DocumentNavigation,
@@ -11,8 +11,6 @@ import { useTranslation } from "react-i18next";
 import {
   Button,
   Dialog,
-  Menu,
-  MenuItem,
   MenuTrigger,
   Modal,
   ModalOverlay,
@@ -23,7 +21,7 @@ import {
 } from "react-aria-components";
 import { Icon } from "../shared/icon.js";
 import { Button as AppButton } from "../shared/button.js";
-import { DocumentTree } from "./document-tree.js";
+import { CreateMenu, DocumentTree } from "./document-tree.js";
 import { DocumentOutline } from "./document-outline.js";
 import type {
   StructureApplyResult,
@@ -43,6 +41,12 @@ import styles from "./workspace-shell.module.css";
 import { useUiLang } from "../shared/ui-language.js";
 import { KeyboardShortcutsDialog } from "./keyboard-shortcuts-dialog.js";
 import { ShortcutContext, isMacPlatform, matchShortcut, type ShortcutId } from "./shortcuts.js";
+
+export const CreateContext = createContext<{
+  options: Array<{ id: string; label: string }>;
+  create(kind: string, parentPath: string): void;
+  enabled: boolean;
+} | null>(null);
 
 const DEFAULT_TREE_WIDTH = 268;
 const MIN_TREE_WIDTH = 220;
@@ -156,13 +160,17 @@ export function WorkspaceShell(props: {
   gitChanges?: { uncommitted: number; ahead: number };
   diagnosticCount: number;
   headings: DocumentHeading[];
+  /** A plugin's workspace view: no document tree, breadcrumbs, outline or page turner. */
+  workspace?: boolean;
   structureAvailable: boolean;
   canSearch: boolean;
   canManage: boolean;
   canConfigure: boolean;
   /** プラグインが文書ツリーの追加メニューへ出すもの */
-  pluginCreateOptions?: Array<{ id: string; commandId: string; pluginId: string; label: string }>;
-  onRunTreeCommand?(commandId: string, pluginId: string, parentPath: string): void;
+  pluginCreateOptions?: Array<{ id: string; label: string }>;
+  onCreateOption?(id: string, parentPath: string): void;
+  onAddSet?(parentPath: string): void;
+  onCreatePage?(parentPath: string): void;
   uiLocale: string;
   currentLocale: string;
   onSelect(name: string): void;
@@ -189,6 +197,13 @@ export function WorkspaceShell(props: {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchOpen, setSearchOpen] = useState(false);
   const [structureAction, setStructureAction] = useState<StructureAction>();
+  /** Every create entry (tree header, folder row, folder page, drawer) goes through here. */
+  function create(kind: string, parentPath: string) {
+    if (kind === "page" && props.onCreatePage) { props.onCreatePage(parentPath); return; }
+    if (kind === "set") { props.onAddSet?.(parentPath); return; }
+    if (kind !== "page" && kind !== "folder") { props.onCreateOption?.(kind, parentPath); return; }
+    setStructureAction({ type: kind === "page" ? "create-page" : "create-folder", parentPath, chooseParent: true });
+  }
   const dragStart = useRef<{ x: number; width: number } | undefined>(undefined);
   const selectedPage = useMemo(
     () => props.navigation.pages.find((page) => page.name === props.selected),
@@ -209,8 +224,6 @@ export function WorkspaceShell(props: {
         : [];
     })
     .find((folder) => folder.path === props.selectedFolder);
-  const contextualParent =
-    selectedFolder?.path ?? selectedPage?.breadcrumbs.join("/") ?? "";
 
   useEffect(() => {
     try {
@@ -311,11 +324,11 @@ export function WorkspaceShell(props: {
   return (
     <ShortcutContext.Provider value={shortcutRegistry}>
     <div
-      className={`${styles.shell} ${props.area !== "documents" ? styles.adminShell : ""}`}
+      className={`${styles.shell} ${props.area !== "documents" || props.workspace ? styles.adminShell : ""} ${props.workspace && props.area === "documents" ? styles.workspaceShell : ""}`}
       style={
         {
           "--navigation-width":
-            props.area === "documents" && treeOpen ? `${treeWidth}px` : "0px"
+            props.area === "documents" && !props.workspace && treeOpen ? `${treeWidth}px` : "0px"
         } as React.CSSProperties
       }
     >
@@ -401,143 +414,99 @@ export function WorkspaceShell(props: {
           </Button>
         )}
       </header>
-      {props.area === "documents" && <aside lang={uiLang}
+      {props.area === "documents" && !props.workspace && <aside lang={uiLang}
         className={styles.navigation}
         aria-label={t("nav.documentNav")}
         aria-hidden={!treeOpen}
       >
-        <div className={styles.navigationHeader}>
-          <IconTooltip label={t("nav.closeDocumentNav")}>
-            <Button
-              className={styles.desktopToggle}
-              aria-label={t("nav.closeDocumentNav")}
-              onPress={() => setTreeOpen(false)}
-            >
-              <Icon name="chevronLeft" size={18} />
-            </Button>
-          </IconTooltip>
-          <h2>{t("nav.documents")}</h2>
-          <div>
-            <span>{props.navigation.pages.length}</span>
-            {props.canManage && (
-            <MenuTrigger>
+        <div className={styles.navigationContent}>
+          <div className={styles.navigationHeader}>
+            <IconTooltip label={t("nav.closeDocumentNav")}>
               <Button
-                className={`${styles.manageButton} create-action`}
-                isDisabled={!props.structureAvailable}
-                aria-label={t("nav.create")}
+                className={styles.desktopToggle}
+                aria-label={t("nav.closeDocumentNav")}
+                onPress={() => setTreeOpen(false)}
               >
-                <Icon name="create" size={16} />
+                <Icon name="chevronLeft" size={18} />
               </Button>
-              <Popover lang={uiLang} className={styles.createPopover}>
-                <Menu
-                  className={`${styles.createMenu} create-action`}
-                  aria-label={t("nav.create")}
-                  onAction={(key) => {
-                    const id = String(key);
-                    if (id !== "page" && id !== "folder") {
-                      // 選択中の場所へ作る。何も選んでいなければcontent root直下。
-                      const command = props.pluginCreateOptions?.find((item) => item.id === id);
-                      if (command) {
-                        props.onRunTreeCommand?.(command.commandId, command.pluginId, contextualParent);
-                      }
-                      return;
-                    }
-                    setStructureAction({
-                      type: id === "page" ? "create-page" : "create-folder",
-                      parentPath: contextualParent,
-                      chooseParent: true
-                    });
-                  }}
-                >
-                  <MenuItem id="page" className={styles.createMenuItem}>
-                    {t("nav.page")}
-                  </MenuItem>
-                  <MenuItem id="folder" className={styles.createMenuItem}>
-                    {t("nav.folder")}
-                  </MenuItem>
-                  {(props.pluginCreateOptions ?? []).map((option) => (
-                    <MenuItem
-                      key={option.id}
-                      id={option.id}
-                      className={styles.createMenuItem}
-                    >
-                      {option.label}
-                    </MenuItem>
-                  ))}
-                </Menu>
-              </Popover>
-            </MenuTrigger>
-            )}
+            </IconTooltip>
+            <h2>{t("nav.documents")}</h2>
+            <div>
+              <span>{props.navigation.pages.length}</span>
+              {props.canManage && (
+                <MenuTrigger>
+                  <Button
+                    className={`${styles.manageButton} create-action`}
+                    isDisabled={!props.structureAvailable}
+                    aria-label={t("nav.create")}
+                  >
+                    <Icon name="create" size={16} />
+                  </Button>
+                  <CreateMenu label={t("nav.create")} options={props.pluginCreateOptions ?? []}
+                    onCreate={kind => create(kind, "")} />
+                </MenuTrigger>
+              )}
+            </div>
           </div>
+          <DocumentTree
+            nodes={props.navigation.tree}
+            projectRoot={props.projectRoot}
+            selected={props.selected}
+            selectedFolder={props.selectedFolder}
+            canManage={props.canManage}
+            onSelect={props.onSelect}
+            onSelectFolder={props.onSelectFolder}
+            createOptions={props.pluginCreateOptions ?? []}
+            onCreate={create}
+            onItemAction={itemAction}
+            onMoveItem={
+              props.structureAvailable ? props.onMoveTreeItem : undefined
+            }
+          />
         </div>
-        <DocumentTree
-          nodes={props.navigation.tree}
-          projectRoot={props.projectRoot}
-          selected={props.selected}
-          selectedFolder={props.selectedFolder}
-          canManage={props.canManage}
-          onSelect={props.onSelect}
-          onSelectFolder={props.onSelectFolder}
-          createOptions={props.pluginCreateOptions ?? []}
-          onCreate={(kind, parentPath) => {
-            if (kind !== "page" && kind !== "folder") {
-              const command = props.pluginCreateOptions?.find((item) => item.id === kind);
-              if (command) props.onRunTreeCommand?.(command.commandId, command.pluginId, parentPath);
-              return;
-            }
-            setStructureAction({
-              type: kind === "page" ? "create-page" : "create-folder",
-              parentPath
-            });
-          }}
-          onItemAction={itemAction}
-          onMoveItem={
-            props.structureAvailable ? props.onMoveTreeItem : undefined
-          }
-        />
+        {treeOpen && (
+          <div
+            className={styles.resizeHandle}
+            role="separator"
+            aria-label={t("nav.documentNavWidth")}
+            aria-orientation="vertical"
+            aria-valuemin={MIN_TREE_WIDTH}
+            aria-valuemax={MAX_TREE_WIDTH}
+            aria-valuenow={treeWidth}
+            tabIndex={0}
+            onKeyDown={(event) => {
+              if (event.key === "ArrowLeft") {
+                event.preventDefault();
+                resizeBy(-12);
+              }
+              if (event.key === "ArrowRight") {
+                event.preventDefault();
+                resizeBy(12);
+              }
+            }}
+            onPointerDown={(event) => {
+              dragStart.current = { x: event.clientX, width: treeWidth };
+              event.currentTarget.setPointerCapture(event.pointerId);
+            }}
+            onPointerMove={(event) => {
+              const start = dragStart.current;
+              if (!start) return;
+              setTreeWidth(
+                Math.min(
+                  MAX_TREE_WIDTH,
+                  Math.max(MIN_TREE_WIDTH, start.width + event.clientX - start.x)
+                )
+              );
+            }}
+            onPointerUp={(event) => {
+              dragStart.current = undefined;
+              event.currentTarget.releasePointerCapture(event.pointerId);
+            }}
+          />
+        )}
       </aside>}
-      {props.area === "documents" && treeOpen && (
-        <div
-          className={styles.resizeHandle}
-          role="separator"
-          aria-label={t("nav.documentNavWidth")}
-          aria-orientation="vertical"
-          aria-valuemin={MIN_TREE_WIDTH}
-          aria-valuemax={MAX_TREE_WIDTH}
-          aria-valuenow={treeWidth}
-          tabIndex={0}
-          onKeyDown={(event) => {
-            if (event.key === "ArrowLeft") {
-              event.preventDefault();
-              resizeBy(-12);
-            }
-            if (event.key === "ArrowRight") {
-              event.preventDefault();
-              resizeBy(12);
-            }
-          }}
-          onPointerDown={(event) => {
-            dragStart.current = { x: event.clientX, width: treeWidth };
-            event.currentTarget.setPointerCapture(event.pointerId);
-          }}
-          onPointerMove={(event) => {
-            const start = dragStart.current;
-            if (!start) return;
-            setTreeWidth(
-              Math.min(
-                MAX_TREE_WIDTH,
-                Math.max(MIN_TREE_WIDTH, start.width + event.clientX - start.x)
-              )
-            );
-          }}
-          onPointerUp={(event) => {
-            dragStart.current = undefined;
-            event.currentTarget.releasePointerCapture(event.pointerId);
-          }}
-        />
-      )}
       <div className={styles.contentColumn}>
-        {props.area === "documents" ? (
+        {props.workspace && props.area === "documents" ? null : props.area === "documents" ? (
           selectedFolder ? (
             selectedFolder.path ? <nav className={styles.breadcrumbs} aria-label={t("nav.breadcrumb")}>
               <ol>
@@ -563,15 +532,15 @@ export function WorkspaceShell(props: {
             onSelectFolder={props.onSelectFolder}
           />
         ) : <div className={styles.breadcrumbPlaceholder} />}
-        {props.area === "documents" && props.headings.length > 0 && <DocumentOutline
+        {props.area === "documents" && !props.workspace && props.headings.length > 0 && <DocumentOutline
           compact
           headings={props.headings}
           pageId={props.selected}
           onSelect={props.onHeadingSelect}
         />}
         <main id="document-content" className={styles.content} tabIndex={-1}>
-          {props.children}
-          {props.area === "documents" && selectedPage && !props.selectedFolder && (
+          <CreateContext.Provider value={{ options: props.pluginCreateOptions ?? [], create, enabled: props.canManage && props.structureAvailable }}>{props.children}</CreateContext.Provider>
+          {props.area === "documents" && !props.workspace && selectedPage && !props.selectedFolder && (
             <nav className={styles.pageTurner} aria-label={t("nav.previousDocuments")}>
               {selectedPage.previous ? (
                 <AppButton onClick={() => props.onNavigate(selectedPage.previous!.name)}>
@@ -587,7 +556,7 @@ export function WorkspaceShell(props: {
           )}
         </main>
       </div>
-      {props.area === "documents" && props.headings.length > 0 && <aside className={styles.outlineColumn}>
+      {props.area === "documents" && !props.workspace && props.headings.length > 0 && <aside className={styles.outlineColumn}>
         <DocumentOutline
           headings={props.headings}
           pageId={props.selected}
@@ -626,15 +595,7 @@ export function WorkspaceShell(props: {
               createOptions={props.pluginCreateOptions ?? []}
               onCreate={(kind, parentPath) => {
                 setDrawerOpen(false);
-                if (kind !== "page" && kind !== "folder") {
-                  const command = props.pluginCreateOptions?.find((item) => item.id === kind);
-                  if (command) props.onRunTreeCommand?.(command.commandId, command.pluginId, parentPath);
-                  return;
-                }
-                setStructureAction({
-                  type: kind === "page" ? "create-page" : "create-folder",
-                  parentPath
-                });
+                create(kind, parentPath);
               }}
               onItemAction={(action, itemKey) => {
                 setDrawerOpen(false);

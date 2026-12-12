@@ -135,7 +135,7 @@
   }
 
   button, input, textarea { font: inherit; }
-  button:focus-visible, input:focus-visible, textarea:focus-visible {
+  button:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible {
     outline: var(--border-width-strong) solid var(--text-primary);
     outline-offset: 2px;
   }
@@ -396,7 +396,9 @@
     padding: var(--space-5) var(--space-5) var(--space-5);
   }
 
-  .document-paper[data-plugin-paper-width="full"] {
+  /* A workspace view's paper while it is a draft (the workspace layout is only for browsing). */
+  .document-paper[data-plugin-paper-width="full"],
+  .document-paper[data-plugin-paper-width="workspace"] {
     width: 100%;
     min-width: 0;
     padding: var(--space-5);

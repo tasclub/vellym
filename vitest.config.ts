@@ -19,15 +19,26 @@ export default defineConfig({
       "@vellym/plugin-api": fileURLToPath(
         new URL("./packages/plugin-api/src/index.ts", import.meta.url)
       ),
+      "@vellym-internal/ticket-engine": fileURLToPath(
+        new URL("./packages/ticket-engine/src/index.ts", import.meta.url)
+      ),
+      "@vellym/kanban": fileURLToPath(
+        new URL("./packages/plugin-kanban/src/node.ts", import.meta.url)
+      ),
+      "@vellym/wbs": fileURLToPath(
+        new URL("./packages/plugin-wbs/src/node.ts", import.meta.url)
+      ),
       "@vellym/tickets": fileURLToPath(
         new URL("./packages/plugin-tickets/src/node.ts", import.meta.url)
       )
     }
   },
   test: {
-    include: ["tests/**/*.test.ts"],
-    exclude: ["packages/**/dist/**"],
     setupFiles: ["./tests/setup-i18n.ts"],
+    projects: [
+      { extends: true, test: { name: "unit", include: ["tests/**/*.test.ts"], exclude: ["tests/**/*.integration.test.ts"] } },
+      { extends: true, test: { name: "integration", include: ["tests/**/*.integration.test.ts"] } }
+    ],
     coverage: {
       provider: "v8",
       // 計測対象は製品コードのみ。テスト用fixtureとビルド成果物は含めない。

@@ -1,0 +1,6 @@
+[
+  { "id": "tickets", "packageName": "@vellym/tickets", "titleKey": "init.plugin.tickets.title" },
+  { "id": "kanban", "packageName": "@vellym/kanban", "titleKey": "init.plugin.kanban.title" },
+  { "id": "wbs", "packageName": "@vellym/wbs", "titleKey": "init.plugin.wbs.title" },
+  { "id": "design", "packageName": "@vellym/design", "titleKey": "init.plugin.design.title" }
+]

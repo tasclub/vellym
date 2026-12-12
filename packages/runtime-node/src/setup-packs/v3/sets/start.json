@@ -1,0 +1,25 @@
+{
+  "id": "start",
+  "title": {
+    "ja": "立ち上げ",
+    "en": "Start"
+  },
+  "description": {
+    "ja": "立ち上げのセット",
+    "en": "Start set"
+  },
+  "items": [
+    {
+      "template": "project-charter"
+    },
+    {
+      "template": "background-and-problem"
+    },
+    {
+      "template": "stakeholders"
+    },
+    {
+      "template": "glossary"
+    }
+  ]
+}

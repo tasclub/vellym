@@ -63,7 +63,7 @@ export function RequiredMark() {
   const { t } = useTranslation();
   return (
     <span className={styles["plugin-required"]} aria-hidden="false">
-      <span aria-hidden="true">＊</span>
+      <span aria-hidden="true">*</span>
       <span className="visually-hidden">{t("plugin.required")}</span>
     </span>
   );
@@ -82,21 +82,29 @@ export function FieldInput({
   locale,
   disabled,
   autoFocus,
+  required,
+  invalid,
   referenceCandidates,
   referenceExclude,
   onChange
 }: {
   field: PluginFieldDescriptor;
   id: string;
-  value: string;
-  locale: string;
-  disabled?: boolean;
-  autoFocus?: boolean;
-  referenceCandidates?: ReferenceCandidate[];
-  referenceExclude?: string;
-  onChange(next: string): void;
-}) {
+    value: string;
+    locale: string;
+    disabled?: boolean;
+    autoFocus?: boolean;
+    required?: boolean;
+    invalid?: boolean;
+    referenceCandidates?: ReferenceCandidate[];
+    referenceExclude?: string;
+    onChange(next: string): void;
+  }) {
   const { t } = useTranslation();
+  const validationAttributes = {
+    "aria-required": required || undefined,
+    "aria-invalid": invalid || undefined
+  };
   if (field.type === "reference" && referenceCandidates) {
     return (
       <ReferencePicker
@@ -118,6 +126,7 @@ export function FieldInput({
         value={value}
         disabled={disabled}
         autoFocus={autoFocus}
+        {...validationAttributes}
         onChange={(event) => onChange(event.target.value)}
       >
         <option value="">{t("plugin.emptySelect")}</option>
@@ -143,6 +152,7 @@ export function FieldInput({
         checked={value === "true"}
         disabled={disabled}
         autoFocus={autoFocus}
+        {...validationAttributes}
         // チェックボックスに「未入力」は無い。外した状態は空欄ではなく偽である。
         // 空文字を返すと`toSpecValue`がnullにし、キーごと消えてしまう。
         onChange={(event) => onChange(event.target.checked ? "true" : "false")}
@@ -157,6 +167,7 @@ export function FieldInput({
         value={value}
         disabled={disabled}
         autoFocus={autoFocus}
+        {...validationAttributes}
         onChange={(event) => onChange(event.target.value)}
       />
     );
@@ -168,6 +179,7 @@ export function FieldInput({
         value={value}
         disabled={disabled}
         autoFocus={autoFocus}
+        {...validationAttributes}
         // 空欄が何を入れる場所かを書く。「—」では読めない。
         placeholder={t("plugin.multiselectHint")}
         onChange={(event) => onChange(event.target.value)}
@@ -181,6 +193,7 @@ export function FieldInput({
       value={value}
       disabled={disabled}
       autoFocus={autoFocus}
+      {...validationAttributes}
       {...(field.type === "reference" ? { placeholder: t("plugin.referenceHint") } : {})}
       onChange={(event) => onChange(event.target.value)}
     />

@@ -203,6 +203,30 @@ spec:
         軸に指定された項目が見つからない場合は、**読み込みを失敗させず診断を出す。**
         値の不一致を警告にとどめるのと同じ扱いにする。
 
+        ## 画面によって渡らない関数がある
+
+        `PluginRenderContext`の関数のいくつかは、いつも渡るわけではない。**呼ぶ前に有無を確かめ、無いときはその操作を出さない**（押せるのに失敗する画面にしない）。
+
+        | 関数 | 渡らないとき | 画面での扱い |
+        | --- | --- | --- |
+        | `uploadAsset(file)` | 静的版（`vellym build`の出力） | 画像の取り込みのボタン・ドロップを出さない |
+        | `createResourceNow(draft)` | 静的版と、開いているのが保存前の下書きのとき | 下書きは保存するまでほかのリソースから参照できる名前を持たない。作る操作は保存した後に出す |
+        | `deleteResource`・`saveFile` | 静的版 | 消す・書く操作を出さない |
+
+        `uploadAsset`はhostが種類と大きさを確かめ、assetsのrootからのpathを返す（画像のノードはそのpathを持つ）。
+
+        ## 検証からassetsのファイルの有無を調べる
+
+        `registerRecordSetValidator`などの検証に渡る文脈（`PluginDefinitionContext`）は、`assetExists(path)`を持つことがある（0.6.0から。`vellym validate`と開発サーバー）。`path`はassetsのrootからのパスで、rootの外を指すパスは`false`になる。静的版の組み立てのように渡さないhostもあるので、**無いときは調べない**（警告を出さない）。画像やフォントのファイルが無いことを警告するのに使う。
+
+        ## `react`は既定のexportも渡る
+
+        hostのimport mapの`react`は、名前付きのexportに加えて既定のexportも渡す（0.6.0から）。`import React from "react"`と`import { useState } from "react"`のどちらでも読める。プラグインをbundleするときは、`react`・`react-dom`・`react/jsx-runtime`をexternalにし、自分で同梱しない（2つのReactが動くと画面が壊れる）。
+
+        ## 詳細のビューも紙面の幅を選べる
+
+        `detail`のビューも`list`と同じく`paperWidth`（`wide`・`full`）を持てる（0.6.0から）。`detail`には`workspace`もあり、文書ツリー・パンくず・目次・題名の帯を出さず、製品のヘッダーの下の領域いっぱいを画面に使う（本体が「戻る」・題名・履歴の帯を出す）。キャンバスのように広さを使う自前の画面は`workspace`にする。
+
         ## プラグインにできないこと
 
         設計の前に知っておくと手戻りが少ない。0.5.0-beta時点で次はできない。
@@ -420,6 +444,40 @@ spec:
 
             When an axis points at a field that cannot be found, **emit a diagnostic rather than
             failing the load** — the same treatment as a mismatched value.
+
+            ## Some functions are not passed on every screen
+
+            Some `PluginRenderContext` functions are not always there. **Check for one before calling it, and do not
+            show the action when it is missing** (never a control that is there only to fail).
+
+            | Function | Missing when | On screen |
+            | --- | --- | --- |
+            | `uploadAsset(file)` | Static output (`vellym build`) | Hide image import buttons and drops |
+            | `createResourceNow(draft)` | Static output, and while the open resource is an unsaved draft | A draft has no name other resources can refer to until it is saved; offer creating after saving |
+            | `deleteResource`, `saveFile` | Static output | Hide deleting and writing |
+
+            The host checks the type and size of an `uploadAsset` file and returns its path from the assets root
+            (what an image node stores).
+
+            ## Checking assets from a validator
+
+            The context validators receive (`PluginDefinitionContext`, for example in `registerRecordSetValidator`) may
+            have `assetExists(path)` (since 0.6.0; `vellym validate` and the dev server). `path` is relative to the
+            assets root; a path outside it is `false`. Some hosts, such as the static build, do not pass it: **when it is
+            missing, do not check** (no warning). Use it to warn about missing image or font files.
+
+            ## `react` also has a default export
+
+            The host import map's `react` provides the default export as well as the named ones (since 0.6.0):
+            both `import React from "react"` and `import { useState } from "react"` work. When bundling a plugin, keep
+            `react`, `react-dom` and `react/jsx-runtime` external; never bundle your own (two Reacts break the screen).
+
+            ## Detail views choose their paper width too
+
+            A `detail` view can set `paperWidth` (`wide`, `full`) like a `list` view (since 0.6.0). A `detail` view
+            can also use `workspace`: no document tree, breadcrumbs, outline or title band; the view fills the area
+            under the product header, and the host shows a bar with Back, the title and the history. A self-rendered
+            screen that needs the room, such as a canvas, uses `workspace`.
 
             ## What plugins cannot do
 

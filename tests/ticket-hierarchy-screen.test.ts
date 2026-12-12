@@ -32,6 +32,8 @@ describe("Tracker hierarchy settings", () => {
         { name: "other", title: "別", values: { trackers: ["elsewhere"] } },
         { name: "orphan", title: "孤児", values: { trackers: ["tracker"], "field:parent": "gone" } }
       ],
+      // 保存済みのTrackerを開いた状態（下書きでは画面がrenameResourceを渡さない）。
+      renameResource: vi.fn(async () => ({ ok: true as const, hash: "h" })),
       save, openResource, getViewSettings: () => undefined, setViewSettings: () => {}
     };
     const container = document.createElement("div");

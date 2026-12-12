@@ -31,7 +31,7 @@ export function buildTicketDraft(tracker: Tracker | undefined, input: Record<str
   return {
     kind: TICKET_KIND, name: ticketName(),
     title: title || (locale === "ja" ? "新しいチケット" : "New ticket"),
-    ...(tracker ? { folder: tracker.folder ? `${tracker.folder}/+tickets` : "+tickets" } : {}),
+    ...(tracker ? { folder: tracker.ticketsPath } : {}),
     spec: { ...initial, ...(Object.keys(fields).length ? { fields } : {}),
       blocks: [{ id: "description", type: "rich-text", content: description }] }
   };
@@ -46,8 +46,9 @@ export function createTicketCommand(): PluginCommandContribution {
     run: (context) => {
       const trackers = readTrackers(context);
       const tracker = context.target
-        ? trackerFor(trackers, context.target.relativePath) ??
-          trackers.find((item) => item.name === context.target?.name)
+        ? context.target.kind === TRACKER_KIND
+          ? trackers.find((item) => item.name === context.target?.name)
+          : trackerFor(trackers, context.target.relativePath)
         : undefined;
       return context.createResource(buildTicketDraft(tracker, context.input, context.locale));
     }
@@ -61,6 +62,9 @@ export function createTrackerCommand(settingsViewId: string): PluginCommandContr
     title: { ja: "チケット管理", en: "Ticket tracker" },
     static: false,
     placement: "document-tree",
+    createsKind: TRACKER_KIND,
+    blankLabel: { ja: "最小構成", en: "Minimal configuration" },
+    createHint: { ja: "Ticketの置き場所: {folder}+{fileStem}/", en: "Ticket location: {folder}+{fileStem}/" },
     inputs: [
       {
         id: "title",
@@ -89,17 +93,24 @@ export function createTrackerCommand(settingsViewId: string): PluginCommandContr
       const requested =
         typeof context.input?.folder === "string" ? context.input.folder.trim() : "";
       const folder = requested || (context.target ? folderOf(context.target.relativePath) : "");
+      const japanese = context.locale === "ja";
+      const name = trackerName(title);
+      const fileName = typeof context.input?.fileName === "string" ? context.input.fileName : undefined;
+      // The host passes the normalized file stem.
+      const stem = fileName || name;
       return context
         .createResource({
           kind: TRACKER_KIND,
-          name: trackerName(title),
+          name,
           title,
+          ...(fileName === undefined ? {} : { fileName }),
           ...(folder ? { folder } : {}),
           spec: {
+            ticketFolder: `+${stem}`,
             statuses: [
-              { id: "todo", label: "未着手", category: "open" },
-              { id: "doing", label: "対応中", category: "open" },
-              { id: "done", label: "完了", category: "closed" }
+              { id: "todo", label: japanese ? "未着手" : "To do", category: "open" },
+              { id: "doing", label: japanese ? "対応中" : "In progress", category: "open" },
+              { id: "done", label: japanese ? "完了" : "Done", category: "closed" }
             ],
             fields: []
           }

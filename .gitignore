@@ -4,11 +4,16 @@ dist/
 .astro/
 .cache/
 coverage/
+test-results/
+playwright-report/
 packages/*/dist/
 *.tgz
 *.tmp
 # ビルド時にpackage-lock.jsonから生成する
 packages/vellym/THIRD-PARTY-NOTICES.md
+# 公式プラグインのbuildでesbuildのmetafileから生成する
+packages/plugin-*/THIRD-PARTY-NOTICES.md
+packages/*/.build/
 .DS_Store
 testdocs
 test-docs/

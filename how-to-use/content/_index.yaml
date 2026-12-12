@@ -10,8 +10,10 @@ spec:
     - compatibility.yaml
     - configuration.yaml
     - official-plugins.yaml
+    - design.yaml
     - using-plugins.yaml
     - ticket-management.yaml
+    - templates.yaml
     - wbs.yaml
     - developing-plugins.yaml
     - plugin-design-notes.yaml

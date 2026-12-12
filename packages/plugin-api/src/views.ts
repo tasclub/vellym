@@ -21,8 +21,13 @@ export type PluginValueType =
   /** 参照先の`metadata.name`。内部リンクと同じ解決先 */
   | "reference";
 
-/** Paper width requested by a view; omitted means the normal reading measure. */
-export type PluginPaperWidth = "wide" | "full";
+/**
+ * Paper width requested by a view; omitted means the normal reading measure.
+ * `workspace` (detail views): the view gets the whole area under the product header, without the
+ * document tree, breadcrumbs, outline and title band; the host shows a bar with "back", the title
+ * and the page actions instead.
+ */
+export type PluginPaperWidth = "wide" | "full" | "workspace";
 
 export interface PluginSelectOption {
   value: string;
@@ -206,6 +211,8 @@ export interface PluginDetailViewDescriptor {
   type: "detail";
   id: string;
   kind: string;
+  /** Optional paper width, shared with list views. */
+  paperWidth?: PluginPaperWidth;
   /** Node側で解決した、自前rendererに必要な最小データ。 */
   rendererData?: Readonly<Record<string, unknown>>;
   fields: readonly PluginFieldDescriptor[];
@@ -282,10 +289,30 @@ export interface PluginDefinitionContext {
    * 読む時点で1回だけ報告する。ビュー用の文脈では省略される。
    */
   reportDiagnostic?(diagnostic: PluginDiagnostic): void;
+  /**
+   * assetsの中にそのファイルがあるか。`path`はassetsのrootからのパス（画像やフォントの
+   * ノードが持つもの）。rootの外を指すパスは`false`。hostが渡さない文脈（静的版の
+   * 組み立てなど）では無いので、無いときは調べない。
+   */
+  assetExists?(path: string): boolean;
+}
+
+/** 登録されたJSONファイル。pathはcontent root相対、hashは元のバイト列のSHA-256。 */
+export interface PluginFileRecord {
+  relativePath: string;
+  hash: string;
+  value: unknown;
+}
+
+/** 同じプラグインの登録JSONだけを、種類ごと・relativePath順に渡す。 */
+export interface PluginFileValidationContext extends PluginDefinitionContext {
+  pluginFiles: Readonly<Record<string, readonly PluginFileRecord[]>>;
 }
 
 /** descriptorを組み立てるときにCoreが渡す文脈 */
 export interface PluginViewContext extends PluginDefinitionContext {
+  /** このプラグインが登録したファイルだけ。relativePathの順。 */
+  files?: readonly PluginFileRecord[];
   /**
    * 文書の要求locale。Node側で決まる。
    *

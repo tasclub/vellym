@@ -49,7 +49,8 @@ describe("plugin paper width", () => {
     expect(markup("wide")).toContain('data-plugin-paper-width="wide"');
     expect(markup("full")).toContain('data-plugin-paper-width="full"');
     const css = readFileSync("packages/ui-react/src/styles.css", "utf8");
-    expect(css).toMatch(/\.document-paper\[data-plugin-paper-width="full"\]\s*\{\s*width: 100%;/);
+    // A workspace view's paper while it is a draft is as wide as `full`.
+    expect(css).toMatch(/\.document-paper\[data-plugin-paper-width="full"\],\s*\.document-paper\[data-plugin-paper-width="workspace"\]\s*\{\s*width: 100%;/);
     expect(css).toMatch(/\.document-paper:has\(\.plugin-list\),\s*\.document-paper\[data-plugin-paper-width="wide"\]/);
   });
 

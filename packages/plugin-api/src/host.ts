@@ -10,6 +10,8 @@ import type { PluginLocalizedText } from "./text.js";
 import type { PluginIndexValue } from "./records.js";
 import type {
   PluginDefinitionContext,
+  PluginFileValidationContext,
+  PluginFileRecord,
   PluginFieldDescriptor,
   PluginViewContext,
   PluginViewProvider
@@ -127,6 +129,33 @@ export interface PluginCommandContribution {
    */
   placement?: "view" | "document-tree";
   /**
+   * `true`なら、文書ツリーの作成のダイアログで「作成」を押した時点で、本体が
+   * 返された下書きをすぐに保存して開く（下書きの初回保存と同じ経路・同じ検査）。
+   * 既定は下書きで開き、最初の保存までファイルを作らない。名前を入れて作る
+   * 意思がはっきりしていて、開いた直後から子の資源を作るもの（デザインの
+   * キャンバス）に付ける。
+   */
+  saveOnCreate?: boolean;
+  /**
+   * このコマンドが作る資源のkind。`placement: "document-tree"`のとき、hostは
+   * 同じkindのリソースの雛形を、このコマンドの作成画面に並べる（先頭はこの
+   * コマンドで作る空の資源）。宣言しなければ、雛形はまとまり（`group`）ごとの
+   * 別の項目になる。
+   */
+  createsKind?: string;
+  /**
+   * 作成画面の先頭の選択肢（このコマンドで作る空の資源）の名前。省略時はhostの
+   * 「空白」。
+   */
+  blankLabel?: PluginLocalizedText;
+  /**
+   * 作成画面のファイル名の下に出す1行の補足。`{folder}`は作成先（末尾に`/`、
+   * 文書ルートなら空）、`{fileStem}`はファイル名から`.yaml`を除いたものに置き換わる。
+   * 例: 一緒に作られるフォルダの場所。hostは`input.fileName`を、この規則で整えた
+   * ファイル名（`.yaml`なし）として渡す。
+   */
+  createHint?: PluginLocalizedText;
+  /**
    * 起こす前に利用者へ尋ねる入力。宣言するとhostが同じ汎用レンダラで
    * 入力欄を出し、`PluginCommandContext.input`へ渡す。
    *
@@ -191,11 +220,29 @@ export type PluginCommandResult =
  * **登録関数だけを持つ。** ファイルシステム、content rootのpath、Coreの内部
  * モジュールは渡さない。プラグインが読むのは抽出済みレコードだけである。
  */
+export interface PluginFileKindContribution {
+  id: string;
+  /** ファイル名だけのglob。`*`と`?`を使える。パス・隠しファイルは不可。 */
+  pattern: string;
+  format: "json";
+  /** 読み込みを許す最大バイト数（正の安全な整数）。 */
+  maxBytes: number;
+}
+
+/** ファイル種別の全件検証。例外は警告、同じ関数と診断は重複除去する。 */
+export type PluginFileSetValidator = (
+  files: readonly PluginFileRecord[],
+  context: PluginFileValidationContext
+) => readonly PluginDiagnostic[];
+
 export interface VellymPluginHost {
   readonly pluginId: string;
   /** 実行中のVellym本体のversion。`engines.vellym`の判定は読み込み前に済んでいる */
   readonly hostVersion: string;
   registerKind(contribution: PluginKindContribution): void;
+  registerFileKind(contribution: PluginFileKindContribution): void;
+  /** 自分のregisterFileKindのidを指定する。 */
+  registerFileSetValidator(id: string, validate: PluginFileSetValidator): void;
   registerView(contribution: PluginViewContribution): void;
   registerCommand(contribution: PluginCommandContribution): void;
   /**
@@ -271,13 +318,22 @@ export interface PluginSpecWrite {
 }
 
 export type PluginSaveResult =
-  | { ok: true }
+  /** Persisted PATCH saves return the new hash; draft/command flows may omit it. */
+  | { ok: true; hash?: string }
   /** 競合や検証の失敗。利用者へ見せる1行を持つ */
   | { ok: false; message: string; reason: "conflict" | "error" };
 
 export type PluginCreateResult =
-  | { ok: true; name: string }
+  /**
+   * `hash` is the new file's content hash (the `baseHash` for its next save), so the plugin can
+   * save the resource again before the refreshed view data shows it.
+   */
+  | { ok: true; name: string; hash?: string }
   | { ok: false; reason: "conflict" | "error"; message: string };
+
+export type PluginUploadResult =
+  | { ok: true; path: string }
+  | { ok: false; message: string };
 
 export type PluginOpenResourceResult =
   | { ok: true }
@@ -287,6 +343,7 @@ export type PluginOpenResourceResult =
 export interface PluginIndexRow {
   name: string;
   title: string;
+  hash?: string;
   values: Readonly<Record<string, PluginIndexValue>>;
 }
 
@@ -298,6 +355,13 @@ export interface PluginIndexRow {
  * こちらは「宣言では表せない画面」を自分で描くときに使う。
  */
 export interface PluginRenderContext extends PluginViewContext {
+  /** Register the current view's unsaved work. Absent in static output. Unregister before an intentional external-conflict reload. */
+  registerPendingChanges?(guard: {
+    hasChanges(): boolean;
+    subscribe(listener: () => void): () => void;
+    save(): Promise<boolean>;
+    discard(): void;
+  }): () => void;
   /*
    * `locale`の意味は、この文脈を組み立てる場所が決める。
    *
@@ -317,6 +381,21 @@ export interface PluginRenderContext extends PluginViewContext {
   /** Create a resource immediately without navigating to a draft. */
   createResourceNow?(draft: PluginResourceDraft & { name: string }): Promise<PluginCreateResult>;
   /**
+   * Upload an image to the project's assets. The host checks the type and size.
+   * `path` is relative to the assets root (what an image node stores). Absent in
+   * static output.
+   */
+  uploadAsset?(file: Blob): Promise<PluginUploadResult>;
+  /**
+   * Change a registered resource's title (`metadata.title`) using the hash obtained when it was
+   * loaded; returns the new hash. Absent in static output and while the open resource is a draft.
+   */
+  renameResource?(name: string, title: string, options: { baseHash: string }): Promise<PluginSaveResult>;
+  /** Delete a registered resource using the hash obtained when it was loaded. */
+  deleteResource?(name: string, options: { baseHash: string }): Promise<PluginSaveResult>;
+  /** Save a registered JSON file using its loaded hash, or null to create it. */
+  saveFile?(relativePath: string, value: unknown, options: { baseHash: string | null }): Promise<PluginSaveResult>;
+  /**
    * 開いているリソースの正本へ書き戻す。
    *
    * **Coreの保存経路を通る。** 非破壊往復、realpath境界、hash競合の検出は
@@ -325,12 +404,13 @@ export interface PluginRenderContext extends PluginViewContext {
    * 書き込み先を省略すると開いているリソースを更新する。別リソースを更新する場合は
    * `metadata.name`を`options.targetName`へ渡す。パスは指定できない。
    * ハッシュ競合は`reason: "conflict"`で区別する。
+   * `baseHash`を指定するとその版と照合する。省略時は保存直前の版を使う。
    *
    * 静的出力では常に失敗する。`isStatic`を見て操作自体を出さないこと。
    */
   save(
     writes: readonly PluginSpecWrite[],
-    options?: { targetName?: string }
+    options?: { targetName?: string; baseHash?: string }
   ): Promise<PluginSaveResult>;
   /** metadata.nameで別リソースを開く。URLの組み立てはhostが行う。 */
   openResource(name: string): Promise<PluginOpenResourceResult>;

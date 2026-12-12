@@ -27,6 +27,9 @@ export function Dialog(props: {
   children: ReactNode;
   /** 下端へ右寄せで並べる操作。`DialogActions`を使わずに済ませたい場合は省く */
   actions?: ReactNode;
+  /** 見出しの右に置く、閉じる操作。本文と一緒にスクロールさせない */
+  headerActions?: ReactNode;
+  size?: "small" | "medium" | "large";
 }) {
   const uiLang = useUiLang();
   return (
@@ -38,12 +41,15 @@ export function Dialog(props: {
         if (!open) props.onClose();
       }}
     >
-      <Modal lang={uiLang} className={styles.modal}>
+      <Modal lang={uiLang} className={`${styles.modal} ${styles[props.size ?? "medium"]}`}>
         <AriaDialog className={styles.dialog}>
-          <Heading slot="title" className={styles.title}>
-            {props.title}
-          </Heading>
-          {props.children}
+          <div className={styles.header}>
+            <Heading slot="title" className={styles.title}>
+              {props.title}
+            </Heading>
+            {props.headerActions}
+          </div>
+          <div className={styles.body}>{props.children}</div>
           {props.actions ? <div className={styles.actions}>{props.actions}</div> : null}
         </AriaDialog>
       </Modal>

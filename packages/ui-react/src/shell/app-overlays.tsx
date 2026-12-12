@@ -13,6 +13,7 @@ import type {
   StructurePlan
 } from "../shared/api.js";
 import { Button } from "../shared/button.js";
+import { CreateDialog } from "../editor/create-dialog.js";
 
 /**
  * 画面の上に重なるもの。ダイアログと、直後の取り消しの帯。
@@ -21,6 +22,7 @@ import { Button } from "../shared/button.js";
  * 切り離してある。表示の判断は持たせず、開くかどうかは呼ぶ側が決める。
  */
 export function AppOverlays(props: {
+  create?: Parameters<typeof CreateDialog>[0];
   unsavedChanges: {
     isOpen: boolean;
     destination?: string;
@@ -32,6 +34,10 @@ export function AppOverlays(props: {
   pluginCommand: {
     command: Parameters<typeof PluginCommandDialog>[0]["command"];
     locale: string;
+    destination?: string;
+    folderChoices?: { path: string; label: string }[];
+    folder?: string;
+    onFolderChange?(path: string): void;
     onCancel(): void;
     onSubmit(input: Record<string, PluginInputValue>): void;
   };
@@ -48,6 +54,7 @@ export function AppOverlays(props: {
   const { t } = useTranslation();
   return (
     <>
+      {props.create && <CreateDialog {...props.create} />}
       <UnsavedChangesDialog
         isOpen={props.unsavedChanges.isOpen}
         destination={props.unsavedChanges.destination}
@@ -59,6 +66,10 @@ export function AppOverlays(props: {
       <PluginCommandDialog
         command={props.pluginCommand.command}
         locale={props.pluginCommand.locale}
+        destination={props.pluginCommand.destination}
+        folderChoices={props.pluginCommand.folderChoices}
+        folder={props.pluginCommand.folder}
+        onFolderChange={props.pluginCommand.onFolderChange}
         onCancel={props.pluginCommand.onCancel}
         onSubmit={props.pluginCommand.onSubmit}
       />

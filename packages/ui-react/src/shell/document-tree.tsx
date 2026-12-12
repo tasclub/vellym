@@ -9,6 +9,7 @@ import {
   MenuItem,
   MenuTrigger,
   Popover,
+  Separator,
   Tree,
   TreeItem,
   TreeItemContent,
@@ -28,6 +29,24 @@ import {
 } from "./document-tree-state.js";
 import styles from "./document-tree.module.css";
 import { useUiLang } from "../shared/ui-language.js";
+
+export function CreateMenu(props: {
+  label: string;
+  options: Array<{ id: string; label: string }>;
+  onCreate(kind: string): void;
+}) {
+  const { t } = useTranslation();
+  const uiLang = useUiLang();
+  return <Popover lang={uiLang} className={styles.menuPopover}>
+    <Menu className={styles.menu} aria-label={props.label} onAction={key => props.onCreate(String(key))}>
+      <MenuItem id="page" className={styles.menuItem}>{t("nav.page")}</MenuItem>
+      <MenuItem id="folder" className={styles.menuItem}>{t("nav.folder")}</MenuItem>
+      {props.options.map(option => <MenuItem key={option.id} id={option.id} className={styles.menuItem}>{option.label}</MenuItem>)}
+      <Separator className={styles.menuSeparator} />
+      <MenuItem id="set" className={styles.menuItem}>{t("nav.createSet")}</MenuItem>
+    </Menu>
+  </Popover>;
+}
 
 function itemKey(node: DocumentNavigationNode): string {
   return folderKey(node);
@@ -162,26 +181,8 @@ function renderNode(
               >
                 <Icon name="create" size={14} />
               </Button>
-              <Popover lang={uiLang} className={styles.menuPopover}>
-                <Menu
-                  className={styles.menu}
-                  aria-label={t("tree.createIn", { title: node.title })}
-                  onAction={(key) => onCreate(String(key), node.path)}
-                >
-                  <MenuItem id="page" className={styles.menuItem}>
-                    {t("nav.page")}
-                  </MenuItem>
-                  <MenuItem id="folder" className={styles.menuItem}>
-                    {t("nav.folder")}
-                  </MenuItem>
-                  {/* プラグインが「文書階層へ置く」と宣言したものを同じ場所へ並べる。 */}
-                  {createOptions.map((option) => (
-                    <MenuItem key={option.id} id={option.id} className={styles.menuItem}>
-                      {option.label}
-                    </MenuItem>
-                  ))}
-                </Menu>
-              </Popover>
+              <CreateMenu label={t("tree.createIn", { title: node.title })} options={createOptions}
+                onCreate={kind => onCreate(kind, node.path)} />
             </MenuTrigger>
             )}
             {canManage && (
