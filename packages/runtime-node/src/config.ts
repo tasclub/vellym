@@ -46,8 +46,15 @@ export interface ContentRootPlan {
   planHash: string;
 }
 
+/** Drop trailing slashes with a loop (`/\/+$/` backtracks quadratically on long runs of "/"). */
+function withoutTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === "/") end--;
+  return value.slice(0, end);
+}
+
 function relativeContentRoot(value: string): string {
-  const normalized = value.normalize("NFC").replace(/\/+$/g, "");
+  const normalized = withoutTrailingSlashes(value.normalize("NFC"));
   if (
     !normalized ||
     path.isAbsolute(normalized) ||

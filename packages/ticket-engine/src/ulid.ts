@@ -43,7 +43,7 @@ export function trackerName(title: string, now = Date.now()): string {
     .normalize("NFKC")
     .toLocaleLowerCase()
     .replace(/[^a-z0-9]+/g, "-")
-    .replace(/^-+|-+$/g, "")
+    .split("-").filter(Boolean).join("-")
     .slice(0, 40);
   const suffix = ulid(now).slice(-6);
   return base ? `${base}-${suffix}` : `ticket-tracker-${suffix}`;

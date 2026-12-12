@@ -220,7 +220,7 @@ export function dynamicIndexHtml(body: Buffer): Buffer {
 }
 
 export function contentSecurityPolicy(html: string, frameAncestors = true): string {
-  const hashes = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)]
+  const hashes = [...html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\b[^>]*>/gi)]
     .filter((match) => !/\bsrc\s*=/i.test(match[1]!))
     .map((match) => `'sha256-${createHash("sha256").update(match[2]!).digest("base64")}'`);
   return [

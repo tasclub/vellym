@@ -114,5 +114,22 @@ export async function svgToFrame(text: string, name: string, newId: (base: "fram
 }
 
 /** Text that looks like an SVG (pasted from an editor or a page). */
-export const isSvgText = (text: string) => /^\s*(<\?xml[^>]*>\s*)?(<!--[\s\S]*?-->\s*)*(<!DOCTYPE[^>]*>\s*)?<svg[\s>]/i.test(text);
+export function isSvgText(text: string): boolean {
+  // Skip the prolog step by step: a regex with a repeated comment group backtracks
+  // exponentially on text such as "<!--" followed by many "--><!--".
+  let rest = text.trimStart().replace(/^<\?xml[^>]*>/i, "").trimStart();
+  // Comments may come before and after the document type declaration.
+  for (;;) {
+    if (rest.startsWith("<!--")) {
+      const end = rest.indexOf("-->", 4);
+      if (end < 0) return false;
+      rest = rest.slice(end + 3).trimStart();
+    } else if (/^<!DOCTYPE/i.test(rest)) {
+      const end = rest.indexOf(">");
+      if (end < 0) return false;
+      rest = rest.slice(end + 1).trimStart();
+    } else break;
+  }
+  return /^<svg[\s>]/i.test(rest);
+}
 export const isSvgFile = (file: File) => file.type === "image/svg+xml" || /\.svg$/i.test(file.name);

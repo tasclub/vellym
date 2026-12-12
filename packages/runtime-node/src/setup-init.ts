@@ -16,7 +16,7 @@ export function packageNameFrom(projectRoot: string): string {
     .replace(/[^a-z0-9\-._~]+/g, "-")
     .replace(/-{2,}/g, "-")
     .replace(/^[._-]+/, "")
-    .replace(/-+$/, "")
+    .replace(/-$/, "")
     .slice(0, 214);
   return normalized || "vellym-project";
 }

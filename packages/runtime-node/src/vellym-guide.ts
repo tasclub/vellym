@@ -29,7 +29,7 @@ export function vellymGuide({ language, structure, numbered, folderNames, conten
   contentRoot?: string; plugins: GuidePlugin[]; sections?: Array<{ id: string; title: string; body: string }>; version: string;
 }): string {
   const ja = language === "ja";
-  const root = contentRoot.replace(/\/+$/, "");
+  const root = withoutTrailingSlashes(contentRoot);
   const definition = loadCatalog().structures.find(item => item.id === structure);
   if (!definition) throw new Error(`Unknown guide structure: ${structure}`);
   const map: string[] = [];
@@ -140,4 +140,11 @@ ${ja ? `文書・作業を変えたら ${validate} を実行し、診断0件に�
 ${ja ? "形は npx vellym schema --kind <kind> --config vellym.config.yaml で調べる。" : "Inspect schemas with npx vellym schema --kind <kind> --config vellym.config.yaml."}
 \`\`\`
 `;
+}
+
+/** Drop trailing slashes with a loop (`/\/+$/` backtracks quadratically on long runs of "/"). */
+function withoutTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value[end - 1] === "/") end--;
+  return value.slice(0, end);
 }
