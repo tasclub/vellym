@@ -46,7 +46,6 @@ runs use all functional E2E (never `@perf`). The auxiliary job retains
 locale, scale and site checks on PRs.
 E2E reports and first-retry traces are retained as workflow artifacts.
 CodeQL separately analyzes JavaScript/TypeScript with restricted permissions.
-`bench.yml` runs isolated performance weekly or manually for trends only.
 
 - When adding an API, classify it in the read-only or write table in `tests/security/http-boundary.integration.test.ts`; unclassified literal routes fail the coverage test. Add a method/path entry for every write.
 
@@ -80,6 +79,9 @@ Run `npm run test:e2e:smoke` for critical automated acceptance paths, or
 build first and run `npx playwright test e2e/acceptance/<name>.spec.ts`.
 Playwright provides isolated projects, traces and test results. Run
 `npm run test:e2e:perf` separately; functional results do not prove performance.
+Performance is not measured in CI: shared runners neither match the machines
+Vellym runs on nor give stable timings. Run it on a local machine when preparing
+a release and record the numbers in the release Ticket.
 Real macOS IME candidate selection is not emulated.
 
 A green `npm run typecheck` and `npm test` do not mean a screen is finished.
@@ -255,17 +257,25 @@ with workflow filename `publish.yml` and no environment.
    `package-lock.json` stay in sync, and date the release in `CHANGELOG.md`.
 2. Point the install commands in both READMEs and the two getting-started guides at the
    dist-tag the version implies. `npm run release:check` fails the publish otherwise.
-3. On the exact release commit, manually run `ci.yml` with `release_candidate: true`.
-   Wait for all layers, full functional E2E, legacy checks, remaining release
-   regression (acceptance, Git scale, README/static screenshots), and the dependent
-   isolated performance job to succeed. Weekly benchmarks or another commit's
-   results cannot replace these checks. Record the commit and evidence in the
-   release Ticket; repeat after any candidate change. The publish workflow
+3. Run `npm run test:e2e:perf` on a local machine and record the numbers in the release
+   Ticket (performance is not measured in CI).
+4. Merge the release branch into `main` through a pull request. The release commit is the
+   resulting commit on `main`: a squash merge makes a new one. Merging needs the required
+   checks of the `main` branch protection: `auxiliary`, `unit (22)`, `unit (24)`,
+   `integration-security`, `e2e`, `packed (core|tickets|kanban|wbs|design|all)` and
+   `dependency-review`. When a CI job is renamed, update that list in the repository
+   settings in the same change, or pull requests wait forever for the old name.
+5. On the exact release commit, manually run `ci.yml` with `release_candidate: true`
+   (Actions → CI → Run workflow, branch `main`). Wait for all layers, full functional
+   E2E, legacy checks and the remaining release regression (acceptance, Git scale,
+   README/static screenshots) to succeed. Another commit's results cannot replace
+   these checks. Record the commit and evidence in the release Ticket; repeat after
+   any candidate change. The publish workflow
    fails closed unless this same-commit CI run and every required job succeeded.
    It also retains its existing pre-publish checks and package publish order.
    Create a GitHub Release for tag `v<version>`; mark prereleases as such. Publishing the
    release runs the workflow.
-4. For a prerelease, update the `latest` dist-tag manually after publishing. OIDC
+6. For a prerelease, update the `latest` dist-tag manually after publishing. OIDC
    credentials are scoped to publishing, so the workflow cannot change dist-tags:
    `npm dist-tag add vellym@<version> latest`. The workflow prints this in its summary.
 
