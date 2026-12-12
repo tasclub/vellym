@@ -23,5 +23,6 @@ describe("catalog templates through the CLI", () => {
         expect(JSON.parse(result.stdout).diagnostics, `${template.id} ${locale}`).toEqual([]);
       }
     } finally { rmSync(root, { recursive: true, force: true }); }
-  });
+    // 16 CLI runs in a row: well over the 5s default on a busy CI runner.
+  }, 60_000);
 });
