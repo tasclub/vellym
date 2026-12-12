@@ -329,30 +329,42 @@ export function EditorWorkspace(props: {
       return;
     }
     previousFocusRequest.current = props.focusRequest;
+    const focusEditTarget = () => {
+      const workspace = workspaceRef.current;
+      const target = lastFocusedInput.current;
+      if (
+        workspace &&
+        target &&
+        target.isConnected &&
+        workspace.contains(target) &&
+        !target.closest("[hidden]")
+      ) {
+        target.focus();
+        return;
+      }
+      (activeAdapter.current ?? adapters.current.values().next().value)?.focus();
+    };
+    // react-aria restores focus to the element that opened the dialog in its close
+    // lifecycle, and on a busy machine that can land after any fixed number of frames.
+    // Focus the edit target, then for a short while take focus back if the restoration
+    // moves it out of the workspace (e.g. to the tree row that was clicked).
     let secondFrame = 0;
     const firstFrame = window.requestAnimationFrame(() => {
-      // react-aria restores focus to the element that opened the dialog in its
-      // close lifecycle. Wait until that restoration has completed before
-      // returning focus to the edit target.
-      secondFrame = window.requestAnimationFrame(() => {
-        const workspace = workspaceRef.current;
-        const target = lastFocusedInput.current;
-        if (
-          workspace &&
-          target &&
-          target.isConnected &&
-          workspace.contains(target) &&
-          !target.closest("[hidden]")
-        ) {
-          target.focus();
-          return;
-        }
-        (activeAdapter.current ?? adapters.current.values().next().value)?.focus();
-      });
+      secondFrame = window.requestAnimationFrame(focusEditTarget);
     });
+    const reclaim = (event: FocusEvent) => {
+      const workspace = workspaceRef.current;
+      if (!workspace || workspace.contains(event.target as Node)) return;
+      if (document.querySelector("[role=dialog], [role=alertdialog]")) return;
+      focusEditTarget();
+    };
+    document.addEventListener("focusin", reclaim);
+    const stop = window.setTimeout(() => document.removeEventListener("focusin", reclaim), 500);
     return () => {
       window.cancelAnimationFrame(firstFrame);
       if (secondFrame) window.cancelAnimationFrame(secondFrame);
+      window.clearTimeout(stop);
+      document.removeEventListener("focusin", reclaim);
     };
   }, [props.focusRequest]);
   const [editorState, setEditorState] = useState<EditorStateSnapshot>({

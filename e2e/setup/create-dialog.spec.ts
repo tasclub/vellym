@@ -130,6 +130,8 @@ test("the same QA template can create two isolated trackers in one folder", asyn
     await page.getByTestId("plugin-list").getByRole("button", { name: /create|new|add/i }).first().click();
     await page.getByRole("textbox", { name: "Page title", exact: true }).fill(`${title} ticket`);
     await page.getByTestId("document-save").click();
+    // The file is written before the screen hears back; leave only once the editor is closed.
+    await expect(page.getByTestId("document-edit")).toBeVisible();
     await expect.poll(async () => (await readdir(path.join(project.content, `review/+${title.replace(" ", "-")}`)).catch(() => [])).length).toBe(1);
   }
   const trackers = await Promise.all(["QA-設計", "QA-テスト"].map(async stem =>
